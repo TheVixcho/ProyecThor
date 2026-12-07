@@ -891,9 +891,80 @@ void SlintApp::FinishSplash() {
     m_SplashTimer.reset();
     m_Main->show();
     m_Splash->hide();
+    // Modo demo para capturas de la web (scripts/demo-screenshots.sh): perfil
+    // vacío, escena montada automáticamente y sin abrir salidas ni consultar red.
+    if (const char* scene = std::getenv("PROYECTHOR_DEMO_SCENE"); scene && *scene) {
+        RunDemoScene(scene);
+        return;
+    }
     // Comprobación automática de actualizaciones, en segundo plano y sin molestar:
     // si hay una versión nueva aparece el aviso "⬆ Actualización" en la barra superior.
     slint::Timer::single_shot(std::chrono::seconds(4), [this]() { CheckGitHubUpdatesAsync(); });
+}
+
+// ── Modo demo (solo para capturas de la web) ─────────────────────────────────
+void SlintApp::RunDemoScene(const std::string& scene) {
+    m_Main->set_tutorial_modal_open(false);
+    m_Main->window().set_fullscreen(true);
+
+    auto after = [this](int ms, std::function<void()> fn) {
+        slint::Timer::single_shot(std::chrono::milliseconds(ms), std::move(fn));
+    };
+    // Abre la primera canción de la biblioteca y proyecta su 2.ª diapositiva.
+    auto songOnAir = [this, after](bool pinned) {
+        m_Main->set_active_tab(0);
+        after(400, [this, pinned, after]() {
+            if (!m_FilteredIndices.empty()) {
+                m_Main->set_selected_library_index(0);
+                SelectLibraryItem(0);
+            }
+            m_Main->set_live_pinned(pinned);
+            after(300, [this]() {
+                const int idx = m_SlidesModel->row_count() > 1 ? 1 : 0;
+                m_Main->set_active_slide_index(idx);
+                ProjectSlide(idx);
+            });
+        });
+    };
+
+    if (scene == "songs") {
+        songOnAir(true);
+    } else if (scene == "sections") {
+        songOnAir(true);
+        after(1200, [this]() { m_Main->set_nav_expanded(true); });
+    } else if (scene == "bible") {
+        m_Main->set_active_tab(1);
+        after(500, [this]() {
+            m_Main->set_live_pinned(true);
+            NavigateBibleTo(42, 3, 16, 0);  // Juan 3:16
+            ProjectSlide(std::max(0, m_Main->get_active_slide_index()));
+        });
+    } else if (scene == "media") {
+        m_Main->set_active_tab(2);
+        after(500, [this]() {
+            if (!m_FilteredIndices.empty()) {
+                m_Main->set_selected_library_index(0);
+                SelectLibraryItem(0);
+            }
+        });
+    } else if (scene == "services") {
+        songOnAir(true);
+        after(1200, [this]() { m_Main->invoke_run_action_demo("file.services"); });
+    } else if (scene == "alerts") {
+        songOnAir(true);
+        after(1200, [this]() {
+            m_Main->set_active_tab(17);
+            const slint::SharedString msg = "Reunión de líderes al finalizar el servicio";
+            m_Main->set_alert_input(msg);
+            m_Main->invoke_send_public_alert(msg);
+        });
+    } else if (scene == "locked") {
+        songOnAir(true);
+        after(1200, [this]() { m_Main->set_output_locked(true); });
+    } else if (scene == "shortcuts") {
+        m_Main->set_settings_active_section(8);
+        m_Main->set_active_tab(7);
+    }
 }
 
 void SlintApp::BindCallbacks() {

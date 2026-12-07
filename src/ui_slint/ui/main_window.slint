@@ -496,6 +496,9 @@ export component MainWindow inherits Window {
         root.active-tab = t;
     }
 
+    // Permite a C++ (modo demo) disparar una acción del despachador.
+    public function run-action-demo(id: string) { root.run-action(id); }
+
     // Despachador único de acciones: menús, isla de secciones, Barra En Vivo y atajos.
     function run-action(id: string) {
         if (id == "view.sidebar") {
