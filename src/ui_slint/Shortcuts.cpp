@@ -99,6 +99,7 @@ const std::vector<ShortcutAction>& ShortcutMap::Actions() {
         { "live.clear-all",       "Borrar todo",                      "En vivo", "F5" },
         { "live.alert-public",    "Mostrar aviso en Público",         "En vivo", "" },
         { "live.clear-alerts",    "Quitar avisos",                    "En vivo", "F6" },
+        { "live.lock",            "Bloquear / desbloquear salida",    "En vivo", "F7" },
         { "live.toggle-audience", "Abrir / cerrar salida Público",    "En vivo", "Ctrl+Shift+P" },
         { "live.toggle-stage",    "Abrir / cerrar Stage Display",     "En vivo", "Ctrl+Shift+S" },
         { "live.target-all",      "Enviar a todas las pantallas",     "En vivo", "" },

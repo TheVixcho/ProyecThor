@@ -663,6 +663,7 @@ SlintApp::SlintApp()
     m_MobileServer.SetCallbacks({
         [this]() {
             slint::invoke_from_event_loop([this]() {
+                if (OutputLockBlocks()) return;
                 int count = static_cast<int>(m_SlidesModel->row_count());
                 if (count <= 0) return;
                 int cur = m_Main->get_active_slide_index();
@@ -673,6 +674,7 @@ SlintApp::SlintApp()
         },
         [this]() {
             slint::invoke_from_event_loop([this]() {
+                if (OutputLockBlocks()) return;
                 int count = static_cast<int>(m_SlidesModel->row_count());
                 if (count <= 0) return;
                 int cur = m_Main->get_active_slide_index();
@@ -949,6 +951,7 @@ void SlintApp::BindCallbacks() {
     });
 
     m_Main->on_next_slide([this]() {
+        if (OutputLockBlocks()) return;
         int count = static_cast<int>(m_SlidesModel->row_count());
         if (count <= 0) return;
         int cur = m_Main->get_active_slide_index();
@@ -958,6 +961,7 @@ void SlintApp::BindCallbacks() {
     });
 
     m_Main->on_prev_slide([this]() {
+        if (OutputLockBlocks()) return;
         int count = static_cast<int>(m_SlidesModel->row_count());
         if (count <= 0) return;
         int cur = m_Main->get_active_slide_index();
@@ -1132,12 +1136,14 @@ void SlintApp::BindCallbacks() {
         if (m_ProjectorVisible) ToggleAudienceWindow();
     });
     m_Projector->on_next_slide_requested([this]() {
+        if (OutputLockBlocks()) return;
         if (m_ActiveTab == 10 && !m_DocPagePaths.empty()) {
             int next = std::min(static_cast<int>(m_DocPagePaths.size()) - 1, m_ActiveDocPageIdx + 1);
             m_Main->set_active_doc_page_idx(next);
             ProjectDocPage(next);
             return;
         }
+        if (OutputLockBlocks()) return;
         int count = static_cast<int>(m_SlidesModel->row_count());
         if (count <= 0) return;
         int cur = m_Main->get_active_slide_index();
@@ -1146,12 +1152,14 @@ void SlintApp::BindCallbacks() {
         ProjectSlide(next);
     });
     m_Projector->on_prev_slide_requested([this]() {
+        if (OutputLockBlocks()) return;
         if (m_ActiveTab == 10 && !m_DocPagePaths.empty()) {
             int prev = std::max(0, m_ActiveDocPageIdx - 1);
             m_Main->set_active_doc_page_idx(prev);
             ProjectDocPage(prev);
             return;
         }
+        if (OutputLockBlocks()) return;
         int count = static_cast<int>(m_SlidesModel->row_count());
         if (count <= 0) return;
         int cur = m_Main->get_active_slide_index();
@@ -1345,12 +1353,14 @@ void SlintApp::BindCallbacks() {
     });
     m_Main->on_doc_page_clicked([this](int idx) { ProjectDocPage(idx); });
     m_Main->on_doc_prev_page([this]() {
+        if (OutputLockBlocks()) return;
         if (m_DocPagePaths.empty()) return;
         int prev = std::max(0, m_ActiveDocPageIdx - 1);
         m_Main->set_active_doc_page_idx(prev);
         ProjectDocPage(prev);
     });
     m_Main->on_doc_next_page([this]() {
+        if (OutputLockBlocks()) return;
         if (m_DocPagePaths.empty()) return;
         int next = std::min(static_cast<int>(m_DocPagePaths.size()) - 1, m_ActiveDocPageIdx + 1);
         m_Main->set_active_doc_page_idx(next);
@@ -1406,6 +1416,7 @@ void SlintApp::BindCallbacks() {
         }).detach();
     });
     m_Main->on_web_project_live([this]() {
+        if (OutputLockBlocks()) return;
         if (!m_HasWebFrame) {
             std::string curUrl(m_Main->get_web_url_input());
             if (!curUrl.empty() && curUrl != "https://") {
@@ -1418,6 +1429,7 @@ void SlintApp::BindCallbacks() {
         ProjectWebFrameToScreens(m_WebLatestFrame, m_WebCurrentTitle);
     });
     m_Main->on_web_stop_live([this]() {
+        if (OutputLockBlocks()) return;
         m_WebLiveActive = false;
         m_Main->set_web_live_active(false);
         for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
@@ -2306,6 +2318,7 @@ void SlintApp::SelectLibraryItem(int filteredIdx) {
 }
 
 void SlintApp::ProjectSlide(int index) {
+    if (OutputLockBlocks()) return;
     if (index < 0 || index >= static_cast<int>(m_SlidesModel->row_count())) return;
     if (m_ActiveTab >= 2) return;
 
@@ -2353,6 +2366,7 @@ void SlintApp::SyncStageNextSlide() {
 }
 
 void SlintApp::ClearText() {
+    if (OutputLockBlocks()) return;
     if (IsScreenTargeted(0)) {
         m_RawLiveText.clear();
         m_RawLiveRef.clear();
@@ -2375,6 +2389,7 @@ void SlintApp::ClearText() {
 }
 
 void SlintApp::ClearBackground() {
+    if (OutputLockBlocks()) return;
     for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
         if (!IsScreenTargeted(i)) continue;
         m_Screens[i].bgName       = "Sin fondo";
@@ -2408,6 +2423,7 @@ void SlintApp::ClearBackground() {
 }
 
 void SlintApp::ClearOverlay() {
+    if (OutputLockBlocks()) return;
     if (IsScreenTargeted(0)) {
         m_ActiveOverlayPath.clear();
     }
@@ -2426,6 +2442,7 @@ void SlintApp::ClearOverlay() {
 }
 
 void SlintApp::ClearAll() {
+    if (OutputLockBlocks()) return;
     for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
         if (!IsScreenTargeted(i)) continue;
         m_Screens[i].hasCustomOverlay = false;
@@ -4110,6 +4127,7 @@ void SlintApp::AddCurrentToQueue() {
 }
 
 void SlintApp::ActivateQueueItem(int index) {
+    if (OutputLockBlocks()) return;
     if (index < 0 || index >= static_cast<int>(m_Queue.size())) return;
     const auto q = m_Queue[index];
     if (q.tab == 1 && !q.bibleRef.empty()) {
@@ -6177,6 +6195,7 @@ void SlintApp::AddCurrentVerseToFavorites() {
 
 // ── Media Preview & Video Queue (MonitorQueueEngine parity) ──────────────────
 void SlintApp::ProjectSelectedMedia() {
+    if (OutputLockBlocks()) return;
     if (!m_HasSelectedPreviewEntry) return;
     m_WebLiveActive = false;
     m_Main->set_web_live_active(false);
@@ -6285,6 +6304,7 @@ void SlintApp::ToggleVideoQueuePlay() {
 }
 
 void SlintApp::PrevVideoQueueItem() {
+    if (OutputLockBlocks()) return;
     if (m_VideoQueue.empty()) return;
     int n = static_cast<int>(m_VideoQueue.size());
     int target = (m_VideoQueueCurrentIdx <= 0)
@@ -6294,6 +6314,7 @@ void SlintApp::PrevVideoQueueItem() {
 }
 
 void SlintApp::NextVideoQueueItem() {
+    if (OutputLockBlocks()) return;
     if (m_VideoQueue.empty()) return;
     int n = static_cast<int>(m_VideoQueue.size());
     int target = (m_VideoQueueCurrentIdx < 0)
@@ -6305,6 +6326,7 @@ void SlintApp::NextVideoQueueItem() {
 }
 
 void SlintApp::PlayVideoQueueIndex(int idx) {
+    if (OutputLockBlocks()) return;
     if (idx < 0 || idx >= static_cast<int>(m_VideoQueue.size())) return;
     m_VideoQueuePlaying    = true;
     m_VideoQueueCurrentIdx = idx;
@@ -7300,6 +7322,7 @@ void SlintApp::RefreshBgDock() {
 }
 
 void SlintApp::SelectDockBackground(int index) {
+    if (OutputLockBlocks()) return;
     if (index < 0 || index >= static_cast<int>(m_BgDockEntries.size())) return;
     m_WebLiveActive = false;
     m_Main->set_web_live_active(false);
@@ -7990,6 +8013,7 @@ void SlintApp::RefreshOverlayLayers() {
 }
 
 void SlintApp::SelectOverlayLayer(int index) {
+    if (OutputLockBlocks()) return;
     if (index < 0 || index >= static_cast<int>(m_OverlayLayerEntries.size())) return;
     const auto& entry = m_OverlayLayerEntries[index];
     int refScr = (m_InspectedScreenIdx >= 0 && m_InspectedScreenIdx < static_cast<int>(m_Screens.size())) ? m_InspectedScreenIdx : 0;
@@ -8061,6 +8085,7 @@ void SlintApp::AddOverlayLayerToQueue(int index) {
 }
 
 void SlintApp::SelectSolidBgColor(int colorIdx) {
+    if (OutputLockBlocks()) return;
     static const struct { const char* name; uint8_t r, g, b; } kSolids[] = {
         {"Negro",      0,   0,   0},
         {"Carbón",     18,  18,  21},
@@ -10002,6 +10027,7 @@ void SlintApp::OpenDocumentAsync(const std::string& path, bool autoProjectFirst)
 }
 
 void SlintApp::ProjectDocPage(int pageIdx) {
+    if (OutputLockBlocks()) return;
     if (pageIdx < 0 || pageIdx >= static_cast<int>(m_DocPagePaths.size())) return;
     m_WebLiveActive = false;
     m_Main->set_web_live_active(false);
@@ -10035,6 +10061,7 @@ void SlintApp::ProjectDocPage(int pageIdx) {
 // ── Unified Library File Management (Play/Screen, Queue, Rename, Delete) ────
 void SlintApp::HandleItemPlay(int kind, const std::string& path) {
     if (path.empty()) return;
+    if (kind != 3 && OutputLockBlocks()) return;  // la música no cambia la salida visual
     const auto& videoExts = VideoExtensions();
     const auto& imageExts = ImageExtensions();
 
@@ -11192,6 +11219,20 @@ void SlintApp::SyncLanStyleProperties() {
     m_Main->set_lan_style_summary(slint::SharedString(summary));
 }
 
+// Salida bloqueada: impide cualquier cambio de lo proyectado y avisa al operador.
+bool SlintApp::OutputLockBlocks() {
+    if (!m_Main->get_output_locked()) return false;
+    const std::string key = m_Shortcuts.DisplayFor("live.lock");
+    m_Main->set_output_lock_hint(slint::SharedString(
+        "Salida bloqueada" + (key.empty() ? std::string() : " — " + key + " para desbloquear")));
+    ++m_LockHintGen;
+    const int gen = m_LockHintGen;
+    slint::Timer::single_shot(std::chrono::milliseconds(2200), [this, gen]() {
+        if (gen == m_LockHintGen) m_Main->set_output_lock_hint("");
+    });
+    return true;
+}
+
 void SlintApp::UpdateLiveOutputGeometry() {
     float w = 0.0f, h = 0.0f;
     auto fromWindow = [&](const slint::Window& win) {
@@ -11666,6 +11707,7 @@ void SlintApp::RemoveLayerOnScreen(int screenIdx, const std::string& layerId) {
 }
 
 void SlintApp::RemoveActiveLayer(const std::string& layerId) {
+    if (OutputLockBlocks()) return;
     if (layerId == "music") {
         RemoveLayerOnScreen(0, "music");
         return;
@@ -11684,6 +11726,7 @@ void SlintApp::RemoveActiveLayer(const std::string& layerId) {
 }
 
 void SlintApp::MoveActiveLayer(const std::string& layerId, int dir) {
+    if (OutputLockBlocks()) return;
     // El único reordenamiento que cambia la salida es OVERLAY PNG ↔ LETRAS.
     // dir: -1 = subir (hacia el frente), +1 = bajar (hacia atrás).
     // "overlay" subir  -> PNG por encima del texto (overlayAboveText = true)
@@ -11924,6 +11967,7 @@ void SlintApp::OvCanvasSetGeometry(int idx, float x, float y, float w, float h) 
 }
 
 void SlintApp::OvCanvasProject() {
+    if (OutputLockBlocks()) return;
     OvCanvasSave();
     if (!m_Screens.empty()) {
         auto applyTo = [this](int i) {
@@ -11942,6 +11986,7 @@ void SlintApp::OvCanvasProject() {
 }
 
 void SlintApp::ToggleLayerOnScreen(int screenIdx, const std::string& layerId) {
+    if (OutputLockBlocks()) return;
     if (screenIdx < 0 || screenIdx >= static_cast<int>(m_Screens.size())) return;
     auto& sc = m_Screens[screenIdx];
 
@@ -12001,6 +12046,7 @@ void SlintApp::ToggleLayerOnScreen(int screenIdx, const std::string& layerId) {
 }
 
 void SlintApp::SendCurrentSelectionToScreen(int screenIdx) {
+    if (OutputLockBlocks()) return;
     if (screenIdx < 0 || screenIdx >= static_cast<int>(m_Screens.size())) return;
     int prevTarget = m_OutputTargetMode;
     m_OutputTargetMode = screenIdx + 1; // Route exclusively to screenIdx
@@ -12057,6 +12103,7 @@ void SlintApp::ClonePublicToScreen(int screenIdx) {
 }
 
 void SlintApp::ClearAllOnScreen(int screenIdx) {
+    if (OutputLockBlocks()) return;
     if (screenIdx < 0 || screenIdx >= static_cast<int>(m_Screens.size())) return;
     RemoveLayerOnScreen(screenIdx, "clock");
     RemoveLayerOnScreen(screenIdx, "alert");
