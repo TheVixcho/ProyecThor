@@ -632,6 +632,7 @@ SlintApp::SlintApp()
     DetectGpuCapabilitiesAsync();
     LoadThemeFilesFromDisk();
     LoadSongPlaylists();
+    LoadServiceAutosave();
     ApplyThemePreset(m_ActiveThemeIdx);
     RefreshPadsModel();
     RefreshSavedStylesModel();
@@ -742,6 +743,7 @@ SlintApp::~SlintApp() {
     m_WebEngine.SetStatusCallback(nullptr);
     m_WebEngine.Stop();
     m_Player.SetFrameReadyCallback(nullptr);
+    SaveServiceAutosave();   // la cola sobrevive al cierre
     SavePersistedState();
     if (m_LanServer) {
         m_LanServer->Stop();
@@ -983,6 +985,82 @@ void SlintApp::BindCallbacks() {
     // Service Queue (Letras, Videos, Overlays) & Song Playlists
     m_Main->on_add_current_to_queue([this]() { AddCurrentToQueue(); });
     m_Main->on_queue_item_clicked([this](int idx) { ActivateQueueItem(idx); });
+    // Cultos y plantillas
+    m_Main->on_service_refresh([this]() { RefreshServiceLists(); });
+    m_Main->on_service_save([this](slint::SharedString n) {
+        std::string err;
+        if (SaveServiceFile(std::string(n), false, err)) {
+            m_CurrentServiceName = std::string(n);
+            m_Main->set_current_service_name(n);
+            m_Main->set_service_dirty(false);
+            m_Main->set_service_status(slint::SharedString("Culto «" + std::string(n) + "» guardado."));
+            RefreshServiceLists();
+        } else {
+            m_Main->set_service_status(slint::SharedString(err));
+        }
+    });
+    m_Main->on_service_save_template([this](slint::SharedString n) {
+        std::string err;
+        if (SaveServiceFile(std::string(n), true, err)) {
+            m_Main->set_service_status(slint::SharedString("Plantilla «" + std::string(n) + "» guardada."));
+            RefreshServiceLists();
+        } else {
+            m_Main->set_service_status(slint::SharedString(err));
+        }
+    });
+    m_Main->on_service_open([this](slint::SharedString p) {
+        if (OpenServiceFile(std::string(p), false)) {
+            m_Main->set_service_dialog_open(false);
+        } else {
+            m_Main->set_service_status("No se pudo abrir el culto (archivo dañado o movido).");
+        }
+    });
+    m_Main->on_service_new_from_template([this](slint::SharedString p) {
+        if (OpenServiceFile(std::string(p), true)) {
+            m_Main->set_service_name_input("");
+            m_Main->set_service_status("Plantilla cargada en la cola. Ponle nombre y guárdala como culto.");
+        } else {
+            m_Main->set_service_status("No se pudo abrir la plantilla.");
+        }
+    });
+    m_Main->on_service_delete([this](slint::SharedString p) {
+        if (DeleteServiceFile(std::string(p))) {
+            m_Main->set_service_status("Eliminado.");
+        } else {
+            m_Main->set_service_status("No se pudo eliminar.");
+        }
+        RefreshServiceLists();
+    });
+    m_Main->on_service_new_empty([this]() {
+        m_ServiceLoading = true;
+        std::vector<ServiceQueueEntry> keep;
+        for (const auto& e : m_Queue) if (e.fromNote) keep.push_back(e);
+        m_Queue = std::move(keep);
+        m_VideoQueue.clear();
+        m_OverlayQueue.clear();
+        RefreshQueueModel();
+        RefreshVideoQueueModel();
+        RefreshOverlayQueueModel();
+        m_ServiceLoading = false;
+        m_CurrentServiceName.clear();
+        m_Main->set_current_service_name("");
+        m_Main->set_service_dirty(false);
+        m_Main->set_service_name_input("");
+        m_Main->set_service_status("Cola vacía lista para un culto nuevo.");
+    });
+    // Ctrl+S: guarda el culto abierto; si aún no tiene nombre, abre el diálogo
+    m_Main->on_service_quick_save([this]() {
+        if (m_CurrentServiceName.empty()) {
+            m_Main->set_service_status("");
+            m_Main->set_service_name_input("");
+            RefreshServiceLists();
+            m_Main->set_service_dialog_open(true);
+            return;
+        }
+        std::string err;
+        if (SaveServiceFile(m_CurrentServiceName, false, err)) m_Main->set_service_dirty(false);
+        else AppendDebugLog("Guardar culto: " + err);
+    });
     m_Main->on_clear_queue([this]() {
         m_Queue.clear();
         RefreshQueueModel();
@@ -4127,7 +4205,6 @@ void SlintApp::AddCurrentToQueue() {
 }
 
 void SlintApp::ActivateQueueItem(int index) {
-    if (OutputLockBlocks()) return;
     if (index < 0 || index >= static_cast<int>(m_Queue.size())) return;
     const auto q = m_Queue[index];
     if (q.tab == 1 && !q.bibleRef.empty()) {
@@ -4168,6 +4245,7 @@ void SlintApp::ActivateQueueItem(int index) {
 }
 
 void SlintApp::RefreshQueueModel() {
+    MarkServiceDirty();
     m_QueueModel->clear();
     for (const auto& q : m_Queue) {
         QueueItem item;
@@ -4179,6 +4257,238 @@ void SlintApp::RefreshQueueModel() {
         }
         m_QueueModel->push_back(item);
     }
+}
+
+// ── Cultos y plantillas ─────────────────────────────────────────────────────
+// Un culto es la cola de servicio completa (letras/Biblia/medios, vídeos y
+// overlays) guardada con nombre en assets/services/<nombre>.json. Las
+// plantillas van en assets/services/templates/. "_actual.json" guarda la cola
+// al cerrar la app y se restaura al abrirla (no aparece en la lista).
+namespace {
+fs::path ServicesDir()  { return Utf8ToFsPath(ProyecThor::GetAssetsPath()) / "services"; }
+fs::path TemplatesDir() { return ServicesDir() / "templates"; }
+
+std::string NowStamp() {
+    std::time_t t = std::time(nullptr);
+    std::tm tmv{};
+#ifdef _WIN32
+    localtime_s(&tmv, &t);
+#else
+    localtime_r(&t, &tmv);
+#endif
+    char buf[32];
+    std::strftime(buf, sizeof(buf), "%d/%m/%Y %H:%M", &tmv);
+    return buf;
+}
+
+bool WriteTextAtomic(const fs::path& dst, const std::string& text) {
+    std::error_code ec;
+    fs::create_directories(dst.parent_path(), ec);
+    fs::path tmp = dst;
+    tmp += ".tmp";
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        if (!out.is_open()) return false;
+        out << text;
+        if (!out) return false;
+    }
+    fs::rename(tmp, dst, ec);
+    if (ec) { fs::remove(tmp, ec); return false; }
+    return true;
+}
+
+std::string ReadTextFile(const fs::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    if (!in.is_open()) return "";
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+
+// Solo se permite borrar/abrir archivos dentro de la carpeta de cultos.
+bool IsInsideServices(const fs::path& p) {
+    std::error_code ec;
+    const fs::path root = fs::weakly_canonical(ServicesDir(), ec);
+    const fs::path abs  = fs::weakly_canonical(p, ec);
+    if (ec) return false;
+    const std::string r = PathToUtf8(root), a = PathToUtf8(abs);
+    return a.size() > r.size() && a.compare(0, r.size(), r) == 0;
+}
+} // namespace
+
+void SlintApp::MarkServiceDirty() {
+    if (m_ServiceLoading) return;
+    if (!m_Main->get_service_dirty()) m_Main->set_service_dirty(true);
+}
+
+std::string SlintApp::SerializeService(const std::string& name, bool isTemplate) const {
+    nlohmann::json j;
+    j["format"]   = "proyecthor-service";
+    j["version"]  = 1;
+    j["name"]     = name;
+    j["template"] = isTemplate;
+    j["savedAt"]  = NowStamp();
+    j["app"]      = PROYECTHOR_VERSION_STRING;
+    auto& q = j["queue"] = nlohmann::json::array();
+    for (const auto& e : m_Queue) {
+        if (e.fromNote) continue;  // las citas del pósit se regeneran solas
+        q.push_back({ {"tab", e.tab}, {"title", e.title}, {"kind", e.kind}, {"path", e.path},
+                      {"bibleBookIdx", e.bibleBookIdx}, {"bibleChapter", e.bibleChapter},
+                      {"bibleRef", e.bibleRef} });
+    }
+    auto& v = j["videoQueue"] = nlohmann::json::array();
+    for (const auto& e : m_VideoQueue)
+        v.push_back({ {"title", e.title}, {"path", e.path}, {"kind", e.kind}, {"isImage", e.isImage} });
+    auto& o = j["overlayQueue"] = nlohmann::json::array();
+    for (const auto& e : m_OverlayQueue)
+        o.push_back({ {"title", e.title}, {"path", e.path}, {"isCustom", e.isCustom} });
+    return j.dump(2);
+}
+
+bool SlintApp::ApplyServiceJson(const std::string& text) {
+    nlohmann::json j;
+    try { j = nlohmann::json::parse(text); } catch (...) { return false; }
+    if (!j.is_object()) return false;
+
+    m_ServiceLoading = true;
+    // Conserva las citas del pósit (no forman parte del culto guardado)
+    std::vector<ServiceQueueEntry> keep;
+    for (const auto& e : m_Queue) if (e.fromNote) keep.push_back(e);
+    m_Queue.clear();
+    if (j.contains("queue") && j["queue"].is_array()) {
+        for (const auto& it : j["queue"]) {
+            ServiceQueueEntry e;
+            e.tab          = it.value("tab", 0);
+            e.title        = it.value("title", "");
+            e.kind         = it.value("kind", "");
+            e.path         = it.value("path", "");
+            e.bibleBookIdx = it.value("bibleBookIdx", -1);
+            e.bibleChapter = it.value("bibleChapter", 1);
+            e.bibleRef     = it.value("bibleRef", "");
+            m_Queue.push_back(std::move(e));
+        }
+    }
+    for (auto& e : keep) m_Queue.push_back(std::move(e));
+
+    m_VideoQueue.clear();
+    if (j.contains("videoQueue") && j["videoQueue"].is_array()) {
+        for (const auto& it : j["videoQueue"]) {
+            VideoQueueEntry e;
+            e.title   = it.value("title", "");
+            e.path    = it.value("path", "");
+            e.kind    = it.value("kind", "");
+            e.isImage = it.value("isImage", false);
+            m_VideoQueue.push_back(std::move(e));
+        }
+    }
+    m_OverlayQueue.clear();
+    if (j.contains("overlayQueue") && j["overlayQueue"].is_array()) {
+        for (const auto& it : j["overlayQueue"]) {
+            OverlayQueueEntry e;
+            e.title    = it.value("title", "");
+            e.path     = it.value("path", "");
+            e.isCustom = it.value("isCustom", false);
+            m_OverlayQueue.push_back(std::move(e));
+        }
+    }
+    RefreshQueueModel();
+    RefreshVideoQueueModel();
+    RefreshOverlayQueueModel();
+    m_ServiceLoading = false;
+    return true;
+}
+
+bool SlintApp::SaveServiceFile(const std::string& rawName, bool isTemplate, std::string& outError) {
+    std::string name = rawName;
+    while (!name.empty() && std::isspace(static_cast<unsigned char>(name.back()))) name.pop_back();
+    while (!name.empty() && std::isspace(static_cast<unsigned char>(name.front()))) name.erase(name.begin());
+    if (name.empty()) { outError = "Escribe un nombre."; return false; }
+    const fs::path dst = (isTemplate ? TemplatesDir() : ServicesDir()) / Utf8ToFsPath(SanitizeFilename(name) + ".json");
+    if (!WriteTextAtomic(dst, SerializeService(name, isTemplate))) {
+        outError = "No se pudo escribir " + PathToUtf8(dst);
+        return false;
+    }
+    return true;
+}
+
+bool SlintApp::OpenServiceFile(const std::string& path, bool asTemplate) {
+    const fs::path p = Utf8ToFsPath(path);
+    if (!IsInsideServices(p)) return false;
+    const std::string text = ReadTextFile(p);
+    if (text.empty() || !ApplyServiceJson(text)) return false;
+    std::string name;
+    try { name = nlohmann::json::parse(text).value("name", ""); } catch (...) {}
+    // Una plantilla crea un culto nuevo (sin nombre) con su contenido
+    m_CurrentServiceName = asTemplate ? "" : name;
+    m_Main->set_current_service_name(slint::SharedString(m_CurrentServiceName));
+    m_Main->set_service_dirty(asTemplate);
+    return true;
+}
+
+void SlintApp::RefreshServiceLists() {
+    auto scan = [](const fs::path& dir, bool tmpl) {
+        std::vector<std::pair<std::string, ServiceFileItem>> rows;  // (clave de orden, fila)
+        std::error_code ec;
+        if (!fs::is_directory(dir, ec)) return rows;
+        for (const auto& e : fs::directory_iterator(dir, ec)) {
+            if (!e.is_regular_file(ec) || !HasExtension(e.path(), { ".json" })) continue;
+            const std::string stem = PathToUtf8(e.path().stem());
+            if (!stem.empty() && stem[0] == '_') continue;  // _actual.json y similares
+            ServiceFileItem it;
+            it.path = slint::SharedString(PathToUtf8(e.path()));
+            it.is_template = tmpl;
+            std::string name = stem, date;
+            int count = 0;
+            try {
+                auto j = nlohmann::json::parse(ReadTextFile(e.path()));
+                name  = j.value("name", stem);
+                date  = j.value("savedAt", "");
+                for (const char* k : { "queue", "videoQueue", "overlayQueue" })
+                    if (j.contains(k) && j[k].is_array()) count += static_cast<int>(j[k].size());
+            } catch (...) {}
+            it.name  = slint::SharedString(name);
+            it.date  = slint::SharedString(date);
+            it.count = count;
+            // Más recientes primero (fecha de modificación del archivo)
+            const auto mt = fs::last_write_time(e.path(), ec).time_since_epoch().count();
+            char key[32];
+            std::snprintf(key, sizeof(key), "%020lld", static_cast<long long>(mt));
+            rows.emplace_back(key, std::move(it));
+        }
+        std::sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        return rows;
+    };
+    auto toModel = [](std::vector<std::pair<std::string, ServiceFileItem>> rows) {
+        auto m = std::make_shared<slint::VectorModel<ServiceFileItem>>();
+        for (auto& r : rows) m->push_back(std::move(r.second));
+        return m;
+    };
+    m_Main->set_saved_services(toModel(scan(ServicesDir(), false)));
+    m_Main->set_service_templates(toModel(scan(TemplatesDir(), true)));
+}
+
+bool SlintApp::DeleteServiceFile(const std::string& path) {
+    const fs::path p = Utf8ToFsPath(path);
+    std::error_code ec;
+    return IsInsideServices(p) && fs::remove(p, ec);
+}
+
+void SlintApp::SaveServiceAutosave() {
+    nlohmann::json j;
+    try { j = nlohmann::json::parse(SerializeService(m_CurrentServiceName, false)); } catch (...) { return; }
+    j["dirty"] = m_Main->get_service_dirty();
+    WriteTextAtomic(ServicesDir() / "_actual.json", j.dump(2));
+}
+
+void SlintApp::LoadServiceAutosave() {
+    const std::string text = ReadTextFile(ServicesDir() / "_actual.json");
+    if (text.empty() || !ApplyServiceJson(text)) return;
+    try {
+        auto j = nlohmann::json::parse(text);
+        m_CurrentServiceName = j.value("name", "");
+        m_Main->set_current_service_name(slint::SharedString(m_CurrentServiceName));
+        m_Main->set_service_dirty(j.value("dirty", false));
+    } catch (...) {}
 }
 
 // ── Song Playlists (persisted in assets/playlists/song_playlists.json) ───────
@@ -4380,6 +4690,7 @@ void SlintApp::ToggleOverlayQueueItem(int index) {
 }
 
 void SlintApp::RefreshOverlayQueueModel() {
+    MarkServiceDirty();
     m_OverlayQueueModel->clear();
     int refScr = (m_InspectedScreenIdx >= 0 && m_InspectedScreenIdx < static_cast<int>(m_Screens.size())) ? m_InspectedScreenIdx : 0;
     const bool hasImgLive = !m_Screens.empty() && m_Screens[refScr].hasOverlayImage;
@@ -6415,6 +6726,7 @@ void SlintApp::ClearVideoQueue() {
 }
 
 void SlintApp::RefreshVideoQueueModel() {
+    MarkServiceDirty();
     m_VideoQueueModel->clear();
     for (int i = 0; i < static_cast<int>(m_VideoQueue.size()); ++i) {
         VideoQueueItem item;

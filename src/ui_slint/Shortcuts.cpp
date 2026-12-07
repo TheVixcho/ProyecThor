@@ -132,6 +132,8 @@ const std::vector<ShortcutAction>& ShortcutMap::Actions() {
         { "nav.help",             "Ir a Ayuda",                       "Navegación", "" },
         { "nav.debug",            "Ir a Consola de diagnóstico",      "Navegación", "" },
         // Archivo y edición
+        { "file.services",        "Cultos y plantillas",              "Archivo", "Ctrl+Shift+O" },
+        { "file.save-service",    "Guardar culto",                    "Archivo", "Ctrl+S" },
         { "file.new-song",        "Nueva canción",                    "Archivo", "Ctrl+N" },
         { "file.import",          "Importar archivo",                 "Archivo", "Ctrl+O" },
         { "file.import-bible",    "Importar Biblia",                  "Archivo", "" },

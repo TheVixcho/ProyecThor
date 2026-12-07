@@ -764,6 +764,19 @@ private:
     std::unordered_map<int, std::vector<MediaEntry>> m_CachedTabEntries;
     std::vector<int>               m_FilteredIndices;
     std::vector<ServiceQueueEntry> m_Queue;
+
+    // ── Cultos y plantillas (assets/services, assets/services/templates) ──
+    std::string m_CurrentServiceName;            // "" = cola sin guardar
+    bool        m_ServiceLoading = false;        // evita marcar cambios al cargar
+    void        MarkServiceDirty();
+    std::string SerializeService(const std::string& name, bool isTemplate) const;  // JSON
+    bool        ApplyServiceJson(const std::string& text);
+    bool        SaveServiceFile(const std::string& name, bool isTemplate, std::string& outError);
+    bool        OpenServiceFile(const std::string& path, bool asTemplate);
+    void        RefreshServiceLists();
+    bool        DeleteServiceFile(const std::string& path);
+    void        SaveServiceAutosave();
+    void        LoadServiceAutosave();
     SavedPad                       m_Pads[8];
 
     // Dashboard de Biblioteca (Tab 13 - Opción A)
