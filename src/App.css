@@ -403,7 +403,6 @@
 
 .hero {
   position: relative;
-  min-height: calc(100vh - 68px);
   display: flex;
   align-items: center;
   padding: 72px 0 88px;
@@ -422,6 +421,8 @@
 .hero-inner {
   position: relative;
   display: flex;
+  flex-direction: column;
+  gap: 56px;
   justify-content: center;
   align-items: center;
   text-align: center;
@@ -485,6 +486,14 @@
 
 .hero-visual {
   position: relative;
+  width: 100%;
+  max-width: 1120px;
+}
+
+.app-frame-shot {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 .app-frame {
@@ -549,6 +558,7 @@
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 .live-dot {
@@ -640,7 +650,7 @@
 }
 
 .engine-pills-solo {
-  margin-bottom: 0;
+  margin: 40px 0 0;
 }
 
 .engine-pill {
@@ -690,7 +700,7 @@
 
 .showcase-stage {
   display: grid;
-  grid-template-columns: 320px 1fr;
+  grid-template-columns: 280px 1fr;
   gap: 24px;
   align-items: start;
 }
@@ -761,6 +771,7 @@
 }
 
 .showcase-viewer {
+  margin: 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -775,10 +786,9 @@
 }
 
 .showcase-image {
+  display: block;
   width: 100%;
-  max-height: 490px;
-  object-fit: cover;
-  object-position: top center;
+  height: auto;
   animation: fadeSlideIn 0.28s ease;
 }
 
@@ -1223,9 +1233,6 @@
     grid-template-columns: 1fr;
   }
 
-  .hero-visual {
-    order: -1;
-  }
 
   .hero-copy {
     text-align: left;
@@ -1242,6 +1249,22 @@
 
   .showcase-stage {
     grid-template-columns: 1fr;
+  }
+
+  .showcase-tabs {
+    flex-direction: row;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .showcase-tab {
+    flex: 0 0 auto;
+    width: auto;
+    padding: 10px 14px;
+  }
+
+  .showcase-tab-copy span {
+    display: none;
   }
 
   .features-grid,

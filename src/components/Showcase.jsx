@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { IconBolt, IconDualScreen, IconLayers, IconBroadcast } from './Icons'
 
 const PILL_ICONS = [IconBolt, IconBroadcast, IconLayers, IconDualScreen]
@@ -5,6 +6,8 @@ const PILL_ANIMS = ['icon-anim-bolt', 'icon-anim-wave', 'icon-anim-float', 'icon
 
 export default function Showcase({ strings }) {
   const { showcase } = strings
+  const [activeId, setActiveId] = useState(showcase.shots[0].id)
+  const active = showcase.shots.find((s) => s.id === activeId) || showcase.shots[0]
 
   return (
     <section className="section section-alt showcase">
@@ -12,6 +15,44 @@ export default function Showcase({ strings }) {
         <div className="section-head">
           <h2>{showcase.heading}</h2>
           <p className="section-lead">{showcase.lead}</p>
+        </div>
+
+        <div className="showcase-stage">
+          <div className="showcase-tabs" role="tablist">
+            {showcase.shots.map((shot) => (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={shot.id === active.id}
+                className={`showcase-tab${shot.id === active.id ? ' is-active' : ''}`}
+                key={shot.id}
+                onClick={() => setActiveId(shot.id)}
+              >
+                <span className="showcase-tab-copy">
+                  <strong>{shot.tab}</strong>
+                  <span>{shot.title}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <figure className="showcase-viewer">
+            <div className="showcase-media-wrap">
+              <img
+                key={active.id}
+                className="showcase-image"
+                src={`screenshots/${active.id}.webp`}
+                alt={active.alt}
+                width="1600"
+                height="863"
+                loading="lazy"
+              />
+            </div>
+            <figcaption className="showcase-caption">
+              <h3>{active.title}</h3>
+              <p>{active.text}</p>
+            </figcaption>
+          </figure>
         </div>
 
         <div className="engine-pills engine-pills-solo">

@@ -1,30 +1,30 @@
 import { useEffect, useState } from 'react'
 
 const RELEASES_API = 'https://api.github.com/repos/TheVixcho/ProyecThor/releases?per_page=10'
-const CACHE_KEY = 'proyecthor_latest_downloads_v1'
+const CACHE_KEY = 'proyecthor_latest_downloads_v2'
 const CACHE_TTL_MS = 5 * 60 * 1000
 
 export const FALLBACK_DOWNLOADS = {
   'win-x64': {
-    url: 'https://github.com/TheVixcho/ProyecThor/releases/latest/download/ProyecThor_Setup.exe',
+    url: 'https://github.com/TheVixcho/ProyecThor/releases',
     tag: '',
     sizeLabel: '',
     isPrerelease: false,
   },
   'win-arm64': {
-    url: 'https://github.com/TheVixcho/ProyecThor/releases/latest/download/ProyecThor_Setup_arm64.exe',
+    url: 'https://github.com/TheVixcho/ProyecThor/releases',
     tag: '',
     sizeLabel: '',
     isPrerelease: false,
   },
   linux: {
-    url: 'https://github.com/TheVixcho/ProyecThor/releases/latest/download/ProyecThor-x86_64.AppImage',
+    url: 'https://github.com/TheVixcho/ProyecThor/releases',
     tag: '',
     sizeLabel: '',
     isPrerelease: false,
   },
   mac: {
-    url: 'https://github.com/TheVixcho/ProyecThor/releases/latest/download/ProyecThor-macos-arm64.dmg',
+    url: 'https://github.com/TheVixcho/ProyecThor/releases',
     tag: '',
     sizeLabel: '',
     isPrerelease: false,
@@ -32,7 +32,8 @@ export const FALLBACK_DOWNLOADS = {
 }
 
 const ASSET_MATCHERS = {
-  'win-x64': (name) => /^ProyecThor_Setup(?:_[\d.]+(?:-[^.]+)?)?\.exe$/i.test(name),
+  // Nombres publicados: ProyecThor_Setup_1.0.0-beta.2.exe / ProyecThor_Setup_1.0.0-beta.2_arm64.exe
+  'win-x64': (name) => /^ProyecThor_Setup.*\.exe$/i.test(name) && !/arm64/i.test(name),
   'win-arm64': (name) => /_arm64\.exe$/i.test(name),
   linux: (name) => /\.AppImage$/i.test(name),
   mac: (name) => /\.dmg$/i.test(name),
