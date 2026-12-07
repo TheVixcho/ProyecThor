@@ -1,0 +1,20 @@
+name: Proponer una mejora
+description: Una idea o función nueva
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: ¿Qué problema resuelve?
+      description: Cuéntanos la situación en vivo donde lo necesitas.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: ¿Cómo te imaginas la solución?
+  - type: textarea
+    id: refs
+    attributes:
+      label: Referencias
+      description: Capturas o cómo lo hacen otros programas (ProPresenter, Holyrics, FreeShow…).

@@ -1,0 +1,35 @@
+name: Reportar un error
+description: Algo no funciona como debería
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Versión de ProyecThor
+      description: Ajustes › Acerca de (ej. 1.0.0-beta)
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Sistema operativo
+      options: [Windows x64, Windows ARM64, macOS Apple Silicon, Linux (Arch/CachyOS), Linux (Debian/Ubuntu), Otro]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: ¿Qué pasó?
+      description: Qué hiciste, qué esperabas y qué ocurrió. Si puedes, añade capturas o un vídeo.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pasos para reproducirlo
+      placeholder: "1. Abrir Canciones\n2. Proyectar...\n3. ..."
+  - type: textarea
+    id: hw
+    attributes:
+      label: Equipo y pantallas
+      description: GPU, número de monitores o proyectores y resolución de salida.
