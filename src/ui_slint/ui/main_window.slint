@@ -7,6 +7,7 @@ import { BibleSearchField, BibleSuggestionList, Segmented, ChapterGrid, VerseRow
 import { StyledTextBlock, CustomOverlayView, OverlayCanvasView, OverlayElementItem } from "projector_window.slint";
 import { AppleSettingsView, MonitorDisplayItem } from "settings_view.slint";
 import { ToolbarConfig } from "toolbar_types.slint";
+import { ServiceDialog, ServiceFileItem } from "service_dialog.slint";
 export { Theme } from "theme.slint";
 export { BibleSuggestion, BibleWordHitItem } from "bible_components.slint";
 export { ProjectorWindow, StageWindow } from "projector_window.slint";
@@ -370,6 +371,9 @@ export component MainWindow inherits Window {
     property <[string]> menu-titles: [@tr("Archivo"), @tr("Editar"), @tr("Ver"), @tr("Proyección"), @tr("Red"), @tr("Herramientas"), @tr("Ayuda")];
 
     property <[MenuEntry]> menu-file: [
+        { label: @tr("Cultos y plantillas…"), action: "file.services", shortcut: root.sc("file.services") },
+        { label: @tr("Guardar culto"), action: "file.save-service", shortcut: root.sc("file.save-service") },
+        { separator: true },
         { label: @tr("Nueva canción"), action: "file.new-song", shortcut: root.sc("file.new-song") },
         { label: @tr("Importar archivo…"), action: "file.import", shortcut: root.sc("file.import") },
         { label: @tr("Importar Biblia…"), action: "file.import-bible", shortcut: root.sc("file.import-bible") },
@@ -560,6 +564,8 @@ export component MainWindow inherits Window {
         else if (id == "view.island") { root.island-hidden = !root.island-hidden; }
         else if (id == "view.scale-menu") { root.scale-menu-open = true; }
         // Archivo
+        else if (id == "file.services") { root.service-status = ""; root.service-name-input = root.current-service-name; root.service-refresh(); root.service-dialog-open = true; }
+        else if (id == "file.save-service") { root.service-quick-save(); }
         else if (id == "file.new-song") { root.go-tab(0); root.new-song-clicked(); }
         else if (id == "file.import") { root.import-file-clicked(); }
         else if (id == "file.import-bible") { root.import-bible-clicked(); }
@@ -1234,6 +1240,23 @@ export component MainWindow inherits Window {
     callback add-current-to-queue();
     callback queue-item-clicked(int);
     callback clear-queue();
+
+    // ── Cultos y plantillas (cola de servicio guardada con nombre) ──
+    in-out property <bool> service-dialog-open: false;
+    in property <[ServiceFileItem]> saved-services;
+    in property <[ServiceFileItem]> service-templates;
+    in property <string> current-service-name: "";
+    in property <bool> service-dirty: false;
+    in-out property <string> service-status: "";
+    in-out property <string> service-name-input: "";
+    callback service-refresh();
+    callback service-save(string);
+    callback service-save-template(string);
+    callback service-open(string);
+    callback service-new-from-template(string);
+    callback service-delete(string);
+    callback service-new-empty();
+    callback service-quick-save();
     callback add-overlay-to-queue();
     callback overlay-queue-clicked(int);
     callback clear-overlay-queue();
@@ -1530,6 +1553,10 @@ export component MainWindow inherits Window {
                 }
                 if (root.item-modal-open) {
                     root.item-modal-open = false;
+                    return accept;
+                }
+                if (root.service-dialog-open) {
+                    root.service-dialog-open = false;
                     return accept;
                 }
                 if (root.font-picker-open) {
@@ -2303,15 +2330,25 @@ export component MainWindow inherits Window {
                                     colorize: Theme.text-secondary;
                                 }
                                 Text {
-                                    text: @tr("Cola de Servicio");
+                                    text: root.current-service-name != ""
+                                        ? root.current-service-name + (root.service-dirty ? " •" : "")
+                                        : @tr("Cola de Servicio");
                                     color: Theme.text-primary;
                                     font-size: 12.5px;
                                     font-weight: 700;
                                     vertical-alignment: center;
+                                    overflow: elide;
                                 }
                             }
                             HorizontalLayout {
                                 spacing: 4px;
+                                // Cultos guardados y plantillas
+                                IslandIconButton {
+                                    y: (parent.height - self.height) / 2;
+                                    icon: @image-url("icons/folder.svg");
+                                    active: root.service-dialog-open;
+                                    clicked => { root.run-action("file.services"); }
+                                }
                                 if root.queue-category == 1 && root.video-queue-items.length > 0 : IslandIconButton {
                                     y: (parent.height - self.height) / 2;
                                     icon: @image-url("icons/prev.svg");
@@ -11599,6 +11636,23 @@ export component MainWindow inherits Window {
     // ═════════════════════════════════════════════════════════════════════════
     //  MODAL: TEXTO A CÓDIGO QR (enlace o cualquier texto -> imagen QR)
     // ═════════════════════════════════════════════════════════════════════════
+    if root.service-dialog-open : ServiceDialog {
+        x: 0; y: 0; width: 100%; height: 100%;
+        z: 115;
+        services: root.saved-services;
+        templates: root.service-templates;
+        current-name: root.current-service-name;
+        status: root.service-status;
+        name-input <=> root.service-name-input;
+        close => { root.service-dialog-open = false; }
+        save(n) => { root.service-save(n); }
+        save-template(n) => { root.service-save-template(n); }
+        open(p) => { root.service-open(p); }
+        new-from-template(p) => { root.service-new-from-template(p); }
+        remove(p) => { root.service-delete(p); }
+        new-empty => { root.service-new-empty(); }
+    }
+
     if root.qr-modal-open : Rectangle {
         x: 0; y: 0; width: 100%; height: 100%;
         background: #000000b8;

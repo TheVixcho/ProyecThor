@@ -1,0 +1,216 @@
+// ProyecThor — Cultos y plantillas.
+// Guarda la cola de servicio completa (letras, vídeos y overlays) con nombre,
+// la reabre más tarde o la usa como plantilla para preparar cultos nuevos.
+import { ScrollView, LineEdit } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { GlassButton } from "components.slint";
+
+export struct ServiceFileItem {
+    name: string,
+    path: string,
+    date: string,      // "07/12/2026 10:30"
+    count: int,        // elementos en total
+    is-template: bool,
+}
+
+component ServiceRow inherits Rectangle {
+    in property <ServiceFileItem> item;
+    in property <string> primary-label;
+    in property <bool> current;
+    callback primary();
+    callback remove();
+
+    height: 46px;
+    border-radius: 8px;
+    background: root.current ? Theme.accent-soft : (ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1);
+    border-width: 1px;
+    border-color: root.current ? Theme.accent-strong.transparentize(0.5) : Theme.border-subtle;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        double-clicked => { root.primary(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 8px;
+        spacing: 8px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 1px;
+            Text {
+                text: root.item.name;
+                color: Theme.text-primary;
+                font-size: 12.5px;
+                font-weight: 700;
+                overflow: elide;
+            }
+            Text {
+                text: root.item.date + " · " + root.item.count + " " + (root.item.count == 1 ? @tr("elemento") : @tr("elementos"));
+                color: Theme.text-muted;
+                font-size: 10.5px;
+                overflow: elide;
+            }
+        }
+        GlassButton {
+            y: (parent.height - self.height) / 2;
+            label: root.primary-label;
+            compact: true;
+            primary: true;
+            clicked => { root.primary(); }
+        }
+        GlassButton {
+            y: (parent.height - self.height) / 2;
+            label: "🗑";
+            compact: true;
+            clicked => { root.remove(); }
+        }
+    }
+}
+
+export component ServiceDialog inherits Rectangle {
+    in property <[ServiceFileItem]> services;
+    in property <[ServiceFileItem]> templates;
+    in property <string> current-name;
+    in property <string> status;
+    in-out property <string> name-input;
+    property <string> pending-delete: "";
+
+    callback close();
+    callback save(string);
+    callback save-template(string);
+    callback open(string);
+    callback new-from-template(string);
+    callback remove(string);
+    callback new-empty();
+
+    background: #000000b8;
+
+    TouchArea { clicked => { root.close(); } }
+
+    Rectangle {
+        width: min(560px, parent.width - 40px);
+        height: min(640px, parent.height - 40px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: Theme.radius-lg;
+        background: Theme.bg-surface-0;
+        border-width: 1.5px;
+        border-color: Theme.accent.transparentize(0.45);
+        drop-shadow-blur: 32px;
+        drop-shadow-color: #000000bb;
+        drop-shadow-offset-y: 8px;
+        clip: true;
+
+        TouchArea {} // absorbe los clics internos
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text { text: @tr("Cultos y plantillas"); color: Theme.text-primary; font-size: 15px; font-weight: 800; }
+                    Text {
+                        text: root.current-name != ""
+                            ? @tr("Culto abierto: {}", root.current-name)
+                            : @tr("Guarda la cola actual (letras, vídeos y overlays) para reutilizarla.");
+                        color: Theme.text-muted;
+                        font-size: 11.5px;
+                        wrap: word-wrap;
+                    }
+                }
+                GlassButton { label: "✕"; compact: true; clicked => { root.close(); } }
+            }
+
+            Rectangle { height: 1px; background: Theme.border-subtle; }
+
+            Text { text: @tr("Nombre"); color: Theme.text-secondary; font-size: 11.5px; font-weight: 700; }
+            HorizontalLayout {
+                spacing: 8px;
+                name-edit := LineEdit {
+                    horizontal-stretch: 1;
+                    placeholder-text: @tr("Ej.: Domingo 10:00, Santa Cena, Jóvenes…");
+                    text <=> root.name-input;
+                    accepted => { if (root.name-input != "") { root.save(root.name-input); } }
+                }
+                GlassButton {
+                    label: @tr("Guardar culto");
+                    primary: true;
+                    clicked => { root.save(root.name-input); }
+                }
+                GlassButton {
+                    label: @tr("Como plantilla");
+                    clicked => { root.save-template(root.name-input); }
+                }
+            }
+            if root.status != "" : Text {
+                text: root.status;
+                color: Theme.accent-strong;
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    spacing: 6px;
+                    alignment: start;
+
+                    Text { text: @tr("Plantillas"); color: Theme.text-secondary; font-size: 11.5px; font-weight: 700; }
+                    if root.templates.length == 0 : Text {
+                        text: @tr("Aún no hay plantillas. Prepara una cola tipo (bienvenida, alabanza, anuncios…) y guárdala «Como plantilla».");
+                        color: Theme.text-muted;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                    }
+                    for t in root.templates : ServiceRow {
+                        item: t;
+                        primary-label: root.pending-delete == t.path ? @tr("¿Eliminar?") : @tr("Usar");
+                        primary => {
+                            if (root.pending-delete == t.path) { root.remove(t.path); root.pending-delete = ""; }
+                            else { root.new-from-template(t.path); }
+                        }
+                        remove => { root.pending-delete = root.pending-delete == t.path ? "" : t.path; }
+                    }
+
+                    Rectangle { height: 6px; }
+                    Text { text: @tr("Cultos guardados"); color: Theme.text-secondary; font-size: 11.5px; font-weight: 700; }
+                    if root.services.length == 0 : Text {
+                        text: @tr("Aún no hay cultos guardados.");
+                        color: Theme.text-muted;
+                        font-size: 11px;
+                    }
+                    for sv in root.services : ServiceRow {
+                        item: sv;
+                        current: sv.name == root.current-name;
+                        primary-label: root.pending-delete == sv.path ? @tr("¿Eliminar?") : @tr("Abrir");
+                        primary => {
+                            if (root.pending-delete == sv.path) { root.remove(sv.path); root.pending-delete = ""; }
+                            else { root.open(sv.path); }
+                        }
+                        remove => { root.pending-delete = root.pending-delete == sv.path ? "" : sv.path; }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: space-between;
+                GlassButton {
+                    label: @tr("Nuevo culto vacío");
+                    clicked => { root.new-empty(); }
+                }
+                GlassButton {
+                    label: @tr("Cerrar");
+                    clicked => { root.close(); }
+                }
+            }
+        }
+    }
+
+    init => { name-edit.focus(); }
+}
