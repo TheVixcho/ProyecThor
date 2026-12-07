@@ -95,15 +95,12 @@ build-win-arm64/
 web/
 
 # ── Fuera del repo: no hacen falta para compilar ni ejecutar la app ─────────
-# (restos del sitio web -> rama 'web'; arte fuente; SDKs de la UI ImGui retirada)
+# (restos del sitio web -> rama 'web'; archivos .psd editables; SDKs de la UI ImGui retirada)
 node_modules/
 /dist/
-/icon/
 *.psd
 src/vendor/sdk/glfw/
 src/vendor/sdk/glew/
 assets/splash_bg6.jpg
 assets/catalog.json
 assets/munin_catalog.json
-assets/bin/assets/icons/ui/
-assets/bin/assets/ui/textures/

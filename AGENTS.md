@@ -55,5 +55,6 @@ Reglas para agentes de IA:
 - **Nunca** hagas commit ni push directo a `main`, y nunca mezcles `web` con el código de la app.
 - No hagas push sin que el usuario lo pida: cada push a `main`/`beta` **publica una versión**. Para subir sin publicar, añade `[skip release]` al mensaje del commit.
 - Tags: `vX.Y.Z` = estable; `vX.Y.Z-beta[.N]`, `-rc`, `-alpha` = pre-release. Al cambiar de versión, edita solo `CMakeLists.txt` y añade la sección en `CHANGELOG.md` (las notas del release salen de ahí).
-- Lo que no hace falta para compilar o ejecutar la app (arte fuente, builds, `node_modules`, SDKs descargables) no va al repo.
+- Lo que no hace falta para compilar o ejecutar la app (builds, `node_modules`, SDKs descargables, `.psd`) no va al repo.
+- Los **iconos y recursos de la app** (`icon/`, `assets/`, incluidos los Material Icons de Google en `assets/bin/assets/icons/ui`, de licencia libre) **siempre van al repo**, aunque el código no los referencie directamente. Nunca los quites sin preguntar.
 
