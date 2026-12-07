@@ -910,14 +910,29 @@ void SlintApp::RunDemoScene(const std::string& scene) {
     auto after = [this](int ms, std::function<void()> fn) {
         slint::Timer::single_shot(std::chrono::milliseconds(ms), std::move(fn));
     };
-    // Abre la primera canción de la biblioteca y proyecta su 2.ª diapositiva.
-    auto songOnAir = [this, after](bool pinned) {
-        m_Main->set_active_tab(0);
-        after(400, [this, pinned, after]() {
-            if (!m_FilteredIndices.empty()) {
-                m_Main->set_selected_library_index(0);
-                SelectLibraryItem(0);
+    // Pone de fondo la imagen del dock cuyo título contiene `name` (si existe).
+    auto demoBackground = [this](const std::string& name) {
+        for (size_t i = 0; i < m_BgDockModel->row_count(); ++i) {
+            auto row = m_BgDockModel->row_data(i);
+            if (row && std::string(row->title).find(name) != std::string::npos) {
+                SelectDockBackground(static_cast<int>(i));
+                return;
             }
+        }
+    };
+    // Abre la canción de ejemplo (o la primera) y proyecta su 2.ª diapositiva.
+    auto songOnAir = [this, after, demoBackground](bool pinned) {
+        m_Main->set_active_tab(0);
+        after(400, [this, pinned, after, demoBackground]() {
+            int pick = 0;
+            for (int i = 0; i < static_cast<int>(m_FilteredIndices.size()); ++i) {
+                if (m_AllEntries[m_FilteredIndices[i]].title.find("de ejemplo") != std::string::npos) { pick = i; break; }
+            }
+            if (!m_FilteredIndices.empty()) {
+                m_Main->set_selected_library_index(pick);
+                SelectLibraryItem(pick);
+            }
+            demoBackground("splash_bg2");
             m_Main->set_live_pinned(pinned);
             after(300, [this]() {
                 const int idx = m_SlidesModel->row_count() > 1 ? 1 : 0;
@@ -934,8 +949,9 @@ void SlintApp::RunDemoScene(const std::string& scene) {
         after(1200, [this]() { m_Main->set_nav_expanded(true); });
     } else if (scene == "bible") {
         m_Main->set_active_tab(1);
-        after(500, [this]() {
+        after(500, [this, demoBackground]() {
             m_Main->set_live_pinned(true);
+            demoBackground("Azul profundo");
             NavigateBibleTo(42, 3, 16, 0);  // Juan 3:16
             ProjectSlide(std::max(0, m_Main->get_active_slide_index()));
         });

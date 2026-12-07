@@ -966,10 +966,10 @@ jobs:
           ## ProyecThor ${TAG} — ${CHANNEL}
 
           ### Descargas
-          - **Windows x64 (Instalador .exe):** \`ProyecThor_Setup_${FULL_VER}.exe\` (también disponible como \`ProyecThor_Setup.exe\`)
-          - **Windows ARM64 (Instalador .exe):** \`ProyecThor_Setup_${FULL_VER}_arm64.exe\` (también disponible como \`ProyecThor_Setup_arm64.exe\`)
-          - **macOS Apple Silicon — M1/M2/M3/M4 (.dmg):** \`ProyecThor-${FULL_VER}-macos-arm64.dmg\` (también disponible como \`ProyecThor-macos-arm64.dmg\`)
-          - **Linux x86_64 (.AppImage portable):** \`ProyecThor-${FULL_VER}-x86_64.AppImage\` (también disponible como \`ProyecThor-x86_64.AppImage\`)
+          - **Windows x64 (Instalador .exe):** \`ProyecThor_Setup_${FULL_VER}.exe\`
+          - **Windows ARM64 (Instalador .exe):** \`ProyecThor_Setup_${FULL_VER}_arm64.exe\`
+          - **macOS Apple Silicon — M1/M2/M3/M4 (.dmg):** \`ProyecThor-${FULL_VER}-macos-arm64.dmg\`
+          - **Linux x86_64 (.AppImage portable):** \`ProyecThor-${FULL_VER}-x86_64.AppImage\`
 
           EOF
           # Notas curadas: sección de CHANGELOG.md para esta versión (si existe)
@@ -991,6 +991,9 @@ jobs:
             git log -n 20 --pretty=format:"* %s (%h)" >> release_notes.md
           fi
           echo "" >> release_notes.md
+          # Solo se publican los archivos con versión (las copias con nombre fijo eran duplicados)
+          find release-assets -type f \( -name 'ProyecThor_Setup.exe' -o -name 'ProyecThor_Setup_arm64.exe' \
+            -o -name 'ProyecThor-macos-arm64.dmg' -o -name 'ProyecThor-x86_64.AppImage' \) -print -delete
           ls -lh release-assets/
 
       - name: Crear / Actualizar GitHub Release
