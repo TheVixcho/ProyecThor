@@ -1,0 +1,505 @@
+// ProyecThor — Navegación principal: isla de secciones, menús de la barra superior
+// y botones de la Barra En Vivo. Todo se comunica con MainWindow mediante
+// identificadores de acción (p. ej. "nav.bible", "live.clear-text") que
+// MainWindow.run-action() despacha. Así menús, isla de secciones, Barra En Vivo y atajos
+// de teclado comparten exactamente las mismas acciones.
+import { Theme } from "theme.slint";
+
+// Entrada de un menú desplegable (Archivo, Editar, Ver…)
+export struct MenuEntry {
+    label: string,
+    action: string,
+    shortcut: string,
+    checked: bool,
+    disabled: bool,
+    separator: bool,
+}
+
+// Entrada de la isla de secciones
+export struct NavEntry {
+    action: string,
+    label: string,
+    icon: image,
+    active: bool,
+    badge: bool,
+    shortcut: string,
+    hidden: bool,
+}
+
+// Atajo de teclado configurable (lo rellena C++ desde ShortcutMap)
+export struct ShortcutItem {
+    action: string,
+    label: string,
+    group: string,
+    keys: string,
+    default-keys: string,
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Isla de secciones (arriba): fila principal siempre visible y un botón
+//  "Más" que la despliega hacia abajo con el resto de secciones.
+// ─────────────────────────────────────────────────────────────────────────────
+component NavPill inherits Rectangle {
+    in property <image> icon;
+    in property <bool> has-icon: true;
+    in property <string> label;
+    in property <bool> active;
+    in property <bool> badge;
+    in property <color> accent: Theme.accent-strong;
+    callback clicked();
+
+    height: 32px;
+    width: lay.preferred-width;
+    border-radius: 16px;
+    background: ta.pressed ? Theme.bg-surface-2
+        : root.active ? Theme.accent-soft
+        : ta.has-hover ? Theme.bg-surface-hover : transparent;
+    border-width: root.active ? 1px : 0px;
+    border-color: root.accent.transparentize(0.6);
+    animate background { duration: Theme.animations ? 110ms : 0ms; easing: ease-out; }
+
+    lay := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 13px;
+        spacing: 7px;
+        if root.has-icon : Image {
+            source: root.icon;
+            width: 15px;
+            height: 15px;
+            y: (parent.height - self.height) / 2;
+            colorize: root.active ? root.accent : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+        }
+        Text {
+            text: root.label;
+            color: root.active ? Theme.text-primary : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+            font-size: 12px;
+            font-weight: root.active ? 700 : 500;
+            vertical-alignment: center;
+        }
+        if root.badge : Rectangle {
+            width: 6px;
+            height: 6px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 3px;
+            background: Theme.live-green;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Elemento de una fila de la isla: respeta "hidden" (Ajustes › Toolbar)
+component NavSlot inherits HorizontalLayout {
+    in property <NavEntry> entry;
+    callback clicked();
+    if !root.entry.hidden : NavPill {
+        icon: root.entry.icon;
+        label: root.entry.label;
+        active: root.entry.active;
+        badge: root.entry.badge;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Elemento de una columna del panel "Más": ocupa todo el ancho de la columna
+component NavListItem inherits Rectangle {
+    in property <NavEntry> entry;
+    callback clicked();
+
+    height: root.entry.hidden ? 0px : 34px;
+    visible: !root.entry.hidden;
+    border-radius: 9px;
+    background: ta.pressed ? Theme.bg-surface-2
+        : root.entry.active ? Theme.accent-soft
+        : ta.has-hover ? Theme.bg-surface-hover : transparent;
+    animate background { duration: Theme.animations ? 110ms : 0ms; easing: ease-out; }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 9px;
+        Image {
+            source: root.entry.icon;
+            width: 15px;
+            height: 15px;
+            y: (parent.height - self.height) / 2;
+            colorize: root.entry.active ? Theme.accent-strong : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.entry.label;
+            color: (root.entry.active || ta.has-hover) ? Theme.text-primary : Theme.text-secondary;
+            font-size: 12px;
+            font-weight: root.entry.active ? 700 : 500;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.entry.badge : Rectangle {
+            width: 6px;
+            height: 6px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 3px;
+            background: Theme.live-green;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: !root.entry.hidden;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Columna con título del panel "Más"
+component NavColumn inherits VerticalLayout {
+    in property <string> title;
+    in property <[NavEntry]> entries;
+    callback action(string);
+    spacing: 2px;
+    alignment: start;
+    horizontal-stretch: 1;
+    min-width: 168px;
+
+    Text {
+        height: 22px;
+        text: root.title;
+        color: Theme.text-muted;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.8px;
+        vertical-alignment: center;
+    }
+    for e in root.entries : NavListItem {
+        entry: e;
+        clicked => { root.action(e.action); }
+    }
+}
+
+export component NavIsland inherits Rectangle {
+    in property <[NavEntry]> primary;
+    // Panel "Más": tres columnas con título
+    in property <string> col-a-title;
+    in property <[NavEntry]> col-a;
+    in property <string> col-b-title;
+    in property <[NavEntry]> col-b;
+    in property <string> col-c-title;
+    in property <[NavEntry]> col-c;
+    in-out property <bool> expanded: false;
+    // Sección activa que vive dentro de "Más": se muestra en el botón
+    in property <string> extra-active-label;
+    in property <image> extra-active-icon;
+    callback action(string);
+
+    out property <length> collapsed-h: 46px;
+    property <length> expanded-h: root.collapsed-h + cols.preferred-height + 12px;
+
+    width: Math.max(row1.preferred-width, cols.min-width) + 14px;
+    height: root.expanded ? root.expanded-h : root.collapsed-h;
+    animate height { duration: Theme.animations ? 240ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    border-radius: root.expanded ? 20px : 23px;
+    background: Theme.bg-surface-0;
+    border-width: 1px;
+    border-color: Theme.border-medium;
+    drop-shadow-blur: 22px;
+    drop-shadow-color: #00000066;
+    drop-shadow-offset-y: 5px;
+    clip: true;
+
+    // Base opaca: la parte desplegada flota sobre el contenido y debe leerse bien
+    Rectangle { border-radius: parent.border-radius; background: Theme.bg-root; }
+    // Brillo superior Liquid Glass
+    Rectangle {
+        y: 0px;
+        height: 1px;
+        background: @linear-gradient(90deg, transparent 0%, Theme.glass-rim-top 22%, Theme.glass-rim-top 78%, transparent 100%);
+    }
+    TouchArea {} // absorbe clics internos
+
+    VerticalLayout {
+        padding: 7px;
+        spacing: 6px;
+        alignment: start;
+
+        row1 := HorizontalLayout {
+            height: 32px;
+            spacing: 2px;
+            alignment: center;
+            for e in root.primary : NavSlot {
+                entry: e;
+                clicked => { root.expanded = false; root.action(e.action); }
+            }
+            Rectangle { width: 1px; height: 18px; y: (parent.height - self.height) / 2; background: Theme.border-subtle; }
+            NavPill {
+                icon: root.extra-active-icon;
+                has-icon: root.extra-active-label != "";
+                label: (root.extra-active-label != "" ? root.extra-active-label : @tr("Más")) + (root.expanded ? "  ⌃" : "  ⌄");
+                active: root.extra-active-label != "" || root.expanded;
+                clicked => { root.expanded = !root.expanded; }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            opacity: root.expanded ? 1.0 : 0.0;
+            background: Theme.border-subtle;
+        }
+
+        cols := HorizontalLayout {
+            padding-left: 6px;
+            padding-right: 6px;
+            spacing: 14px;
+            opacity: root.expanded ? 1.0 : 0.0;
+            animate opacity { duration: Theme.animations ? 200ms : 0ms; easing: ease-out; }
+            NavColumn {
+                title: root.col-a-title;
+                entries: root.col-a;
+                action(id) => { root.expanded = false; root.action(id); }
+            }
+            Rectangle { width: 1px; background: Theme.border-subtle; }
+            NavColumn {
+                title: root.col-b-title;
+                entries: root.col-b;
+                action(id) => { root.expanded = false; root.action(id); }
+            }
+            Rectangle { width: 1px; background: Theme.border-subtle; }
+            NavColumn {
+                title: root.col-c-title;
+                entries: root.col-c;
+                action(id) => { root.expanded = false; root.action(id); }
+            }
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Menús desplegables (dibujados dentro de la ventana: seguros en Wayland)
+// ─────────────────────────────────────────────────────────────────────────────
+component MenuRow inherits Rectangle {
+    in property <MenuEntry> entry;
+    callback clicked();
+
+    height: root.entry.separator ? 9px : 28px;
+
+    if root.entry.separator : Rectangle {
+        x: 8px;
+        y: 4px;
+        width: parent.width - 16px;
+        height: 1px;
+        background: Theme.border-subtle;
+    }
+
+    if !root.entry.separator : Rectangle {
+        border-radius: 6px;
+        background: (ta.has-hover && !root.entry.disabled) ? Theme.accent-soft : transparent;
+
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 10px;
+            spacing: 8px;
+            Text {
+                width: 14px;
+                text: root.entry.checked ? "✓" : "";
+                color: Theme.accent-strong;
+                font-size: 12px;
+                font-weight: 800;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.entry.label;
+                color: !root.entry.disabled ? Theme.text-primary : Theme.text-muted.transparentize(0.3);
+                font-size: 12.5px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            if root.entry.shortcut != "" : Text {
+                text: root.entry.shortcut;
+                color: Theme.text-muted;
+                font-size: 11px;
+                vertical-alignment: center;
+            }
+        }
+
+        ta := TouchArea {
+            enabled: !root.entry.disabled;
+            mouse-cursor: pointer;
+            clicked => { root.clicked(); }
+        }
+    }
+}
+
+export component MenuDropdown inherits Rectangle {
+    in property <[MenuEntry]> entries;
+    callback action(string);
+
+    width: 300px;
+    height: lay.preferred-height;
+    border-radius: 10px;
+    background: Theme.bg-surface-1;
+    border-width: 1px;
+    border-color: Theme.border-medium;
+    drop-shadow-blur: 18px;
+    drop-shadow-color: #00000088;
+    drop-shadow-offset-y: 6px;
+
+    // Fondo opaco detrás de la superficie translúcida: el menú debe leerse bien
+    // encima de cualquier contenido.
+    Rectangle { border-radius: parent.border-radius; background: Theme.bg-root; z: -1; }
+
+    TouchArea {} // absorbe clics internos
+
+    lay := VerticalLayout {
+        padding: 5px;
+        spacing: 1px;
+        for e in root.entries : MenuRow {
+            entry: e;
+            clicked => { root.action(e.action); }
+        }
+    }
+}
+
+// Título de menú de la barra superior ("Archivo", "Editar"…)
+export component MenuTitle inherits Rectangle {
+    in property <string> label;
+    in property <bool> open;
+    callback clicked();
+    callback hovered();
+
+    width: txt.preferred-width + 18px;
+    height: 28px;
+    border-radius: 6px;
+    background: root.open ? Theme.accent-soft : (ta.has-hover ? Theme.bg-surface-hover : transparent);
+
+    txt := Text {
+        text: root.label;
+        color: (root.open || ta.has-hover) ? Theme.text-primary : Theme.text-secondary;
+        font-size: 12.5px;
+        font-weight: 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => { if (self.has-hover) { root.hovered(); } }
+    }
+}
+
+// Interruptor de salida en la barra superior: "● Público", "● Stage"…
+export component OutputToggle inherits Rectangle {
+    in property <string> label;
+    in property <bool> on;
+    in property <color> on-color: Theme.live-green;
+    in property <string> tooltip;
+    callback clicked();
+    callback hovered-changed(bool, string);
+
+    height: 28px;
+    width: lay.preferred-width;
+    border-radius: 14px;
+    background: root.on ? root.on-color.transparentize(0.82)
+        : (ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1);
+    border-width: 1px;
+    border-color: root.on ? root.on-color.transparentize(0.4) : Theme.border-subtle;
+    animate background, border-color { duration: Theme.animations ? 140ms : 0ms; easing: ease-out; }
+
+    lay := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 11px;
+        spacing: 6px;
+        Rectangle {
+            width: 7px;
+            height: 7px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 3.5px;
+            background: root.on ? root.on-color : Theme.text-muted.transparentize(0.3);
+        }
+        Text {
+            text: root.label;
+            color: root.on ? Theme.text-primary : Theme.text-secondary;
+            font-size: 11.5px;
+            font-weight: root.on ? 700 : 500;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => { root.hovered-changed(self.has-hover, root.tooltip); }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Barra En Vivo: botón con icono, texto y tecla asignada
+// ─────────────────────────────────────────────────────────────────────────────
+export component LiveKeyButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> has-icon: true;
+    in property <string> label;
+    in property <string> key;
+    in property <bool> active;
+    in property <bool> danger;
+    in property <bool> enabled: true;
+    in property <color> accent: root.danger ? Theme.danger : Theme.accent-strong;
+    callback clicked();
+
+    height: 32px;
+    width: lay.preferred-width;
+    border-radius: 9px;
+    opacity: root.enabled ? 1.0 : 0.45;
+    background: ta.pressed ? root.accent.transparentize(0.6)
+        : root.active ? root.accent.transparentize(0.75)
+        : ta.has-hover ? root.accent.transparentize(0.86) : Theme.bg-surface-1;
+    border-width: 1px;
+    border-color: root.active ? root.accent.transparentize(0.3)
+        : ta.has-hover ? root.accent.transparentize(0.55) : Theme.border-subtle;
+    animate background, border-color { duration: Theme.animations ? 110ms : 0ms; easing: ease-out; }
+
+    lay := HorizontalLayout {
+        padding-left: root.label == "" ? 8px : 9px;
+        padding-right: root.label == "" ? 8px : 8px;
+        spacing: 6px;
+        if root.has-icon : Image {
+            source: root.icon;
+            width: 14px;
+            height: 14px;
+            y: (parent.height - self.height) / 2;
+            colorize: (root.active || ta.has-hover) ? root.accent : Theme.text-secondary;
+        }
+        if root.label != "" : Text {
+            text: root.label;
+            color: root.danger && ta.has-hover ? root.accent : Theme.text-primary;
+            font-size: 11.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        if root.key != "" : Rectangle {
+            width: kt.preferred-width + 8px;
+            height: 17px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 4px;
+            background: Theme.bg-input;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+            kt := Text {
+                text: root.key;
+                color: Theme.text-muted;
+                font-size: 9.5px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

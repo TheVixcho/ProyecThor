@@ -1,0 +1,499 @@
+// Componentes de la vista Biblia: buscador animado, sugerencias, filas de versículo,
+// cuadrícula de capítulos, control segmentado y resultados de búsqueda por palabra.
+import { Theme } from "theme.slint";
+
+export struct BibleSuggestion {
+    label: string,    // "Jeremías 1:4"
+    detail: string,   // texto del versículo o "52 capítulos"
+    kind: int,        // 0=libro, 1=capítulo, 2=versículo
+}
+
+export struct BibleWordHitItem {
+    ref: string,
+    before: string,
+    match: string,
+    after: string,
+}
+
+// ── Buscador con animaciones de foco ─────────────────────────────────────────
+export component BibleSearchField inherits Rectangle {
+    in property <image> icon;
+    in property <string> placeholder;
+    in property <string> hint;              // texto corto a la derecha (p. ej. "Enter")
+    in property <bool> capture-nav: false;  // ↑ ↓ Tab Esc se envían al padre (sugerencias abiertas)
+    in property <length> rest-width: 220px; // ancho mínimo sin foco
+    in property <length> focus-width: 380px;// ancho mínimo con foco (se expande)
+    in-out property <string> text;
+    out property <bool> focused: le.has-focus;
+    callback edited(string);
+    callback accepted(string);
+    callback nav-up();
+    callback nav-down();
+    callback nav-accept();
+    callback nav-escape();
+
+    public function focus-input() { le.focus(); }
+
+    min-width: le.has-focus ? root.focus-width : root.rest-width;
+    animate min-width { duration: Theme.animations ? 260ms : 0ms; easing: cubic-bezier(0.16, 1.0, 0.3, 1.0); }
+    height: 38px;
+    border-radius: 10px;
+    background: le.has-focus ? Theme.bg-surface-2 : (hover-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-input);
+    border-width: le.has-focus ? 1.5px : 1px;
+    border-color: le.has-focus ? Theme.accent : (hover-ta.has-hover ? Theme.border-medium : Theme.border-subtle);
+    drop-shadow-blur: le.has-focus ? 14px : 0px;
+    drop-shadow-color: Theme.accent.transparentize(0.6);
+    animate background, border-color { duration: Theme.animations ? 180ms : 0ms; easing: ease-out; }
+    animate drop-shadow-blur { duration: Theme.animations ? 240ms : 0ms; easing: cubic-bezier(0.16, 1.0, 0.3, 1.0); }
+
+    hover-ta := TouchArea {
+        mouse-cursor: MouseCursor.text;
+        clicked => { le.focus(); }
+    }
+
+    // Subrayado de acento que crece desde el centro al enfocar
+    Rectangle {
+        y: parent.height - 2px;
+        height: 2px;
+        width: le.has-focus ? parent.width - 20px : 0px;
+        x: (parent.width - self.width) / 2;
+        border-radius: 1px;
+        background: Theme.accent;
+        animate width { duration: Theme.animations ? 320ms : 0ms; easing: cubic-bezier(0.16, 1.0, 0.3, 1.0); }
+    }
+
+    fs := FocusScope {
+        capture-key-pressed(ev) => {
+            if (!root.capture-nav) { return reject; }
+            if (ev.text == Key.DownArrow) { root.nav-down(); return accept; }
+            if (ev.text == Key.UpArrow)   { root.nav-up();   return accept; }
+            if (ev.text == Key.Tab)       { root.nav-accept(); return accept; }
+            if (ev.text == Key.Escape)    { root.nav-escape(); return accept; }
+            return reject;
+        }
+
+        HorizontalLayout {
+            padding-left: 11px;
+            padding-right: 8px;
+            spacing: 6px;
+
+            Image {
+                source: root.icon;
+                width: 15px;
+                height: 15px;
+                y: (parent.height - self.height) / 2;
+                colorize: le.has-focus ? Theme.accent : Theme.text-muted;
+                animate colorize { duration: Theme.animations ? 180ms : 0ms; }
+            }
+            // TextInput "desnudo": el recuadro, el foco y las animaciones los dibuja este componente.
+            Rectangle {
+                horizontal-stretch: 1;
+                clip: true;
+                le := TextInput {
+                    width: parent.width;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    single-line: true;
+                    font-size: 13.5px;
+                    color: Theme.text-primary;
+                    selection-background-color: Theme.accent.transparentize(0.55);
+                    selection-foreground-color: Theme.text-primary;
+                    text <=> root.text;
+                    edited => { root.edited(self.text); }
+                    accepted => { root.accepted(self.text); }
+                }
+                if root.text == "" : Text {
+                    x: 0px;
+                    width: parent.width;
+                    text: root.placeholder;
+                    color: Theme.text-muted;
+                    font-size: 13.5px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    opacity: le.has-focus ? 0.6 : 1;
+                    animate opacity { duration: Theme.animations ? 160ms : 0ms; }
+                }
+            }
+            // Pista "Enter" mientras se escribe
+            if root.hint != "" && le.has-focus && root.text != "" : Rectangle {
+                width: hint-txt.preferred-width + 10px;
+                height: 20px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 5px;
+                background: Theme.bg-surface-hover;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+                hint-txt := Text { text: root.hint; color: Theme.text-muted; font-size: 10px; font-weight: 600; }
+            }
+            // Botón limpiar (aparece con fundido cuando hay texto)
+            Rectangle {
+                width: 22px;
+                height: 22px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 11px;
+                opacity: root.text != "" ? 1 : 0;
+                background: clr-ta.has-hover ? Theme.bg-surface-hover : transparent;
+                animate opacity { duration: Theme.animations ? 160ms : 0ms; }
+                Text { text: "✕"; color: Theme.text-muted; font-size: 11px; }
+                clr-ta := TouchArea {
+                    enabled: root.text != "";
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.text = "";
+                        root.edited("");
+                        le.focus();
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ── Lista desplegable de sugerencias ─────────────────────────────────────────
+export component BibleSuggestionList inherits Rectangle {
+    in property <[BibleSuggestion]> items;
+    in property <int> selected;
+    callback picked(int);
+
+    // Animación de entrada: aparece con fundido y desliza 6px hacia abajo.
+    property <bool> shown: false;
+    init => { self.shown = true; }
+    opacity: shown ? 1 : 0;
+    animate opacity { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
+
+    height: list.preferred-height;
+    border-radius: 12px;
+    background: Theme.bg-surface-1;
+    border-width: 1px;
+    border-color: Theme.border-medium;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: Theme.shadow-ambient;
+    clip: true;
+
+    list := VerticalLayout {
+        y: root.shown ? 0px : -6px;
+        animate y { duration: Theme.animations ? 220ms : 0ms; easing: cubic-bezier(0.16, 1.0, 0.3, 1.0); }
+        padding: 5px;
+        spacing: 2px;
+
+        for s[i] in root.items : Rectangle {
+            height: 44px;
+            border-radius: 8px;
+            background: i == root.selected ? Theme.accent-soft : (row-ta.has-hover ? Theme.bg-surface-hover : transparent);
+            animate background { duration: Theme.animations ? 120ms : 0ms; }
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 10px;
+                Rectangle {
+                    width: 26px;
+                    height: 26px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 7px;
+                    background: i == root.selected ? Theme.accent : Theme.bg-surface-2;
+                    Image {
+                        source: s.kind == 0 ? @image-url("icons/book.svg")
+                              : (s.kind == 1 ? @image-url("icons/list.svg") : @image-url("icons/file_text.svg"));
+                        width: 13px;
+                        height: 13px;
+                        colorize: i == root.selected ? Theme.accent-fg : Theme.text-secondary;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 1px;
+                    horizontal-stretch: 1;
+                    Text {
+                        text: s.label;
+                        color: Theme.text-primary;
+                        font-size: 13px;
+                        font-weight: 700;
+                        overflow: elide;
+                    }
+                    if s.detail != "" : Text {
+                        text: s.detail;
+                        color: Theme.text-muted;
+                        font-size: 11px;
+                        overflow: elide;
+                    }
+                }
+                if i == root.selected : Text {
+                    text: s.kind == 2 ? "Enter ↵ proyectar" : "Tab ↹ completar";
+                    color: Theme.text-muted;
+                    font-size: 10px;
+                    vertical-alignment: center;
+                }
+            }
+            row-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.picked(i); }
+            }
+        }
+    }
+}
+
+// ── Control segmentado con indicador deslizante ──────────────────────────────
+export component Segmented inherits Rectangle {
+    in property <[string]> items;
+    in property <int> selected;
+    in property <length> segment-width: 92px;
+    callback changed(int);
+
+    width: root.segment-width * root.items.length + 6px;
+    height: 32px;
+    border-radius: 9px;
+    background: Theme.bg-input;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+
+    // Píldora que se desliza al segmento elegido
+    Rectangle {
+        x: 3px + root.selected * root.segment-width;
+        y: 3px;
+        width: root.segment-width;
+        height: parent.height - 6px;
+        border-radius: 7px;
+        background: Theme.accent;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: Theme.accent.transparentize(0.6);
+        animate x { duration: Theme.animations ? 260ms : 0ms; easing: cubic-bezier(0.16, 1.0, 0.3, 1.0); }
+    }
+    for label[i] in root.items : Rectangle {
+        x: 3px + i * root.segment-width;
+        y: 3px;
+        width: root.segment-width;
+        height: parent.height - 6px;
+        Text {
+            text: label;
+            font-size: 11.5px;
+            font-weight: i == root.selected ? 700 : 500;
+            color: i == root.selected ? Theme.accent-fg : (seg-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+            overflow: elide;
+            animate color { duration: Theme.animations ? 160ms : 0ms; }
+        }
+        seg-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.changed(i); }
+        }
+    }
+}
+
+// ── Cuadrícula de capítulos (se reparte según el ancho disponible) ───────────
+export component ChapterGrid inherits Rectangle {
+    in property <[int]> chapters;
+    in property <int> selected;
+    callback picked(int);
+
+    property <length> cell-h: 30px;
+    property <length> gap: 4px;
+    property <int> cols: max(1, floor((root.width + root.gap) / (40px + root.gap)));
+    property <length> cell-w: (root.width - (root.cols - 1) * root.gap) / root.cols;
+
+    height: ceil(root.chapters.length / root.cols) * (root.cell-h + root.gap);
+
+    for ch[i] in root.chapters : Rectangle {
+        x: mod(i, root.cols) * (root.cell-w + root.gap);
+        y: floor(i / root.cols) * (root.cell-h + root.gap);
+        width: root.cell-w;
+        height: root.cell-h;
+        border-radius: 7px;
+        background: ch == root.selected ? Theme.accent : (ch-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-2);
+        border-width: 1px;
+        border-color: ch == root.selected ? Theme.accent-strong : (ch-ta.has-hover ? Theme.border-medium : transparent);
+        animate background, border-color { duration: Theme.animations ? 140ms : 0ms; easing: ease-out; }
+        Text {
+            text: ch;
+            font-size: 12px;
+            font-weight: ch == root.selected ? 800 : 600;
+            color: ch == root.selected ? Theme.accent-fg : Theme.text-primary;
+        }
+        ch-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.picked(ch); }
+        }
+    }
+}
+
+// ── Fila de versículo (lectura continua, altura según el texto) ──────────────
+export component VerseRow inherits Rectangle {
+    in property <int> number: -1;      // -1 = sin columna de número; 0 = continuación de un versículo dividido
+    in property <string> ref-label;    // historial / favoritos: "Juan 3:16"
+    in property <string> part-label;   // "(1/2)" si el versículo se divide
+    in property <string> text;
+    in property <bool> selected;
+    in property <bool> live;
+    in property <bool> edited;
+    in property <bool> show-actions: true;
+    in property <length> font-size: 15px;
+    callback clicked();
+    callback edit();
+    callback favorite();
+    callback want-scroll(length);       // pide al ScrollView que muestre esta fila
+
+    changed selected => {
+        if (self.selected) { self.want-scroll(self.y); }
+    }
+
+    border-radius: 10px;
+    background: root.live ? Theme.live-green-soft
+              : (root.selected ? Theme.accent-soft : (ta.has-hover ? Theme.bg-surface-2 : transparent));
+    border-width: 1px;
+    border-color: root.live ? Theme.live-green
+              : (root.selected ? Theme.border-accent : (ta.has-hover ? Theme.border-subtle : transparent));
+    animate background, border-color { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    // Barra lateral de estado
+    Rectangle {
+        x: 0px;
+        width: 3px;
+        height: parent.height - 16px;
+        y: 8px;
+        border-radius: 2px;
+        background: root.live ? Theme.live-green : Theme.accent;
+        opacity: root.live || root.selected ? 1 : 0;
+        animate opacity { duration: Theme.animations ? 160ms : 0ms; }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        spacing: 10px;
+
+        if root.number >= 0 : Text {
+            width: 30px;
+            text: root.number > 0 ? root.number : "";
+            horizontal-alignment: right;
+            vertical-alignment: top;
+            font-size: root.font-size * 0.8;
+            font-weight: 800;
+            color: root.live ? Theme.live-green : (root.selected ? Theme.accent : Theme.text-muted);
+        }
+
+        VerticalLayout {
+            spacing: 4px;
+            horizontal-stretch: 1;
+            if root.ref-label != "" || root.part-label != "" || root.live || root.edited : HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                if root.ref-label != "" : Text {
+                    text: root.ref-label;
+                    color: root.live ? Theme.live-green : Theme.accent;
+                    font-size: 11.5px;
+                    font-weight: 800;
+                }
+                if root.part-label != "" : Text {
+                    text: root.part-label;
+                    color: Theme.text-muted;
+                    font-size: 10.5px;
+                    font-weight: 600;
+                }
+                if root.live : Rectangle {
+                    width: live-txt.preferred-width + 12px;
+                    height: 17px;
+                    border-radius: 8.5px;
+                    background: Theme.live-green;
+                    live-txt := Text { text: "EN VIVO"; color: #0b0b0e; font-size: 9px; font-weight: 800; }
+                }
+                if root.edited : Rectangle {
+                    width: ed-txt.preferred-width + 12px;
+                    height: 17px;
+                    border-radius: 8.5px;
+                    background: Theme.stage-amber-soft;
+                    ed-txt := Text { text: "corregido"; color: Theme.stage-amber; font-size: 9px; font-weight: 700; }
+                }
+            }
+            Text {
+                text: root.text;
+                wrap: word-wrap;
+                font-size: root.font-size;
+                color: root.live || root.selected ? Theme.text-primary : Theme.text-secondary;
+                animate color { duration: Theme.animations ? 160ms : 0ms; }
+            }
+        }
+
+        // Acciones (aparecen al pasar el ratón)
+        if root.show-actions : HorizontalLayout {
+            width: 58px;
+            height: 26px;
+            spacing: 4px;
+            alignment: end;
+            opacity: ta.has-hover || ed-ta.has-hover || fav-ta.has-hover || root.selected ? 1 : 0;
+            animate opacity { duration: Theme.animations ? 140ms : 0ms; }
+            Rectangle {
+                width: 26px;
+                height: 26px;
+                border-radius: 7px;
+                background: ed-ta.has-hover ? Theme.bg-surface-hover : transparent;
+                Image { source: @image-url("icons/edit.svg"); width: 13px; height: 13px; colorize: ed-ta.has-hover ? Theme.text-primary : Theme.text-muted; }
+                ed-ta := TouchArea { mouse-cursor: pointer; clicked => { root.edit(); } }
+            }
+            Rectangle {
+                width: 26px;
+                height: 26px;
+                border-radius: 7px;
+                background: fav-ta.has-hover ? Theme.bg-surface-hover : transparent;
+                Image { source: @image-url("icons/star.svg"); width: 13px; height: 13px; colorize: fav-ta.has-hover ? Theme.stage-amber : Theme.text-muted; }
+                fav-ta := TouchArea { mouse-cursor: pointer; clicked => { root.favorite(); } }
+            }
+        }
+    }
+}
+
+// ── Resultado de búsqueda por palabra ────────────────────────────────────────
+export component WordHitRow inherits Rectangle {
+    in property <BibleWordHitItem> hit;
+    callback open();
+    callback project();
+
+    height: 54px;
+    border-radius: 10px;
+    background: ta.has-hover ? Theme.bg-surface-2 : Theme.bg-surface-1;
+    border-width: 1px;
+    border-color: ta.has-hover ? Theme.border-medium : Theme.border-subtle;
+    animate background, border-color { duration: Theme.animations ? 140ms : 0ms; }
+
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 8px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text { text: root.hit.ref; color: Theme.accent; font-size: 11.5px; font-weight: 800; }
+            HorizontalLayout {
+                spacing: 0px;
+                Text { text: root.hit.before; color: Theme.text-secondary; font-size: 13px; }
+                Rectangle {
+                    width: m-txt.preferred-width + 4px;
+                    border-radius: 4px;
+                    background: Theme.stage-amber-soft;
+                    m-txt := Text { text: root.hit.match; color: Theme.stage-amber; font-size: 13px; font-weight: 800; }
+                }
+                Text { text: root.hit.after; color: Theme.text-secondary; font-size: 13px; overflow: elide; horizontal-stretch: 1; }
+            }
+        }
+        Rectangle {
+            width: pj-txt.preferred-width + 22px;
+            height: 28px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 8px;
+            opacity: ta.has-hover || pj-ta.has-hover ? 1 : 0;
+            background: pj-ta.has-hover ? Theme.live-green : Theme.live-green-soft;
+            animate opacity, background { duration: Theme.animations ? 140ms : 0ms; }
+            pj-txt := Text { text: "Proyectar"; color: pj-ta.has-hover ? #0b0b0e : Theme.live-green; font-size: 11px; font-weight: 700; }
+            pj-ta := TouchArea { mouse-cursor: pointer; clicked => { root.project(); } }
+        }
+    }
+}

@@ -1,0 +1,192 @@
+// ProyecThor — Barra superior clásica: menús (Archivo, Editar, Ver…) a la
+// izquierda, sección actual en el centro y estado de las salidas a la derecha.
+// La navegación entre vistas vive en la barra lateral (navigation.slint).
+import { Theme } from "theme.slint";
+import { CircleIslandButton } from "components.slint";
+import { ToolbarConfig } from "toolbar_types.slint";
+import { MenuTitle, OutputToggle } from "navigation.slint";
+
+export component TopBar inherits Rectangle {
+    in property <image> logo-image;
+    in property <bool> has-logo: false;
+    in property <string> section-title;
+    in property <bool> audience-live: false;
+    in property <bool> stage-live: false;
+    in property <bool> lan-running: false;
+    in property <int> bg-scale-mode: 0; // 0=Recortar/Llenar, 1=Estirar, 2=Original
+    in-out property <bool> scale-menu-open: false;
+    in property <ToolbarConfig> toolbar-config;
+    in property <[string]> menu-titles;
+
+    // Menú abierto (-1 = ninguno) y su posición horizontal en la ventana
+    in-out property <int> menu-open: -1;
+    out property <length> menu-anchor-x: 0px;
+
+    property <string> hover-tip: "";
+
+    callback toggle-audience();
+    callback toggle-stage();
+    callback toggle-lan();
+    callback open-kofi-donations();
+    callback open-settings();
+    // Hay una versión más nueva en GitHub Releases (comprobación automática al iniciar)
+    in property <bool> update-available: false;
+    callback open-update();
+
+    height: 44px;
+    background: Theme.bg-glass;
+
+    Rectangle {
+        y: parent.height - 1px;
+        width: 100%;
+        height: 1px;
+        background: Theme.border-subtle;
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 12px;
+        spacing: 2px;
+
+        if root.has-logo : Image {
+            source: root.logo-image;
+            width: 22px;
+            height: 22px;
+            y: (parent.height - self.height) / 2;
+            image-fit: contain;
+        }
+        Rectangle { width: 6px; }
+
+        // ── Menús ──
+        for title[i] in root.menu-titles : mt := MenuTitle {
+            y: (parent.height - self.height) / 2;
+            label: title;
+            open: root.menu-open == i;
+            clicked => {
+                root.scale-menu-open = false;
+                if (root.menu-open == i) {
+                    root.menu-open = -1;
+                } else {
+                    root.menu-anchor-x = self.absolute-position.x;
+                    root.menu-open = i;
+                }
+            }
+            // Comportamiento clásico: con un menú abierto, pasar el ratón por
+            // otro título lo abre directamente.
+            hovered => {
+                if (root.menu-open >= 0 && root.menu-open != i) {
+                    root.menu-anchor-x = self.absolute-position.x;
+                    root.menu-open = i;
+                }
+            }
+        }
+
+        // ── Centro: sección actual o descripción del control bajo el ratón ──
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            clip: true;
+            Text {
+                width: 100%;
+                height: 100%;
+                text: root.hover-tip != "" ? root.hover-tip : root.section-title;
+                color: root.hover-tip != "" ? Theme.text-secondary : Theme.text-primary;
+                font-size: root.hover-tip != "" ? 11.5px : 12.5px;
+                font-weight: root.hover-tip != "" ? 500 : 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        // ── Derecha: salidas en vivo, escalado, Ko-fi y Ajustes ──
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: end;
+
+            OutputToggle {
+                y: (parent.height - self.height) / 2;
+                label: @tr("Público");
+                on: root.audience-live;
+                tooltip: root.audience-live ? @tr("Salida Público EN VIVO — clic para cerrarla") : @tr("Abrir la salida Público (proyector)");
+                clicked => { root.toggle-audience(); }
+                hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
+            }
+            if root.toolbar-config.show-stage : OutputToggle {
+                y: (parent.height - self.height) / 2;
+                label: @tr("Stage");
+                on: root.stage-live;
+                on-color: Theme.stage-amber;
+                tooltip: root.stage-live ? @tr("Stage Display activo — clic para cerrarlo") : @tr("Abrir el Stage Display (monitor del escenario)");
+                clicked => { root.toggle-stage(); }
+                hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
+            }
+            OutputToggle {
+                y: (parent.height - self.height) / 2;
+                label: @tr("LAN");
+                on: root.lan-running;
+                on-color: #38bdf8;
+                tooltip: root.lan-running ? @tr("Transmisión LAN activa — clic para detenerla") : @tr("Iniciar la transmisión LAN");
+                clicked => { root.toggle-lan(); }
+                hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
+            }
+
+            Rectangle { width: 4px; }
+
+            if root.toolbar-config.show-scale : CircleIslandButton {
+                y: (parent.height - self.height) / 2;
+                width: 30px;
+                height: 30px;
+                icon: @image-url("icons/maximize.svg");
+                tooltip: root.bg-scale-mode == 1 ? @tr("Escalado: Estirar (FSR)")
+                       : root.bg-scale-mode == 2 ? @tr("Escalado: Original (FSR)")
+                       : @tr("Escalado: Recortar / Llenar (FSR)");
+                accent-color: #c084fc;
+                active: root.scale-menu-open || root.bg-scale-mode != 0;
+                clicked => { root.menu-open = -1; root.scale-menu-open = !root.scale-menu-open; }
+                hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
+            }
+            if root.update-available : Rectangle {
+                y: (parent.height - self.height) / 2;
+                height: 26px;
+                width: upd-txt.preferred-width + 20px;
+                border-radius: 13px;
+                background: upd-ta.has-hover ? #22c55e40 : #22c55e26;
+                border-width: 1px;
+                border-color: #22c55e80;
+                upd-txt := Text {
+                    text: @tr("⬆ Actualización");
+                    color: #4ade80;
+                    font-size: 11.5px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                upd-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.menu-open = -1; root.open-update(); }
+                }
+            }
+            if root.toolbar-config.show-kofi : CircleIslandButton {
+                y: (parent.height - self.height) / 2;
+                width: 30px;
+                height: 30px;
+                icon: @image-url("icons/coffee.svg");
+                tooltip: @tr("Donar en Ko-fi (ko-fi.com/vixcho)");
+                accent-color: #ff5e5b;
+                clicked => { root.menu-open = -1; root.open-kofi-donations(); }
+                hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
+            }
+            CircleIslandButton {
+                y: (parent.height - self.height) / 2;
+                width: 30px;
+                height: 30px;
+                icon: @image-url("icons/settings.svg");
+                tooltip: @tr("Ajustes y Temas");
+                accent-color: Theme.accent-strong;
+                clicked => { root.menu-open = -1; root.open-settings(); }
+                hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
+            }
+        }
+    }
+}
