@@ -10829,13 +10829,6 @@ void SlintApp::RefreshAllLibraryViewsAfterMutation(int kind, const std::string& 
 // ── Changelog, Debug & Wi-Fi Firewall Diagnostics ────────────────────────────
 void SlintApp::LoadChangelogText() {
     std::ostringstream oss;
-    oss << "=== VERSIÓN " << PROYECTHOR_VERSION_STRING << " (MOTOR SLINT + MULTIPLATAFORMA NATIVA) ===\n"
-        << "• Nuevo motor nativo Slint 1.19 + C++20 + Async libmpv.\n"
-        << "• Soporte nativo completo: Windows x64, Windows ARM64, macOS Apple Silicon (Metal + VideoToolbox), macOS Intel y Linux.\n"
-        << "• Búsqueda progresiva en Biblia (Libro → Capítulo → Verso) y búsqueda por verso con resaltado y autor en Canciones.\n"
-        << "• Tutorial interactivo de bienvenida y Centro de Soporte y Comunidad con códigos QR (Web, Discord, Instagram, WhatsApp).\n"
-        << "• Matriz Multi-Pantalla, Capas Activas, Botón Freeze, Escalado FSR y Redes LAN/Smart TV/Celular independientes.\n\n";
-
     const auto& reg = ProyecThor::UI::GetPatchNotesRegistry();
     for (size_t i = 0; i < std::min<size_t>(5, reg.size()); ++i) {
         oss << "=== " << reg[i].modalBadge << " ===\n" << reg[i].summary << "\n\n";
