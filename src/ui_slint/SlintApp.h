@@ -526,6 +526,8 @@ private:
     void PrewarmThumbnails();
     // Tamaño lógico real de la salida inspeccionada → Vista en vivo a escala exacta.
     void UpdateLiveOutputGeometry();
+    bool OutputLockBlocks();   // true (y aviso) si la salida está bloqueada
+    int  m_LockHintGen = 0;
     void WireLanServerProviders(ProyecThor::Core::NetworkStreamServer& srv);
     void ToggleLanStream();
     void ApplyLanConfig();

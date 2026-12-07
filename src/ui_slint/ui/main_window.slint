@@ -425,6 +425,7 @@ export component MainWindow inherits Window {
         { label: @tr("Quitar overlay"), action: "live.clear-overlay", shortcut: root.sc("live.clear-overlay") },
         { label: @tr("Congelar salida"), action: "live.freeze", shortcut: root.sc("live.freeze"), checked: root.audience-frozen },
         { label: @tr("Borrar todo"), action: "live.clear-all", shortcut: root.sc("live.clear-all") },
+        { label: @tr("Bloquear salida"), action: "live.lock", shortcut: root.sc("live.lock"), checked: root.output-locked },
         { separator: true },
         { label: @tr("Avisos…"), action: "nav.alerts", shortcut: root.sc("nav.alerts") },
         { label: @tr("Mostrar aviso en Público"), action: "live.alert-public", shortcut: root.sc("live.alert-public"), disabled: root.alert-input == "" },
@@ -542,6 +543,7 @@ export component MainWindow inherits Window {
         else if (id == "live.clear-bg") { root.clear-background(); }
         else if (id == "live.clear-overlay") { root.clear-overlay(); }
         else if (id == "live.freeze") { root.toggle-freeze(); }
+        else if (id == "live.lock") { root.output-locked = !root.output-locked; root.output-lock-hint = ""; }
         else if (id == "live.clear-all") { root.clear-all(); }
         else if (id == "live.toggle-audience") { root.toggle-audience(); }
         else if (id == "live.toggle-stage") { root.toggle-stage(); }
@@ -693,6 +695,10 @@ export component MainWindow inherits Window {
     in-out property <bool> audience-live: false;
     in-out property <bool> stage-live: false;
     in-out property <bool> audience-frozen: false;
+    // Bloquear salida: lo proyectado no cambia (clics, atajos, control remoto)
+    // hasta desbloquear. Los avisos siguen funcionando. No se guarda al cerrar.
+    in-out property <bool> output-locked: false;
+    in-out property <string> output-lock-hint: "";   // aviso breve al intentar cambiar algo bloqueado
     in-out property <bool> scale-menu-open: false;
     in-out property <int> bg-scale-mode: 0; // 0=Recortar/Llenar, 1=Estirar, 2=Original
     in-out property <int> output-res-preset: 1; // 0=720p, 1=1080p, 2=16:10, 3=4:3, 4=2160p
@@ -9079,7 +9085,8 @@ export component MainWindow inherits Window {
                 border-radius: 6px;
                 background: root.live-bg-solid-color;
                 border-width: 1px;
-                border-color: root.inspected-screen-idx == 1 ? #38bdf880
+                border-color: root.output-locked ? #f59e0bcc
+                            : root.inspected-screen-idx == 1 ? #38bdf880
                             : root.inspected-screen-idx == 2 ? #fbbf2480
                             : (root.audience-frozen ? #38bdf880 : (root.audience-live ? Theme.live-green.transparentize(0.45) : Theme.border-medium));
                 clip: true;
@@ -9293,6 +9300,40 @@ export component MainWindow inherits Window {
                         color: #ffffff;
                         font-size: 26px * live-mon.k;
                         font-weight: 800;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                // Indicador de salida bloqueada (encima de todo) + aviso al intentar cambiarla
+                if root.output-locked : Rectangle {
+                    x: parent.width - self.width - 6px;
+                    y: 6px;
+                    height: 18px;
+                    width: lock-row.preferred-width + 12px;
+                    border-radius: 9px;
+                    background: #f59e0be6;
+                    lock-row := HorizontalLayout {
+                        padding-left: 6px; padding-right: 6px; spacing: 4px;
+                        Image { source: @image-url("icons/lock.svg"); width: 10px; height: 10px; y: (parent.height - self.height) / 2; colorize: #1c1917; }
+                        Text { text: @tr("BLOQUEADO"); color: #1c1917; font-size: 9px; font-weight: 800; vertical-alignment: center; }
+                    }
+                }
+                if root.output-lock-hint != "" : Rectangle {
+                    x: 8px;
+                    y: parent.height - self.height - 8px;
+                    width: parent.width - 16px;
+                    height: 24px;
+                    border-radius: 6px;
+                    background: #1c1917eb;
+                    border-width: 1px;
+                    border-color: #f59e0b;
+                    Text {
+                        text: root.output-lock-hint;
+                        color: #fbbf24;
+                        font-size: 10.5px;
+                        font-weight: 600;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                         overflow: elide;
@@ -10673,7 +10714,16 @@ export component MainWindow inherits Window {
                         label: @tr("Borrar todo");
                         key: root.sc("live.clear-all");
                         danger: true;
+                        enabled: !root.output-locked;
                         clicked => { root.run-action("live.clear-all"); }
+                    }
+                    LiveKeyButton {
+                        icon: root.output-locked ? @image-url("icons/lock.svg") : @image-url("icons/lock-open.svg");
+                        label: root.output-locked ? @tr("Bloqueado") : @tr("Bloquear");
+                        key: root.sc("live.lock");
+                        active: root.output-locked;
+                        accent: #f59e0b;
+                        clicked => { root.run-action("live.lock"); }
                     }
 
                     Rectangle { width: 1px; height: 20px; y: (parent.height - self.height) / 2; background: Theme.border-subtle; }
