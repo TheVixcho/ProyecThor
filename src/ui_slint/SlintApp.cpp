@@ -840,85 +840,107 @@ void SlintApp::InitAssetsAndSplash() {
 int SlintApp::Run() {
     // ImGui-style progressive splash screen with status + resource detail
     m_SplashStep = 0;
-    m_Splash->set_progress(0.18f);
-    m_Splash->set_status_text("Inicializando motor libmpv (GPU)...");
-    m_Splash->set_detail_text("Cargando decodificador de video y renderizador Slint");
+    m_Splash->set_progress(0.0f);
+    m_Splash->set_status_text("Iniciando ProyecThor...");
+    m_Splash->set_detail_text("");
     m_Splash->show();
 
     // Todo lo pesado se hace aquí, con la pantalla de carga visible, para que
-    // el primer cambio de sección no se congele: biblioteca, Biblias (XML),
+    // después la app vaya fluida: biblioteca, Biblias (XML), motor de vídeo,
     // fondos/overlays y miniaturas (generadas una sola vez y guardadas en disco).
-    m_SplashTimer = std::make_unique<slint::Timer>(
-        std::chrono::milliseconds(120),
+    // La carga es REAL: cada tarea se anuncia, se ejecuta y solo entonces el
+    // progreso avanza; la ventana principal se abre en cuanto todo está listo,
+    // sin esperas de relleno.
+    struct SplashTask {
+        const char* status;
+        const char* detail;
+        float weight;                    // peso relativo en la barra de progreso
+        std::function<void()> run;
+    };
+    auto tasks = std::make_shared<std::vector<SplashTask>>();
+    tasks->push_back({"Cargando biblioteca...", "Canciones, música, multimedia y documentos", 25.f,
+        [this]() { RefreshLibraryHub(); }});
+    tasks->push_back({"Cargando Biblias...", "Leyendo y preparando la versión seleccionada", 10.f,
+        [this]() { if (m_BiblePaths.empty()) ScanBibles(); }});
+    tasks->push_back({"Iniciando motor de video (libmpv)...", "Así el primer video no se traba al operar", 15.f,
+        [this]() { m_Player.Warmup(); m_HoverPlayer.Warmup(); }});
+    tasks->push_back({"Preparando fondos y overlays...", "Escaneando carpetas de fondos", 10.f,
+        [this]() { RefreshBgDock(); RefreshOverlayLayers(); }});
+    tasks->push_back({"Buscando miniaturas...", "Comprobando cuáles faltan por generar", 5.f,
         [this]() {
-            ++m_SplashStep;
-            // Diagnóstico: PROYECTHOR_PROFILE_STARTUP=1 imprime lo que tarda cada paso del arranque.
+            PrewarmThumbnails();
+            m_SplashThumbTotal    = m_ThumbPending.size();
+            m_SplashThumbLastLeft = m_ThumbPending.size();
+            m_SplashThumbStart    = std::chrono::steady_clock::now();
+        }});
+    constexpr float kThumbWeight = 35.f;   // el resto de la barra: generación real de miniaturas
+    float totalWeight = kThumbWeight;
+    for (const auto& t : *tasks) totalWeight += t.weight;
+
+    struct SplashState { size_t idx = 0; bool announced = false; float doneWeight = 0.f; bool finished = false; };
+    auto st = std::make_shared<SplashState>();
+
+    m_SplashTimer = std::make_unique<slint::Timer>(
+        std::chrono::milliseconds(40),
+        [this, tasks, st, totalWeight, kThumbWeight]() {
             static const bool prof = std::getenv("PROYECTHOR_PROFILE_STARTUP") != nullptr;
             static auto tPrev = std::chrono::steady_clock::now();
-            struct StepLog {
-                bool on; int step; std::chrono::steady_clock::time_point& prev;
-                ~StepLog() {
-                    if (!on) return;
-                    const auto now = std::chrono::steady_clock::now();
-                    std::fprintf(stderr, "[startup] paso %d: %lld ms\n", step,
-                        static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(now - prev).count()));
-                    prev = now;
+            auto logStep = [&](const char* what) {
+                if (!prof) return;
+                const auto now = std::chrono::steady_clock::now();
+                std::fprintf(stderr, "[startup] %s: %lld ms\n", what,
+                    static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(now - tPrev).count()));
+                tPrev = now;
+            };
+
+            if (st->finished) { FinishSplash(); return; }
+
+            // 1) Tareas de carga: un tick para anunciar (se pinta) y otro para ejecutar.
+            if (st->idx < tasks->size()) {
+                auto& t = (*tasks)[st->idx];
+                if (!st->announced) {
+                    m_Splash->set_progress(st->doneWeight / totalWeight);
+                    m_Splash->set_status_text(t.status);
+                    m_Splash->set_detail_text(t.detail);
+                    st->announced = true;
+                    return;
                 }
-            } stepLog{prof, m_SplashStep, tPrev};
-            if (m_SplashStep == 1) {
-                m_Splash->set_progress(0.30f);
-                m_Splash->set_status_text("Cargando biblioteca de canciones, música, multimedia y documentos...");
-                m_Splash->set_detail_text("Escaneando carpetas locales de ProyecThor");
-            } else if (m_SplashStep == 2) {
-                RefreshLibraryHub();
-                m_Splash->set_progress(0.42f);
-                m_Splash->set_status_text("Cargando Biblias...");
-                m_Splash->set_detail_text("Preparando la versión seleccionada");
-            } else if (m_SplashStep == 3) {
-                if (m_BiblePaths.empty()) ScanBibles();
-                // Inicializar libmpv ahora: así el primer vídeo o la primera vista
-                // previa al pasar el ratón no se traban cuando ya se está operando.
-                m_Player.Warmup();
-                m_HoverPlayer.Warmup();
-                m_Splash->set_progress(0.52f);
-                m_Splash->set_status_text("Preparando fondos, overlays y miniaturas...");
-                m_Splash->set_detail_text("Sincronizando motor de proyección y vista previa");
-            } else if (m_SplashStep == 4) {
-                RefreshBgDock();
-                RefreshOverlayLayers();
-                PrewarmThumbnails();
-                m_SplashThumbTotal = m_ThumbPending.size();
-                m_SplashThumbStart = std::chrono::steady_clock::now();
-                m_SplashThumbLastLeft = m_ThumbPending.size();
-            } else if (m_SplashStep == 5) {
-                // Espera a TODAS las miniaturas nuevas (solo pasa la primera vez o con
-                // archivos nuevos): el splash puede tardar, pero después las listas
-                // deben ir fluidas sin generar nada. Solo se abandona si no hay ningún
-                // avance en 2 minutos (p. ej. un archivo que bloquea a ffmpeg).
+                t.run();
+                logStep(t.status);
+                st->doneWeight += t.weight;
+                st->announced = false;
+                ++st->idx;
+                return;
+            }
+
+            // 2) Miniaturas nuevas (solo la primera vez o con archivos nuevos): se espera
+            // a TODAS; solo se abandona si no hay ningún avance en 2 minutos
+            // (p. ej. un archivo que bloquea a ffmpeg).
+            if (!m_ThumbPending.empty()) {
                 const auto nowT = std::chrono::steady_clock::now();
                 if (m_ThumbPending.size() != m_SplashThumbLastLeft) {
                     m_SplashThumbLastLeft = m_ThumbPending.size();
                     m_SplashThumbStart = nowT;
                 }
-                const auto waited = nowT - m_SplashThumbStart;
-                if (!m_ThumbPending.empty() && waited < std::chrono::seconds(120)) {
+                if (nowT - m_SplashThumbStart < std::chrono::seconds(120)) {
                     const size_t total = std::max(m_SplashThumbTotal, m_ThumbPending.size());
                     const size_t done  = total - m_ThumbPending.size();
-                    m_Splash->set_progress(0.55f + 0.43f * static_cast<float>(done) / static_cast<float>(total));
+                    m_Splash->set_progress((st->doneWeight + kThumbWeight * static_cast<float>(done) / static_cast<float>(total)) / totalWeight);
                     m_Splash->set_status_text("Generando miniaturas (solo la primera vez)...");
                     m_Splash->set_detail_text(slint::SharedString(
-                        std::to_string(done) + " de " + std::to_string(total) + " archivos nuevos"));
-                    --m_SplashStep;  // seguir esperando en este paso
+                        std::to_string(done) + " de " + std::to_string(total) + " archivos"));
                     return;
                 }
-                m_Splash->set_progress(1.0f);
-                m_Splash->set_status_text("Listo para proyectar");
-                m_Splash->set_detail_text(m_ThumbPending.empty()
-                    ? "ProyecThor Open Source • Slint + libmpv"
-                    : "Las miniaturas restantes se terminan en segundo plano");
-            } else if (m_SplashStep >= 8) {
-                FinishSplash();
             }
+
+            // 3) Todo listo: se muestra el 100 % un instante y se abre la ventana principal.
+            logStep("miniaturas");
+            m_Splash->set_progress(1.0f);
+            m_Splash->set_status_text("Listo para proyectar");
+            m_Splash->set_detail_text(m_ThumbPending.empty()
+                ? "ProyecThor Open Source • Slint + libmpv"
+                : "Las miniaturas restantes se terminan en segundo plano");
+            st->finished = true;
         }
     );
 
