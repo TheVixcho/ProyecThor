@@ -16,6 +16,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <unordered_set>
 #include <cstring>
 #include <ctime>
 #include <filesystem>
@@ -226,7 +227,8 @@ std::string ThumbKeyFor(const std::string& path) {
     if (ec) return "";
     const auto mt = fs::last_write_time(p, ec).time_since_epoch().count();
     if (ec) return "";
-    const std::string k = path + "|" + std::to_string(sz) + "|" + std::to_string(static_cast<long long>(mt));
+    // "v2": versión del algoritmo de miniaturas (invalida las antiguas, p. ej. fotogramas oscuros).
+    const std::string k = "v2|" + path + "|" + std::to_string(sz) + "|" + std::to_string(static_cast<long long>(mt));
     uint64_t h = 1469598103934665603ULL;
     for (unsigned char c : k) { h ^= c; h *= 1099511628211ULL; }
     char buf[20];
@@ -336,14 +338,26 @@ std::string GenerateThumbFile(const std::string& src, bool isVideo,
     RunCommandHiddenStatus(base + in + " -vf \"select=gte(n\\,1),scale=320:-2\"" + out);
     if (!ok()) RunCommandHiddenStatus(base + in + " -vf scale=320:-2" + out);
     if (!ok()) return "";
-    double luma = MeanLuma(tmp);
-    if (luma >= 0.0 && luma < 10.0) {
-        // Fotograma negro de fundido: probar en el segundo 1 (se conserva si falla).
-        fs::path keep = dirPath / (key + ".first.jpg");
-        fs::rename(tmp, keep, ec);
-        RunCommandHiddenStatus(base + " -ss 1" + in + " -vf scale=320:-2" + out);
-        if (!ok()) fs::rename(keep, tmp, ec);
-        else       fs::remove(keep, ec);
+    // Los fondos en bucle suelen abrir con un fundido desde negro/oscuro: si el
+    // fotograma sale oscuro se prueban otros instantes y se conserva el más
+    // luminoso (se corta en cuanto uno supera el umbral).
+    double bestLuma = MeanLuma(tmp);
+    if (bestLuma >= 0.0 && bestLuma < 30.0) {
+        fs::path best = dirPath / (key + ".best.jpg");
+        fs::rename(tmp, best, ec);
+        for (const char* t : { "1", "2", "4" }) {
+            RunCommandHiddenStatus(base + " -ss " + t + in + " -vf scale=320:-2" + out);
+            if (!ok()) continue;
+            const double l = MeanLuma(tmp);
+            if (l > bestLuma) {
+                bestLuma = l;
+                fs::rename(tmp, best, ec);   // sustituye al mejor anterior
+            } else {
+                fs::remove(tmp, ec);
+            }
+            if (bestLuma >= 30.0) break;
+        }
+        fs::rename(best, tmp, ec);
     }
     fs::rename(tmp, dst, ec);
     return ec ? "" : PathToUtf8(dst);
@@ -838,6 +852,19 @@ int SlintApp::Run() {
         std::chrono::milliseconds(120),
         [this]() {
             ++m_SplashStep;
+            // Diagnóstico: PROYECTHOR_PROFILE_STARTUP=1 imprime lo que tarda cada paso del arranque.
+            static const bool prof = std::getenv("PROYECTHOR_PROFILE_STARTUP") != nullptr;
+            static auto tPrev = std::chrono::steady_clock::now();
+            struct StepLog {
+                bool on; int step; std::chrono::steady_clock::time_point& prev;
+                ~StepLog() {
+                    if (!on) return;
+                    const auto now = std::chrono::steady_clock::now();
+                    std::fprintf(stderr, "[startup] paso %d: %lld ms\n", step,
+                        static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(now - prev).count()));
+                    prev = now;
+                }
+            } stepLog{prof, m_SplashStep, tPrev};
             if (m_SplashStep == 1) {
                 m_Splash->set_progress(0.30f);
                 m_Splash->set_status_text("Cargando biblioteca de canciones, música, multimedia y documentos...");
@@ -849,6 +876,10 @@ int SlintApp::Run() {
                 m_Splash->set_detail_text("Preparando la versión seleccionada");
             } else if (m_SplashStep == 3) {
                 if (m_BiblePaths.empty()) ScanBibles();
+                // Inicializar libmpv ahora: así el primer vídeo o la primera vista
+                // previa al pasar el ratón no se traban cuando ya se está operando.
+                m_Player.Warmup();
+                m_HoverPlayer.Warmup();
                 m_Splash->set_progress(0.52f);
                 m_Splash->set_status_text("Preparando fondos, overlays y miniaturas...");
                 m_Splash->set_detail_text("Sincronizando motor de proyección y vista previa");
@@ -858,11 +889,19 @@ int SlintApp::Run() {
                 PrewarmThumbnails();
                 m_SplashThumbTotal = m_ThumbPending.size();
                 m_SplashThumbStart = std::chrono::steady_clock::now();
+                m_SplashThumbLastLeft = m_ThumbPending.size();
             } else if (m_SplashStep == 5) {
-                // Espera a las miniaturas nuevas (solo pasa la primera vez o con
-                // archivos nuevos); con un tope para no retener el arranque.
-                const auto waited = std::chrono::steady_clock::now() - m_SplashThumbStart;
-                if (!m_ThumbPending.empty() && waited < std::chrono::seconds(20)) {
+                // Espera a TODAS las miniaturas nuevas (solo pasa la primera vez o con
+                // archivos nuevos): el splash puede tardar, pero después las listas
+                // deben ir fluidas sin generar nada. Solo se abandona si no hay ningún
+                // avance en 2 minutos (p. ej. un archivo que bloquea a ffmpeg).
+                const auto nowT = std::chrono::steady_clock::now();
+                if (m_ThumbPending.size() != m_SplashThumbLastLeft) {
+                    m_SplashThumbLastLeft = m_ThumbPending.size();
+                    m_SplashThumbStart = nowT;
+                }
+                const auto waited = nowT - m_SplashThumbStart;
+                if (!m_ThumbPending.empty() && waited < std::chrono::seconds(120)) {
                     const size_t total = std::max(m_SplashThumbTotal, m_ThumbPending.size());
                     const size_t done  = total - m_ThumbPending.size();
                     m_Splash->set_progress(0.55f + 0.43f * static_cast<float>(done) / static_cast<float>(total));
@@ -6933,7 +6972,7 @@ void SlintApp::ScanMedia(bool backgroundsOnly) {
     const auto& videoExts = VideoExtensions();
     const auto& imageExts = ImageExtensions();
 
-    std::vector<std::string> seen;
+    std::unordered_set<std::string> seen;
     for (const auto& dir : dirs) {
         std::error_code ec;
         if (!fs::exists(dir, ec) || !fs::is_directory(dir, ec)) continue;
@@ -6944,8 +6983,7 @@ void SlintApp::ScanMedia(bool backgroundsOnly) {
             if (!isVid && !isImg) continue;
 
             std::string fullPath = PathToUtf8(entry.path());
-            if (std::find(seen.begin(), seen.end(), fullPath) != seen.end()) continue;
-            seen.push_back(fullPath);
+            if (!seen.insert(fullPath).second) continue;
 
             MediaEntry m;
             m.title    = PathToUtf8(entry.path().stem());
@@ -7572,8 +7610,11 @@ void SlintApp::PrewarmThumbnails() {
             if (e.isVideo || e.isImage) add(e.path, e.isVideo);
     }
     std::error_code ec;
-    for (const fs::path& root : { Utf8ToFsPath(ProyecThor::GetAssetsPath()) / "backgrounds",
-                                  Utf8ToFsPath(ProyecThor::OverlaysPath()) }) {
+    std::vector<fs::path> roots = { Utf8ToFsPath(ProyecThor::GetAssetsPath()) / "backgrounds",
+                                    Utf8ToFsPath(ProyecThor::OverlaysPath()) };
+    for (const auto& f : m_BgScanFolders)
+        if (!f.empty()) roots.push_back(Utf8ToFsPath(f));
+    for (const fs::path& root : roots) {
         if (!fs::is_directory(root, ec)) continue;
         for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), endIt;
              it != endIt; it.increment(ec)) {
