@@ -917,6 +917,7 @@ private:
     int    m_SplashStep        = 0;
     size_t m_SplashThumbTotal  = 0;
     std::chrono::steady_clock::time_point m_SplashThumbStart;
+    size_t m_SplashThumbLastLeft = 0;
     std::unique_ptr<slint::Timer> m_SplashTimer;
     std::unique_ptr<slint::Timer> m_TickTimer;
 };
