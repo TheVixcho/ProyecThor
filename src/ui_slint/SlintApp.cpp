@@ -2244,6 +2244,18 @@ void SlintApp::BindCallbacks() {
 #endif
         }).detach();
     };
+    m_Main->on_start_update([this]() { StartUpdate(); });
+    m_Main->on_cancel_update([this]() {
+        if (m_UpdateCancel) m_UpdateCancel->store(true);
+        m_Main->set_update_modal_open(false);
+    });
+    m_Main->on_open_update_page([this, openExternalUrl]() {
+        if (m_UpdatePageUrl.rfind("https://github.com/", 0) == 0 &&
+            m_UpdatePageUrl.find('\'') == std::string::npos) {
+            openExternalUrl(m_UpdatePageUrl);
+        }
+        m_Main->set_update_modal_open(false);
+    });
     m_Main->on_open_kofi_donations([openExternalUrl]() {
         openExternalUrl("https://ko-fi.com/vixcho");
     });
@@ -7095,8 +7107,9 @@ void SlintApp::CheckGitHubUpdatesAsync() {
     m_Main->set_update_status(slint::SharedString(
         std::string("Consultando GitHub Releases (") + kGitHubRepo + ")..."));
     slint::ComponentWeakHandle<MainWindow> weakMain(m_Main);
+    auto alive = m_AppAliveFlag;
 
-    std::thread([weakMain]() {
+    std::thread([this, alive, weakMain]() {
         const std::string repo = kGitHubRepo;
         const std::string api  = "https://api.github.com/repos/" + repo + "/releases?per_page=30";
 #ifdef _WIN32
@@ -7114,6 +7127,8 @@ void SlintApp::CheckGitHubUpdatesAsync() {
 
         std::string msg;
         bool newer = false;
+        std::string newTag, pageUrl;
+        ProyecThor::Update::Asset asset;
         if (resp.empty()) {
             msg = "No se pudo conectar con github.com/" + repo + " (sin internet o límite de la API).";
         } else {
@@ -7141,6 +7156,21 @@ void SlintApp::CheckGitHubUpdatesAsync() {
                         newer = true;
                         msg = std::string("Nueva versión ") + (isPre ? "beta " : "") + "disponible: " +
                               name + " — " + url;
+                        newTag  = tag;
+                        pageUrl = url;
+                        for (const auto& a : best->value("assets", nlohmann::json::array())) {
+                            const std::string file = a.value("name", "");
+                            if (!ProyecThor::Update::IsAssetForThisPlatform(file)) continue;
+                            asset.name = file;
+                            asset.url  = a.value("browser_download_url", "");
+                            asset.size = a.value("size", std::uint64_t{0});
+                            const auto digest = a.find("digest");
+                            if (digest != a.end() && digest->is_string()) {
+                                const std::string d = digest->get<std::string>();
+                                if (d.rfind("sha256:", 0) == 0) asset.sha256 = d.substr(7);
+                            }
+                            break;
+                        }
                     } else {
                         msg = "Ya tienes la versión más reciente (v" + std::string(PROYECTHOR_VERSION_STRING) + ").";
                     }
@@ -7150,11 +7180,94 @@ void SlintApp::CheckGitHubUpdatesAsync() {
             }
         }
 
-        slint::invoke_from_event_loop([weakMain, msg, newer]() {
-            if (auto locked = weakMain.lock()) {
-                (*locked)->set_update_status(slint::SharedString(msg));
-                (*locked)->set_update_available(newer);
+        slint::invoke_from_event_loop([this, alive, weakMain, msg, newer, newTag, pageUrl, asset]() {
+            if (alive && !alive->load(std::memory_order_acquire)) return;
+            auto locked = weakMain.lock();
+            if (!locked) return;
+            (*locked)->set_update_status(slint::SharedString(msg));
+            (*locked)->set_update_available(newer);
+            // No pisar una descarga en curso.
+            if (!newer || m_UpdateCancel) return;
+            m_UpdateTag     = newTag;
+            m_UpdatePageUrl = pageUrl;
+            m_UpdateAsset   = asset;
+            const bool automatic = !asset.url.empty() && ProyecThor::Update::CanSelfInstall();
+            (*locked)->set_update_version(slint::SharedString(newTag));
+            (*locked)->set_update_automatic(automatic);
+            (*locked)->set_update_stage(0);
+            (*locked)->set_update_detail(slint::SharedString(automatic
+                ? "Se descargará, se instalará y ProyecThor se reiniciará."
+                : "Esta instalación no puede actualizarse sola. Descárgala desde la página de la versión."));
+            // En plena proyección no se interrumpe: queda el botón de la barra superior.
+            if (!m_ProjectorVisible && !m_StageVisible) (*locked)->set_update_modal_open(true);
+        });
+    }).detach();
+}
+
+void SlintApp::StartUpdate() {
+    if (m_UpdateCancel) return;
+    if (!ProyecThor::Update::CanSelfInstall() || m_UpdateAsset.url.empty()) return;
+    if (m_ProjectorVisible || m_StageVisible) {
+        m_Main->set_update_stage(3);
+        m_Main->set_update_detail("Cierra las salidas de proyección antes de actualizar.");
+        return;
+    }
+    m_Main->set_update_stage(1);
+    m_Main->set_update_progress(0.f);
+    m_Main->set_update_detail("Conectando...");
+
+    auto cancel = std::make_shared<std::atomic<bool>>(false);
+    m_UpdateCancel = cancel;
+    auto alive = m_AppAliveFlag;
+    slint::ComponentWeakHandle<MainWindow> weakMain(m_Main);
+    const auto asset = m_UpdateAsset;
+
+    std::thread([this, alive, cancel, weakMain, asset]() {
+        int lastPct = -1;
+        std::string error;
+        const std::string file = ProyecThor::Update::Download(asset, [&](float p) {
+            if (cancel->load() || (alive && !alive->load(std::memory_order_acquire))) return false;
+            const int pct = static_cast<int>(p * 100.f);
+            if (pct != lastPct) {
+                lastPct = pct;
+                slint::invoke_from_event_loop([weakMain, cancel, p, pct]() {
+                    auto locked = weakMain.lock();
+                    if (!locked || cancel->load()) return;
+                    (*locked)->set_update_progress(p);
+                    (*locked)->set_update_detail(slint::SharedString(
+                        "Descargando... " + std::to_string(pct) + " %"));
+                });
             }
+            return true;
+        }, error);
+
+        slint::invoke_from_event_loop([this, alive, cancel, weakMain, file, error]() {
+            if (alive && !alive->load(std::memory_order_acquire)) return;
+            auto locked = weakMain.lock();
+            if (!locked) return;
+            m_UpdateCancel.reset();   // solo aquí: hasta ahora no puede empezar otra descarga
+            if (cancel->load()) return;
+
+            std::string problem = error;
+            if (!file.empty() && (m_ProjectorVisible || m_StageVisible)) {
+                problem = "Se abrió una salida de proyección: ciérrala y vuelve a intentarlo.";
+            } else if (!file.empty()) {
+                (*locked)->set_update_stage(2);
+                (*locked)->set_update_detail("Instalando. ProyecThor se cerrará y volverá a abrirse.");
+                if (ProyecThor::Update::LaunchInstaller(file, problem)) {
+                    // Margen para que se vea el mensaje; el estado se guarda al salir.
+                    slint::Timer::single_shot(std::chrono::milliseconds(1200), [this]() {
+                        m_Projector->hide();
+                        m_Stage->hide();
+                        m_Main->hide();
+                        slint::quit_event_loop();
+                    });
+                    return;
+                }
+            }
+            (*locked)->set_update_stage(3);
+            (*locked)->set_update_detail(slint::SharedString(problem));
+            (*locked)->set_update_modal_open(true);
         });
     }).detach();
 }

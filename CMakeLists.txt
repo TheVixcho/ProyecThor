@@ -315,6 +315,7 @@ if(PROYECTHOR_BUILD_SLINT)
                 src/ui_slint/SlintBibleRemote.cpp
                 src/ui_slint/MonitorInfo.cpp
                 src/ui_slint/Shortcuts.cpp
+                src/ui_slint/UpdateInstaller.cpp
                 src/core/io/BibleXmlIO.cpp
                 src/core/BibleSearch.cpp
                 src/core/io/BibleEdits.cpp
@@ -338,6 +339,7 @@ if(PROYECTHOR_BUILD_SLINT)
                 src/ui_slint/SlintBibleRemote.cpp
                 src/ui_slint/MonitorInfo.cpp
                 src/ui_slint/Shortcuts.cpp
+                src/ui_slint/UpdateInstaller.cpp
                 src/core/io/BibleXmlIO.cpp
                 src/core/BibleSearch.cpp
                 src/core/io/BibleEdits.cpp

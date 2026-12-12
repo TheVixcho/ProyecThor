@@ -16,6 +16,8 @@ Primera beta pública del nuevo ProyecThor (C++17 + Slint + libmpv).
 - Cola de servicio bajo la biblioteca; el panel de contenido ocupa la columna alta.
 
 ### Funciones
+- **Actualización automática**: al detectar una versión nueva se puede descargar (con barra de progreso y verificación SHA-256), instalar y reiniciar desde la propia app (instalador de Windows, AppImage y macOS).
+- Arreglado el desplazamiento de los paneles de fondos y overlays.
 - **Atajos de teclado configurables** (Ajustes › Atajos de teclado). Por defecto, F1–F5 en vivo, F6 quita los avisos y RePág/AvPág pasan diapositivas.
 - **Avisos nativos** para Público y Stage, con animación, posición y color.
 - **Bloquear salida** (F7): nada cambia lo proyectado hasta desbloquear (los avisos siguen funcionando). Se ve en la Vista en vivo y en la Barra En Vivo.
