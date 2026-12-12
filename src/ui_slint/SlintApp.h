@@ -15,6 +15,7 @@
 #include "SlintBibleRemote.h"
 #include "MonitorInfo.h"
 #include "Shortcuts.h"
+#include "UpdateInstaller.h"
 #include "NetworkStreamServer.h"
 #include "FrameEncodeWorker.h"
 #include "SmartTvCaster.h"
@@ -575,6 +576,11 @@ private:
 
     // Updater & Tick
     void CheckGitHubUpdatesAsync();
+    void StartUpdate();
+    std::string m_UpdateTag;
+    std::string m_UpdatePageUrl;
+    ProyecThor::Update::Asset m_UpdateAsset;
+    std::shared_ptr<std::atomic<bool>> m_UpdateCancel;
     void OnTick();
 
     // Library loaders

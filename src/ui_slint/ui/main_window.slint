@@ -1222,6 +1222,16 @@ export component MainWindow inherits Window {
     in-out property <int> theme-anim-variant: 0;
     in property <string> update-status: "Listo para comprobar en GitHub Releases (TheVixcho/ProyecThor)";
     in property <bool> update-available: false;
+    // Ventana de actualización. Etapas: 0=aviso, 1=descargando, 2=instalando, 3=error
+    in-out property <bool> update-modal-open: false;
+    in property <int> update-stage: 0;
+    in property <float> update-progress: 0;
+    in property <string> update-version: "";
+    in property <string> update-detail: "";
+    in property <bool> update-automatic: false;
+    callback start-update();
+    callback cancel-update();
+    callback open-update-page();
 
     // ── Callbacks to C++ Core ──
     callback tab-changed(int);
@@ -1763,7 +1773,9 @@ export component MainWindow inherits Window {
             open-kofi-donations => { root.open-kofi-donations(); }
             open-settings => { root.go-tab(7); }
             update-available: root.update-available;
-            open-update => { root.go-tab(7); }
+            open-update => {
+                if (root.update-version != "") { root.update-modal-open = true; } else { root.go-tab(7); }
+            }
         }
 
         // Área de trabajo. Arriba deja sitio a la isla de secciones (flota bajo la
@@ -12010,6 +12022,83 @@ export component MainWindow inherits Window {
                                 root.tutorial-preference-changed(root.show-tutorial-on-start);
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    // ── Actualización de la aplicación (encima de todo lo demás) ──
+    if root.update-modal-open : Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #000000b0;
+        TouchArea {}   // bloquea los clics a la interfaz de debajo
+
+        Rectangle {
+            width: 420px;
+            height: upd-col.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 14px;
+            background: Theme.bg-surface-1;
+            border-width: 1px;
+            border-color: Theme.border-medium;
+
+            upd-col := VerticalLayout {
+                padding: 22px;
+                spacing: 14px;
+                Text {
+                    text: root.update-stage == 3 ? @tr("No se pudo actualizar")
+                        : root.update-stage == 2 ? @tr("Instalando actualización")
+                        : root.update-stage == 1 ? @tr("Descargando actualización")
+                        : @tr("Nueva versión disponible");
+                    color: Theme.text-primary;
+                    font-size: 16px;
+                    font-weight: 800;
+                }
+                Text {
+                    text: "ProyecThor " + root.update-version;
+                    color: Theme.text-secondary;
+                    font-size: 12px;
+                }
+                if root.update-stage == 1 || root.update-stage == 2 : Rectangle {
+                    height: 8px;
+                    border-radius: 4px;
+                    background: Theme.bg-surface-0;
+                    Rectangle {
+                        x: 0px;
+                        width: parent.width * (root.update-stage == 2 ? 1 : root.update-progress);
+                        border-radius: 4px;
+                        background: Theme.accent;
+                    }
+                }
+                Text {
+                    text: root.update-detail;
+                    color: Theme.text-muted;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+                if root.update-stage != 2 : HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    GlassButton {
+                        label: root.update-stage == 1 ? @tr("Cancelar")
+                            : root.update-stage == 3 ? @tr("Cerrar") : @tr("Más tarde");
+                        clicked => {
+                            if (root.update-stage == 1) { root.cancel-update(); }
+                            else { root.update-modal-open = false; }
+                        }
+                    }
+                    if root.update-stage == 3 || (root.update-stage == 0 && !root.update-automatic) : GlassButton {
+                        label: @tr("Abrir página de descarga");
+                        primary: true;
+                        clicked => { root.open-update-page(); }
+                    }
+                    if root.update-stage == 0 && root.update-automatic : GlassButton {
+                        label: @tr("Actualizar ahora");
+                        primary: true;
+                        clicked => { root.start-update(); }
                     }
                 }
             }
