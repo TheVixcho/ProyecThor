@@ -8424,163 +8424,166 @@ export component MainWindow inherits Window {
                             bg-sv := ScrollView {
                                 vertical-stretch: 1;
                                 // Rejilla: 1 columna en la barra lateral; varias cuando el panel va abajo (Biblia).
-                                Rectangle {
-                                    property <length> gap: 5px;
-                                    property <length> avail: bg-sv.visible-width - 4px;
-                                    property <int> cols: Math.max(1, Math.floor((self.avail + self.gap) / (250px + self.gap)));
-                                    property <length> cw: (self.avail - (self.cols - 1) * self.gap) / self.cols;
-                                    property <length> folders-h: Math.ceil(root.bg-folders.length / self.cols) * (36px + self.gap);
-                                    width: self.avail;
-                                    height: (root.bg-dock-items.length == 0 && root.bg-folders.length == 0) ? 44px
-                                        : self.folders-h + Math.ceil(root.bg-dock-items.length / self.cols) * (58px + self.gap);
+                                VerticalLayout {
+                                    alignment: start;
+                                    Rectangle {
+                                        property <length> gap: 5px;
+                                        property <length> avail: bg-sv.visible-width - 4px;
+                                        property <int> cols: Math.max(1, Math.floor((self.avail + self.gap) / (250px + self.gap)));
+                                        property <length> cw: (self.avail - (self.cols - 1) * self.gap) / self.cols;
+                                        property <length> folders-h: Math.ceil(root.bg-folders.length / self.cols) * (36px + self.gap);
+                                        width: self.avail;
+                                        height: (root.bg-dock-items.length == 0 && root.bg-folders.length == 0) ? 44px
+                                            : self.folders-h + Math.ceil(root.bg-dock-items.length / self.cols) * (58px + self.gap);
 
-                                    for fld[fi] in root.bg-folders : Rectangle {
-                                        x: Math.mod(fi, parent.cols) * (parent.cw + parent.gap);
-                                        y: Math.floor(fi / parent.cols) * (36px + parent.gap);
-                                        width: parent.cw;
-                                        height: 36px;
-                                        border-radius: Theme.radius-sm;
-                                        background: fld-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1;
-                                        border-width: 1px;
-                                        border-color: fld-ta.has-hover ? Theme.border-accent : Theme.border-subtle;
+                                        for fld[fi] in root.bg-folders : Rectangle {
+                                            x: Math.mod(fi, parent.cols) * (parent.cw + parent.gap);
+                                            y: Math.floor(fi / parent.cols) * (36px + parent.gap);
+                                            width: parent.cw;
+                                            height: 36px;
+                                            border-radius: Theme.radius-sm;
+                                            background: fld-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1;
+                                            border-width: 1px;
+                                            border-color: fld-ta.has-hover ? Theme.border-accent : Theme.border-subtle;
 
-                                        HorizontalLayout {
-                                            padding-left: 10px;
-                                            padding-right: 10px;
-                                            spacing: 8px;
-                                            Text { text: "📁"; font-size: 13px; vertical-alignment: center; }
-                                            Text {
-                                                text: fld.name;
-                                                color: Theme.text-primary;
-                                                font-size: 12px;
-                                                font-weight: 600;
-                                                vertical-alignment: center;
-                                                overflow: elide;
-                                                horizontal-stretch: 1;
-                                            }
-                                            Text {
-                                                text: fld.count + " ›";
-                                                color: Theme.text-muted;
-                                                font-size: 10.5px;
-                                                font-weight: 700;
-                                                vertical-alignment: center;
-                                            }
-                                        }
-
-                                        fld-ta := TouchArea {
-                                            mouse-cursor: pointer;
-                                            clicked => { root.bg-folder-entered(fld.rel-path); }
-                                        }
-                                    }
-
-                                    if root.bg-dock-items.length == 0 && root.bg-folders.length == 0 : Text {
-                                        width: parent.width;
-                                        text: @tr("Carpeta vacía — pulsa 'Importar Fondo' o '+ Carpeta' para organizar tus fondos.");
-                                        color: Theme.text-muted;
-                                        font-size: 11.5px;
-                                        wrap: word-wrap;
-                                    }
-
-                                    for bg[bidx] in root.bg-dock-items : Rectangle {
-                                        x: Math.mod(bidx, parent.cols) * (parent.cw + parent.gap);
-                                        y: parent.folders-h + Math.floor(bidx / parent.cols) * (58px + parent.gap);
-                                        width: parent.cw;
-                                        height: 58px;
-                                        border-radius: Theme.radius-sm;
-                                        background: bg-ta.has-hover ? Theme.bg-surface-2 : Theme.bg-surface-1;
-                                        border-width: 1px;
-                                        border-color: (bidx == root.hovered-dock-index && root.has-hover-video-frame)
-                                            ? Theme.accent-strong
-                                            : (bg-ta.has-hover ? Theme.border-medium : Theme.border-subtle);
-                                        animate background { duration: Theme.animations ? 110ms : 0ms; }
-                                        animate border-color { duration: Theme.animations ? 110ms : 0ms; }
-
-                                        bg-ta := TouchArea {
-                                            mouse-cursor: pointer;
-                                            clicked => { root.dock-bg-selected(bidx); }
-                                            pointer-event(ev) => {
-                                                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
-                                                    root.open-item-modal(0, 4, bg.title, bg.subtitle, bg.path);
-                                                }
-                                            }
-                                            changed has-hover => {
-                                                if (self.has-hover) {
-                                                    root.has-hover-video-frame = false;
-                                                    root.hovered-dock-index = bidx;
-                                                    root.dock-bg-hovered(bidx);
-                                                } else if (root.hovered-dock-index == bidx) {
-                                                    root.has-hover-video-frame = false;
-                                                    root.hovered-dock-index = -1;
-                                                    root.dock-bg-hovered(-1);
-                                                }
-                                            }
-                                        }
-
-                                        HorizontalLayout {
-                                            padding: 4px;
-                                            padding-right: 6px;
-                                            spacing: 7px;
-
-                                            Rectangle {
-                                                width: 78px;
-                                                height: 48px;
-                                                y: (parent.height - self.height) / 2;
-                                                border-radius: 4px;
-                                                background: #050507;
-                                                clip: true;
-
-                                                if bg.has-thumbnail || (bidx == root.hovered-dock-index && root.has-hover-video-frame) : Image {
-                                                    x: 0px;
-                                                    y: 0px;
-                                                    width: 100%;
-                                                    height: 100%;
-                                                    source: (bidx == root.hovered-dock-index && root.has-hover-video-frame)
-                                                        ? root.hover-video-frame
-                                                        : bg.thumbnail;
-                                                    image-fit: cover;
-                                                }
-
-                                                if bidx == root.hovered-dock-index && root.has-hover-video-frame : Rectangle {
-                                                    x: 4px;
-                                                    y: 4px;
-                                                    width: 16px;
-                                                    height: 14px;
-                                                    border-radius: 2px;
-                                                    background: #08080ad8;
-                                                    Text { text: "▶"; color: Theme.live-green; font-size: 8px; horizontal-alignment: center; vertical-alignment: center; }
-                                                }
-                                            }
-
-                                            VerticalLayout {
-                                                horizontal-stretch: 1;
-                                                alignment: center;
-                                                spacing: 2px;
+                                            HorizontalLayout {
+                                                padding-left: 10px;
+                                                padding-right: 10px;
+                                                spacing: 8px;
+                                                Text { text: "📁"; font-size: 13px; vertical-alignment: center; }
                                                 Text {
-                                                    text: bg.title;
+                                                    text: fld.name;
                                                     color: Theme.text-primary;
-                                                    font-size: 11.5px;
+                                                    font-size: 12px;
                                                     font-weight: 600;
+                                                    vertical-alignment: center;
                                                     overflow: elide;
+                                                    horizontal-stretch: 1;
                                                 }
                                                 Text {
-                                                    text: (bidx == root.hovered-dock-index && root.has-hover-video-frame) ? "▶ Vista previa" : bg.subtitle;
-                                                    color: (bidx == root.hovered-dock-index && root.has-hover-video-frame) ? Theme.live-green : Theme.text-muted;
-                                                    font-size: 9.5px;
-                                                    font-weight: 600;
+                                                    text: fld.count + " ›";
+                                                    color: Theme.text-muted;
+                                                    font-size: 10.5px;
+                                                    font-weight: 700;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+
+                                            fld-ta := TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.bg-folder-entered(fld.rel-path); }
+                                            }
+                                        }
+
+                                        if root.bg-dock-items.length == 0 && root.bg-folders.length == 0 : Text {
+                                            width: parent.width;
+                                            text: @tr("Carpeta vacía — pulsa 'Importar Fondo' o '+ Carpeta' para organizar tus fondos.");
+                                            color: Theme.text-muted;
+                                            font-size: 11.5px;
+                                            wrap: word-wrap;
+                                        }
+
+                                        for bg[bidx] in root.bg-dock-items : Rectangle {
+                                            x: Math.mod(bidx, parent.cols) * (parent.cw + parent.gap);
+                                            y: parent.folders-h + Math.floor(bidx / parent.cols) * (58px + parent.gap);
+                                            width: parent.cw;
+                                            height: 58px;
+                                            border-radius: Theme.radius-sm;
+                                            background: bg-ta.has-hover ? Theme.bg-surface-2 : Theme.bg-surface-1;
+                                            border-width: 1px;
+                                            border-color: (bidx == root.hovered-dock-index && root.has-hover-video-frame)
+                                                ? Theme.accent-strong
+                                                : (bg-ta.has-hover ? Theme.border-medium : Theme.border-subtle);
+                                            animate background { duration: Theme.animations ? 110ms : 0ms; }
+                                            animate border-color { duration: Theme.animations ? 110ms : 0ms; }
+
+                                            bg-ta := TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.dock-bg-selected(bidx); }
+                                                pointer-event(ev) => {
+                                                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                                                        root.open-item-modal(0, 4, bg.title, bg.subtitle, bg.path);
+                                                    }
+                                                }
+                                                changed has-hover => {
+                                                    if (self.has-hover) {
+                                                        root.has-hover-video-frame = false;
+                                                        root.hovered-dock-index = bidx;
+                                                        root.dock-bg-hovered(bidx);
+                                                    } else if (root.hovered-dock-index == bidx) {
+                                                        root.has-hover-video-frame = false;
+                                                        root.hovered-dock-index = -1;
+                                                        root.dock-bg-hovered(-1);
+                                                    }
                                                 }
                                             }
 
                                             HorizontalLayout {
-                                                spacing: 2px;
-                                                ItemMoreBtn {
+                                                padding: 4px;
+                                                padding-right: 6px;
+                                                spacing: 7px;
+
+                                                Rectangle {
+                                                    width: 78px;
+                                                    height: 48px;
                                                     y: (parent.height - self.height) / 2;
-                                                    clicked => { root.open-item-modal(0, 4, bg.title, bg.subtitle, bg.path); }
+                                                    border-radius: 4px;
+                                                    background: #050507;
+                                                    clip: true;
+
+                                                    if bg.has-thumbnail || (bidx == root.hovered-dock-index && root.has-hover-video-frame) : Image {
+                                                        x: 0px;
+                                                        y: 0px;
+                                                        width: 100%;
+                                                        height: 100%;
+                                                        source: (bidx == root.hovered-dock-index && root.has-hover-video-frame)
+                                                            ? root.hover-video-frame
+                                                            : bg.thumbnail;
+                                                        image-fit: cover;
+                                                    }
+
+                                                    if bidx == root.hovered-dock-index && root.has-hover-video-frame : Rectangle {
+                                                        x: 4px;
+                                                        y: 4px;
+                                                        width: 16px;
+                                                        height: 14px;
+                                                        border-radius: 2px;
+                                                        background: #08080ad8;
+                                                        Text { text: "▶"; color: Theme.live-green; font-size: 8px; horizontal-alignment: center; vertical-alignment: center; }
+                                                    }
                                                 }
-                                                ItemRowActionBtn {
-                                                    icon: @image-url("icons/trash.svg");
-                                                    danger: true;
-                                                    y: (parent.height - self.height) / 2;
-                                                    clicked => { root.open-item-modal(2, 4, bg.title, bg.subtitle, bg.path); }
+
+                                                VerticalLayout {
+                                                    horizontal-stretch: 1;
+                                                    alignment: center;
+                                                    spacing: 2px;
+                                                    Text {
+                                                        text: bg.title;
+                                                        color: Theme.text-primary;
+                                                        font-size: 11.5px;
+                                                        font-weight: 600;
+                                                        overflow: elide;
+                                                    }
+                                                    Text {
+                                                        text: (bidx == root.hovered-dock-index && root.has-hover-video-frame) ? "▶ Vista previa" : bg.subtitle;
+                                                        color: (bidx == root.hovered-dock-index && root.has-hover-video-frame) ? Theme.live-green : Theme.text-muted;
+                                                        font-size: 9.5px;
+                                                        font-weight: 600;
+                                                    }
+                                                }
+
+                                                HorizontalLayout {
+                                                    spacing: 2px;
+                                                    ItemMoreBtn {
+                                                        y: (parent.height - self.height) / 2;
+                                                        clicked => { root.open-item-modal(0, 4, bg.title, bg.subtitle, bg.path); }
+                                                    }
+                                                    ItemRowActionBtn {
+                                                        icon: @image-url("icons/trash.svg");
+                                                        danger: true;
+                                                        y: (parent.height - self.height) / 2;
+                                                        clicked => { root.open-item-modal(2, 4, bg.title, bg.subtitle, bg.path); }
+                                                    }
                                                 }
                                             }
                                         }
@@ -8620,111 +8623,114 @@ export component MainWindow inherits Window {
 
                             ov-sv := ScrollView {
                                 vertical-stretch: 1;
-                                Rectangle {
-                                    property <length> gap: 6px;
-                                    property <length> avail: ov-sv.visible-width - 4px;
-                                    property <int> cols: Math.max(1, Math.floor((self.avail + self.gap) / (260px + self.gap)));
-                                    property <length> cw: (self.avail - (self.cols - 1) * self.gap) / self.cols;
-                                    width: self.avail;
-                                    height: root.overlay-layer-items.length == 0 ? 44px
-                                        : Math.ceil(root.overlay-layer-items.length / self.cols) * (54px + self.gap);
+                                VerticalLayout {
+                                    alignment: start;
+                                    Rectangle {
+                                        property <length> gap: 6px;
+                                        property <length> avail: ov-sv.visible-width - 4px;
+                                        property <int> cols: Math.max(1, Math.floor((self.avail + self.gap) / (260px + self.gap)));
+                                        property <length> cw: (self.avail - (self.cols - 1) * self.gap) / self.cols;
+                                        width: self.avail;
+                                        height: root.overlay-layer-items.length == 0 ? 44px
+                                            : Math.ceil(root.overlay-layer-items.length / self.cols) * (54px + self.gap);
 
-                                    if root.overlay-layer-items.length == 0 : Text {
-                                        width: parent.width;
-                                        text: @tr("Sin overlays aún — pulsa '+ Crear' para diseñar un reloj/temporizador/texto o 'Importar' para un PNG.");
-                                        color: Theme.text-muted;
-                                        font-size: 11.5px;
-                                        wrap: word-wrap;
-                                    }
-
-                                    for ov[oidx] in root.overlay-layer-items : Rectangle {
-                                        x: Math.mod(oidx, parent.cols) * (parent.cw + parent.gap);
-                                        y: Math.floor(oidx / parent.cols) * (54px + parent.gap);
-                                        width: parent.cw;
-                                        height: 54px;
-                                        border-radius: Theme.radius-sm;
-                                        background: ov.subtitle == "● ACTIVO"
-                                            ? Theme.live-green.transparentize(0.84)
-                                            : (ov-ta.has-hover ? Theme.bg-surface-2 : Theme.bg-surface-1);
-                                        border-width: 1px;
-                                        border-color: ov.subtitle == "● ACTIVO" ? Theme.live-green : (ov-ta.has-hover ? Theme.border-medium : Theme.border-subtle);
-                                        animate background { duration: Theme.animations ? 110ms : 0ms; }
-
-                                        ov-ta := TouchArea {
-                                            mouse-cursor: pointer;
-                                            clicked => { root.overlay-layer-selected(oidx); }
-                                            pointer-event(ev) => {
-                                                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
-                                                    root.open-item-modal(0, 5, ov.title, ov.subtitle, ov.path);
-                                                }
-                                            }
+                                        if root.overlay-layer-items.length == 0 : Text {
+                                            width: parent.width;
+                                            text: @tr("Sin overlays aún — pulsa '+ Crear' para diseñar un reloj/temporizador/texto o 'Importar' para un PNG.");
+                                            color: Theme.text-muted;
+                                            font-size: 11.5px;
+                                            wrap: word-wrap;
                                         }
 
-                                        HorizontalLayout {
-                                            padding: 5px;
-                                            padding-right: 6px;
-                                            spacing: 6px;
+                                        for ov[oidx] in root.overlay-layer-items : Rectangle {
+                                            x: Math.mod(oidx, parent.cols) * (parent.cw + parent.gap);
+                                            y: Math.floor(oidx / parent.cols) * (54px + parent.gap);
+                                            width: parent.cw;
+                                            height: 54px;
+                                            border-radius: Theme.radius-sm;
+                                            background: ov.subtitle == "● ACTIVO"
+                                                ? Theme.live-green.transparentize(0.84)
+                                                : (ov-ta.has-hover ? Theme.bg-surface-2 : Theme.bg-surface-1);
+                                            border-width: 1px;
+                                            border-color: ov.subtitle == "● ACTIVO" ? Theme.live-green : (ov-ta.has-hover ? Theme.border-medium : Theme.border-subtle);
+                                            animate background { duration: Theme.animations ? 110ms : 0ms; }
 
-                                            Rectangle {
-                                                width: 52px;
-                                                height: 42px;
-                                                y: (parent.height - self.height) / 2;
-                                                border-radius: 5px;
-                                                background: ov.has-thumbnail ? #141418 : #0c1726;
-                                                border-width: 1px;
-                                                border-color: ov.has-thumbnail ? Theme.border-subtle : #38bdf866;
-                                                clip: true;
-
-                                                if ov.has-thumbnail : Image {
-                                                    source: ov.thumbnail;
-                                                    image-fit: contain;
-                                                }
-                                                if !ov.has-thumbnail : Image {
-                                                    source: @image-url("icons/clock.svg");
-                                                    width: 18px;
-                                                    height: 18px;
-                                                    colorize: #38bdf8;
-                                                }
-                                            }
-
-                                            VerticalLayout {
-                                                horizontal-stretch: 1;
-                                                alignment: center;
-                                                spacing: 2px;
-                                                Text {
-                                                    text: ov.title;
-                                                    color: Theme.text-primary;
-                                                    font-size: 11.5px;
-                                                    font-weight: 600;
-                                                    overflow: elide;
-                                                }
-                                                Text {
-                                                    text: ov.subtitle;
-                                                    color: ov.subtitle == "● ACTIVO" ? Theme.live-green : (ov.has-thumbnail ? Theme.text-muted : #38bdf8);
-                                                    font-size: 9.5px;
-                                                    font-weight: 700;
-                                                    overflow: elide;
+                                            ov-ta := TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.overlay-layer-selected(oidx); }
+                                                pointer-event(ev) => {
+                                                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                                                        root.open-item-modal(0, 5, ov.title, ov.subtitle, ov.path);
+                                                    }
                                                 }
                                             }
 
                                             HorizontalLayout {
-                                                spacing: 2px;
-                                                if !ov.has-thumbnail : ItemRowActionBtn {
-                                                    icon: @image-url("icons/edit.svg");
+                                                padding: 5px;
+                                                padding-right: 6px;
+                                                spacing: 6px;
+
+                                                Rectangle {
+                                                    width: 52px;
+                                                    height: 42px;
                                                     y: (parent.height - self.height) / 2;
-                                                    clicked => { root.open-edit-overlay-editor(oidx); }
+                                                    border-radius: 5px;
+                                                    background: ov.has-thumbnail ? #141418 : #0c1726;
+                                                    border-width: 1px;
+                                                    border-color: ov.has-thumbnail ? Theme.border-subtle : #38bdf866;
+                                                    clip: true;
+
+                                                    if ov.has-thumbnail : Image {
+                                                        source: ov.thumbnail;
+                                                        image-fit: contain;
+                                                    }
+                                                    if !ov.has-thumbnail : Image {
+                                                        source: @image-url("icons/clock.svg");
+                                                        width: 18px;
+                                                        height: 18px;
+                                                        colorize: #38bdf8;
+                                                    }
                                                 }
-                                                ItemRowActionBtn {
-                                                    icon: @image-url("icons/plus.svg");
-                                                    accent: true;
-                                                    y: (parent.height - self.height) / 2;
-                                                    clicked => { root.overlay-layer-add-to-queue(oidx); }
+
+                                                VerticalLayout {
+                                                    horizontal-stretch: 1;
+                                                    alignment: center;
+                                                    spacing: 2px;
+                                                    Text {
+                                                        text: ov.title;
+                                                        color: Theme.text-primary;
+                                                        font-size: 11.5px;
+                                                        font-weight: 600;
+                                                        overflow: elide;
+                                                    }
+                                                    Text {
+                                                        text: ov.subtitle;
+                                                        color: ov.subtitle == "● ACTIVO" ? Theme.live-green : (ov.has-thumbnail ? Theme.text-muted : #38bdf8);
+                                                        font-size: 9.5px;
+                                                        font-weight: 700;
+                                                        overflow: elide;
+                                                    }
                                                 }
-                                                ItemRowActionBtn {
-                                                    icon: @image-url("icons/trash.svg");
-                                                    danger: true;
-                                                    y: (parent.height - self.height) / 2;
-                                                    clicked => { root.open-item-modal(2, 5, ov.title, ov.subtitle, ov.path); }
+
+                                                HorizontalLayout {
+                                                    spacing: 2px;
+                                                    if !ov.has-thumbnail : ItemRowActionBtn {
+                                                        icon: @image-url("icons/edit.svg");
+                                                        y: (parent.height - self.height) / 2;
+                                                        clicked => { root.open-edit-overlay-editor(oidx); }
+                                                    }
+                                                    ItemRowActionBtn {
+                                                        icon: @image-url("icons/plus.svg");
+                                                        accent: true;
+                                                        y: (parent.height - self.height) / 2;
+                                                        clicked => { root.overlay-layer-add-to-queue(oidx); }
+                                                    }
+                                                    ItemRowActionBtn {
+                                                        icon: @image-url("icons/trash.svg");
+                                                        danger: true;
+                                                        y: (parent.height - self.height) / 2;
+                                                        clicked => { root.open-item-modal(2, 5, ov.title, ov.subtitle, ov.path); }
+                                                    }
                                                 }
                                             }
                                         }
