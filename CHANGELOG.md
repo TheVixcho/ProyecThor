@@ -24,7 +24,9 @@ Primera beta pública del nuevo ProyecThor (C++17 + Slint + libmpv).
 
 ### Rendimiento
 - Miniaturas persistentes: se generan una sola vez (2.º fotograma en vídeos) al importar o en segundo plano, se guardan en los datos internos de la app y la interfaz nunca espera a ffmpeg.
-- La pantalla de carga deja listas la biblioteca, las Biblias, los fondos, los overlays y las miniaturas, para que el primer cambio de sección no se congele.
+- La pantalla de carga deja listas la biblioteca, las Biblias, los fondos, los overlays y las miniaturas, para que el primer cambio de sección no se congele. Su progreso es real (tarea por tarea y conteo de miniaturas), espera a todas las miniaturas nuevas y deja listo libmpv.
+- Miniaturas de fondos en bucle: si el primer fotograma es oscuro (fundido de entrada) se elige otro más claro; también se precargan las carpetas de fondos añadidas por el usuario.
+- Escaneo de multimedia más rápido con bibliotecas grandes.
 - La Vista en vivo no procesa fotogramas cuando está oculta.
 
 ### Eliminado
