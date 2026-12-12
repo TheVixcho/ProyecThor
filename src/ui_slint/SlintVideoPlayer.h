@@ -72,6 +72,10 @@ public:
     // Copies the latest decoded frame into tight RGB24 bytes (for async FrameEncodeWorker).
     bool CopyLatestFrameRgb(std::vector<uint8_t>& outRgb, int maxW, int maxH, int& outW, int& outH);
 
+    // Crea la instancia de libmpv por adelantado (el splash la usa para que el
+    // primer vídeo/hover después de cargar no tenga que inicializarla).
+    void Warmup() { EnsureInit(); }
+
 private:
     void EnsureInit();
     void InitMpv();
