@@ -681,6 +681,8 @@ private:
     bool  m_EnableGlassSheen        = true;
     bool  m_EnableAnimations        = true;
     bool  m_EnableAmbientBg         = true;
+    bool  m_EnableMusicLights       = false;
+    int   m_PanelLayout             = 0;
     uint64_t m_DeliveredVideoSeq = 0;
     // Último instante (steady_clock, ms) en que se entregó un cuadro a la
     // vista previa del operador, para respetar el tope de FPS de preview

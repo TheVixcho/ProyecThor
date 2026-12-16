@@ -21,6 +21,8 @@ export component TopBar inherits Rectangle {
     // Menú abierto (-1 = ninguno) y su posición horizontal en la ventana
     in-out property <int> menu-open: -1;
     out property <length> menu-anchor-x: 0px;
+    out property <length> center-x: center-area.absolute-position.x - root.absolute-position.x;
+    out property <length> center-w: center-area.width;
 
     property <string> hover-tip: "";
 
@@ -81,23 +83,13 @@ export component TopBar inherits Rectangle {
             }
         }
 
-        // ── Centro: sección actual o descripción del control bajo el ratón ──
-        Rectangle {
+        // ── Centro: hueco libre donde flota la isla de secciones (la dibuja main_window) ──
+        center-area := Rectangle {
             horizontal-stretch: 1;
             min-width: 0px;
-            clip: true;
-            Text {
-                width: 100%;
-                height: 100%;
-                text: root.hover-tip != "" ? root.hover-tip : root.section-title;
-                color: root.hover-tip != "" ? Theme.text-secondary : Theme.text-primary;
-                font-size: root.hover-tip != "" ? 11.5px : 12.5px;
-                font-weight: root.hover-tip != "" ? 500 : 700;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                overflow: elide;
-            }
         }
+        // Geometría del hueco para que la isla se centre dentro de la barra
+        // (sin títulos dinámicos: el nombre de la sección ya lo marca la isla).
 
         // ── Derecha: salidas en vivo, escalado, Ko-fi y Ajustes ──
         HorizontalLayout {

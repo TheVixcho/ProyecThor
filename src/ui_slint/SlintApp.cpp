@@ -2593,6 +2593,8 @@ void SlintApp::BindCallbacks() {
         m_EnableGlassTranslucency = m_Main->get_enable_glass_translucency();
         m_EnableGlassSheen        = m_Main->get_enable_glass_sheen();
         m_EnableAmbientBg         = m_Main->get_enable_ambient_bg();
+        m_EnableMusicLights       = m_Main->get_music_ambient_lights();
+        m_PanelLayout             = m_Main->get_panel_layout();
         m_EnableAnimations        = m_Main->get_enable_animations();
         m_Main->global<Theme>().set_animations(m_EnableAnimations);
         ApplyThemePreset(m_ActiveThemeIdx);
@@ -5848,6 +5850,10 @@ void SlintApp::LoadPersistedState() {
         m_EnableGlassTranslucency = j.value("enableGlassTranslucency", true);
         m_EnableGlassSheen        = j.value("enableGlassSheen", true);
         m_EnableAmbientBg         = j.value("enableAmbientBg", true);
+        m_EnableMusicLights       = j.value("musicAmbientLights", false);
+        m_Main->set_music_ambient_lights(m_EnableMusicLights);
+        m_PanelLayout = std::clamp(j.value("panelLayout", 0), 0, 2);
+        m_Main->set_panel_layout(m_PanelLayout);
         m_Main->set_enable_glass_translucency(m_EnableGlassTranslucency);
         m_Main->set_enable_glass_sheen(m_EnableGlassSheen);
         m_Main->set_enable_ambient_bg(m_EnableAmbientBg);
@@ -6066,6 +6072,8 @@ void SlintApp::SavePersistedState() {
     j["enableAnimations"]        = m_EnableAnimations;
     j["bibleNoteText"]           = m_BibleNoteText;
     j["enableAmbientBg"]         = m_EnableAmbientBg;
+    j["musicAmbientLights"]      = m_EnableMusicLights;
+    j["panelLayout"]             = m_PanelLayout;
     j["musicScanFolders"] = m_MusicScanFolders;
     j["songScanFolders"]  = m_SongScanFolders;
     j["mediaScanFolders"] = m_MediaScanFolders;
