@@ -765,6 +765,9 @@ export component MainWindow inherits Window {
     in property <[LibraryItem]> overlay-layer-items: [];
     // En modo Biblia el panel Contenido pasa abajo (bajo el área central) para dejar
     // todo el ancho a la lectura.
+    // Disposición de paneles (Ajustes › Estilos): 0 clásica · 1 espejo · 2 Contenido al medio.
+    in-out property <int> panel-layout: 0;
+    property <int> eff-layout: root.content-dock-bottom ? 0 : root.panel-layout;
     property <bool> content-dock-bottom: root.active-tab == 1;
     // Isla de secciones colapsada a una pestaña mínima: libera el espacio de arriba.
     in-out property <bool> nav-island-hidden: false;
@@ -1266,6 +1269,8 @@ export component MainWindow inherits Window {
     in-out property <bool> enable-glass-sheen: true;
     in-out property <bool> enable-animations: true;
     in-out property <bool> enable-ambient-bg: true;
+    // Luces ambientales: resplandores del color de acento que laten con la música.
+    in-out property <bool> music-ambient-lights: false;
     // Christmas festive mode (snow + decorations), activated with theme 14 "Navideño"
     in-out property <bool> christmas-mode: false;
     // Set true in modo rendimiento / PCs modestas: pausa animaciones costosas (nieve, etc.)
@@ -1769,6 +1774,35 @@ export component MainWindow inherits Window {
                 : Theme.bg-root;
         }
 
+        // ── Luces ambientales que laten con la música (graves a la izquierda, medios arriba, agudos a la derecha) ──
+        if root.music-ambient-lights && root.music-playing && !root.music-paused && !root.perf-reduce-motion && Theme.animations : Rectangle {
+            width: 100%; height: 100%; clip: true;
+            property <float> bass: Math.clamp((root.music-live-wave[0] + root.music-live-wave[1] + root.music-live-wave[2]) / 3.0 * 1.6, 0.0, 1.0);
+            property <float> mid:  Math.clamp((root.music-live-wave[4] + root.music-live-wave[5] + root.music-live-wave[6] + root.music-live-wave[7]) / 4.0 * 1.6, 0.0, 1.0);
+            property <float> high: Math.clamp((root.music-live-wave[9] + root.music-live-wave[10] + root.music-live-wave[11]) / 3.0 * 1.8, 0.0, 1.0);
+            Rectangle {
+                x: -parent.width * 0.25; y: parent.height * 0.25;
+                width: parent.width * 0.7; height: parent.width * 0.7; border-radius: self.width / 2;
+                background: @radial-gradient(circle, Theme.accent-strong.transparentize(0.55) 0%, transparent 70%);
+                opacity: 0.25 + parent.bass * 0.75;
+                animate opacity { duration: 90ms; easing: ease-out; }
+            }
+            Rectangle {
+                x: parent.width * 0.25; y: -parent.width * 0.3;
+                width: parent.width * 0.6; height: parent.width * 0.6; border-radius: self.width / 2;
+                background: @radial-gradient(circle, Theme.accent.transparentize(0.6) 0%, transparent 70%);
+                opacity: 0.2 + parent.mid * 0.8;
+                animate opacity { duration: 90ms; easing: ease-out; }
+            }
+            Rectangle {
+                x: parent.width * 0.62; y: parent.height * 0.3;
+                width: parent.width * 0.65; height: parent.width * 0.65; border-radius: self.width / 2;
+                background: @radial-gradient(circle, #22d3ee.transparentize(0.62) 0%, transparent 70%);
+                opacity: 0.2 + parent.high * 0.8;
+                animate opacity { duration: 90ms; easing: ease-out; }
+            }
+        }
+
         // ── Fondo animado "shift" (temas DarkShift / AuroraShift) — gradiente que respira ──
         if root.theme-animated && !root.perf-reduce-motion : Rectangle {
             width: 100%; height: 100%; clip: true;
@@ -1915,7 +1949,7 @@ export component MainWindow inherits Window {
             // ═════════════════════════════════════════════════════════════════
             if !root.is-style-editor-active && root.active-tab != 7 : VerticalLayout {
                 row: root.content-dock-bottom ? 1 : 0;
-                col: root.content-dock-bottom ? 1 : 0;
+                col: root.content-dock-bottom ? 1 : (root.eff-layout == 1 ? 2 : 0);
                 min-width: root.content-dock-bottom ? 0px : 306px;
                 max-width: root.content-dock-bottom ? 100000px : 306px;
                 min-height: root.content-dock-bottom ? 210px : 0px;
@@ -2598,7 +2632,7 @@ export component MainWindow inherits Window {
             // ═════════════════════════════════════════════════════════════════
             VerticalLayout {
                 row: 0;
-                col: 1;
+                col: root.eff-layout == 2 ? 2 : 1;
                 horizontal-stretch: 1;
                 spacing: 10px;
 
@@ -6208,6 +6242,9 @@ export component MainWindow inherits Window {
                         enable-glass-sheen <=> root.enable-glass-sheen;
                         enable-animations <=> root.enable-animations;
                         enable-ambient-bg <=> root.enable-ambient-bg;
+                        music-ambient-lights <=> root.music-ambient-lights;
+                        panel-layout <=> root.panel-layout;
+                        live-pinned <=> root.live-pinned;
                         show-tutorial-on-start <=> root.show-tutorial-on-start;
 
                         music-scan-folders: root.music-scan-folders;
@@ -8365,7 +8402,7 @@ export component MainWindow inherits Window {
             // ═════════════════════════════════════════════════════════════════
             if !root.is-style-editor-active && root.active-tab != 7 : VerticalLayout {
                 row: 0;
-                col: 2;
+                col: root.eff-layout == 1 ? 0 : (root.eff-layout == 2 ? 1 : 2);
                 rowspan: root.content-dock-bottom ? 2 : 1;
                 width: 364px;
                 spacing: root.live-pinned ? 10px : 0px;
@@ -9101,8 +9138,9 @@ export component MainWindow inherits Window {
 
         width: self.docked ? 364px : Math.min(560px, root.width - 40px);
         height: self.preferred-height;
-        x: self.docked ? root.width - 10px - self.width : (root.width - self.width) / 2;
-        y: self.docked ? topbar.height + nav-island.collapsed-h + 14px
+        x: self.docked ? (root.eff-layout == 1 ? 10px : (root.eff-layout == 2 ? 10px + 306px + 10px : root.width - 10px - self.width))
+            : (root.width - self.width) / 2;
+        y: self.docked ? topbar.height
             : ctx-island-wrap.y - self.height - 10px + self.pop-offset;
         opacity: self.show ? 1.0 : 0.0;
         visible: self.opacity > 0.01;
@@ -9231,7 +9269,7 @@ export component MainWindow inherits Window {
             live-mon := Rectangle {
                 // Escala proyector → monitor y proporción real de la salida (16:9, 4:3, 16:10…)
                 property <float> k: self.width / Math.max(1px, root.live-output-width);
-                height: (live-card.width - 22px) * Math.clamp(root.live-output-height / Math.max(1px, root.live-output-width), 0.40, 1.0);
+                height: (live-card.width - 22px) * Math.clamp(root.live-output-height / Math.max(1px, root.live-output-width), 0.25, 1.0);
                 border-radius: 6px;
                 background: root.live-bg-solid-color;
                 border-width: 1px;
@@ -10066,12 +10104,12 @@ export component MainWindow inherits Window {
         out property <length> ctx-compact-h: self.show-music-mode ? 54px : (self.show-video-mode ? 44px : 0px);
         property <length> ctx-h: (self.show-music-mode && root.island-expanded) ? 426px : self.ctx-compact-h;
 
-        property <length> dock-w: root.island-hidden ? 156px
+        property <length> dock-w: root.island-hidden ? 114px
             : Math.max(self.live-w,
                 (self.show-music-mode && root.island-expanded) ? 678px
                 : self.show-music-mode ? 652px
                 : self.show-video-mode ? 530px : 0px);
-        property <length> dock-h: root.island-hidden ? 24px : self.ctx-h + self.live-h;
+        property <length> dock-h: root.island-hidden ? 32px : self.ctx-h + self.live-h;
 
         width: self.dock-w + 36px;
         height: self.dock-h;
@@ -10121,8 +10159,8 @@ export component MainWindow inherits Window {
             y: 0px;
             width: parent.width - 36px;
             height: parent.height;
-            border-top-left-radius: root.island-hidden ? 12px : 20px;
-            border-top-right-radius: root.island-hidden ? 12px : 20px;
+            border-top-left-radius: root.island-hidden ? 16px : 20px;
+            border-top-right-radius: root.island-hidden ? 16px : 20px;
             border-bottom-left-radius: 0px;
             border-bottom-right-radius: 0px;
             background: Theme.bg-surface-0;
@@ -10154,7 +10192,7 @@ export component MainWindow inherits Window {
 
                     Image {
                         source: @image-url("icons/chevron-up.svg");
-                        width: 13px; height: 13px;
+                        width: 17px; height: 17px;
                         y: (parent.height - self.height) / 2;
                         colorize: peek-ta.has-hover ? Theme.accent-strong : Theme.text-secondary;
                         animate colorize { duration: Theme.animations ? 120ms : 0ms; }
@@ -10176,7 +10214,7 @@ export component MainWindow inherits Window {
                     Text {
                         text: root.audience-frozen ? @tr("En Vivo · Congelado") : @tr("En Vivo");
                         color: peek-ta.has-hover ? Theme.text-primary : Theme.text-secondary;
-                        font-size: 10.5px;
+                        font-size: 13px;
                         font-weight: 700;
                         vertical-alignment: center;
                     }
@@ -10983,8 +11021,9 @@ export component MainWindow inherits Window {
         TouchArea { clicked => { root.nav-expanded = false; } }
     }
     nav-island := NavIsland {
+        // Dentro de la barra superior, centrada respecto al ancho total de la ventana.
         x: (parent.width - self.width) / 2;
-        y: topbar.height + (root.nav-island-hidden ? 3px : 7px);
+        y: (topbar.height - self.collapsed-h) / 2;
         primary: root.nav-primary;
         col-a-title: @tr("DISEÑO");
         col-a: root.nav-col-design;

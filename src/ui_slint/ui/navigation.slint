@@ -46,14 +46,15 @@ component NavPill inherits Rectangle {
     in property <bool> active;
     in property <bool> badge;
     in property <bool> compact: false;   // solo icono; la etiqueta se muestra únicamente si está activa
+    in property <bool> active-label: true; // false: ni siquiera el activo muestra etiqueta (isla dentro de la barra)
     in property <color> accent: Theme.accent-strong;
     callback clicked();
 
-    property <bool> show-label: !root.compact || root.active || !root.has-icon;
+    property <bool> show-label: !root.compact || (root.active && root.active-label) || !root.has-icon;
 
-    height: 32px;
+    height: 30px;
     width: lay.preferred-width;
-    border-radius: 16px;
+    border-radius: 15px;
     background: ta.pressed ? Theme.bg-surface-2
         : root.active ? Theme.accent-soft
         : ta.has-hover ? Theme.bg-surface-hover : transparent;
@@ -64,8 +65,8 @@ component NavPill inherits Rectangle {
     animate width { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
 
     lay := HorizontalLayout {
-        padding-left: root.show-label ? 12px : 10px;
-        padding-right: root.show-label ? 13px : 10px;
+        padding-left: root.show-label ? 11px : 9px;
+        padding-right: root.show-label ? 12px : 9px;
         spacing: 7px;
         if root.has-icon : Image {
             source: root.icon;
@@ -106,6 +107,7 @@ component NavSlot inherits HorizontalLayout {
         active: root.entry.active;
         badge: root.entry.badge;
         compact: true;
+        active-label: false;
         clicked => { root.clicked(); }
     }
 }
@@ -202,9 +204,14 @@ export component NavIsland inherits Rectangle {
     // Recargar biblioteca: botón fijo, visible también con la isla colapsada.
     in property <bool> reloading: false;
     callback reload-library();
+    // Controles del contenido en vivo: aparecen aquí cuando la Barra En Vivo está colapsada.
+    in property <bool> show-slides: false;
+    in property <string> slide-label: "";
+    callback prev-slide();
+    callback next-slide();
     callback action(string);
 
-    out property <length> collapsed-h: 46px;
+    out property <length> collapsed-h: 36px;
     property <length> expanded-h: root.collapsed-h + cols.preferred-height + 12px;
 
     // Colapsada solo ocupa lo que miden los iconos; al desplegar se ensancha para las 3 columnas.
@@ -212,19 +219,22 @@ export component NavIsland inherits Rectangle {
     animate width { duration: Theme.animations ? 200ms : 0ms; easing: ease-out; }
     height: root.hidden ? 32px : (root.expanded ? root.expanded-h : root.collapsed-h);
     animate height { duration: Theme.animations ? 240ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-    border-radius: root.hidden ? 16px : (root.expanded ? 20px : 23px);
-    background: Theme.bg-surface-0;
-    border-width: 1px;
+    // Colapsada: sin marco ni sombra, integrada en la barra superior. Solo al desplegarse
+    // toma aspecto de panel flotante.
+    border-radius: root.expanded ? 20px : 15px;
+    background: root.expanded ? Theme.bg-surface-0 : transparent;
+    border-width: root.expanded ? 1px : 0px;
     border-color: Theme.border-medium;
-    drop-shadow-blur: 22px;
-    drop-shadow-color: #00000066;
-    drop-shadow-offset-y: 5px;
+    drop-shadow-blur: root.expanded ? 22px : 0px;
+    drop-shadow-color: root.expanded ? #00000066 : transparent;
+    drop-shadow-offset-y: root.expanded ? 5px : 0px;
     clip: true;
+    animate background { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
 
     // Base opaca: la parte desplegada flota sobre el contenido y debe leerse bien
-    Rectangle { border-radius: parent.border-radius; background: Theme.bg-root; }
-    // Brillo superior Liquid Glass
-    Rectangle {
+    if root.expanded : Rectangle { border-radius: parent.border-radius; background: Theme.bg-root; }
+    // Brillo superior Liquid Glass (solo desplegada)
+    if root.expanded : Rectangle {
         y: 0px;
         height: 1px;
         background: @linear-gradient(90deg, transparent 0%, Theme.glass-rim-top 22%, Theme.glass-rim-top 78%, transparent 100%);
@@ -274,21 +284,15 @@ export component NavIsland inherits Rectangle {
 
     VerticalLayout {
         visible: !root.hidden;
-        padding: 7px;
+        padding: 3px;
+        padding-top: 3px;
         spacing: 6px;
         alignment: start;
 
         row1 := HorizontalLayout {
-            height: 32px;
+            height: 30px;
             spacing: 2px;
             alignment: center;
-            // Colapsar la isla (libera el espacio de arriba)
-            NavPill {
-                icon: @image-url("icons/chevron-up.svg");
-                label: @tr("Ocultar menú");
-                compact: true;
-                clicked => { root.expanded = false; root.hidden = true; }
-            }
             // Recargar biblioteca (siempre a mano)
             NavPill {
                 icon: @image-url("icons/refresh.svg");
@@ -296,6 +300,28 @@ export component NavIsland inherits Rectangle {
                 compact: true;
                 active: root.reloading;
                 clicked => { root.reload-library(); }
+            }
+            if root.show-slides : Rectangle { width: 1px; height: 16px; y: (parent.height - self.height) / 2; background: Theme.border-subtle; }
+            if root.show-slides : NavPill {
+                icon: @image-url("icons/chevron-left.svg");
+                label: @tr("Anterior");
+                compact: true;
+                clicked => { root.prev-slide(); }
+            }
+            if root.show-slides : Text {
+                text: root.slide-label;
+                color: Theme.text-primary;
+                font-size: 12px;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+                min-width: 46px;
+            }
+            if root.show-slides : NavPill {
+                icon: @image-url("icons/chevron-right.svg");
+                label: @tr("Siguiente");
+                compact: true;
+                clicked => { root.next-slide(); }
             }
             for e in root.primary : NavSlot {
                 entry: e;

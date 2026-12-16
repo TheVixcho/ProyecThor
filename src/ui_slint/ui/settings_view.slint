@@ -971,6 +971,9 @@ export component AppleSettingsView inherits Rectangle {
     in-out property <bool>  enable-glass-sheen: true;
     in-out property <bool>  enable-animations: true;
     in-out property <bool>  enable-ambient-bg: true;
+    in-out property <bool>  music-ambient-lights: false;
+    in-out property <int>   panel-layout: 0;
+    in-out property <bool>  live-pinned: false;
     in-out property <bool>  show-tutorial-on-start: true;
 
     in property     <[string]> music-scan-folders: [];
@@ -1890,6 +1893,33 @@ export component AppleSettingsView inherits Rectangle {
                         Rectangle { horizontal-stretch: 1; }
                     }
 
+                    // ── Disposición de paneles ──
+                    AppleInsetGroup {
+                        header: @tr("DISPOSICIÓN DE PANELES");
+                        footer: @tr("Cambia dónde van la Biblioteca, el Contenido y la Vista previa. En la pestaña Biblia se mantiene la disposición clásica.");
+
+                        Rectangle {
+                            height: 44px;
+                            HorizontalLayout {
+                                padding: 4px;
+                                spacing: 3px;
+                                AppleSegmentOption { label: @tr("Clásica");             active: root.panel-layout == 0; clicked => { root.panel-layout = 0; root.visual-effects-changed(); } }
+                                AppleSegmentOption { label: @tr("Contenido al medio");  active: root.panel-layout == 2; clicked => { root.panel-layout = 2; root.visual-effects-changed(); } }
+                                AppleSegmentOption { label: @tr("Espejo");              active: root.panel-layout == 1; clicked => { root.panel-layout = 1; root.visual-effects-changed(); } }
+                            }
+                        }
+
+                        AppleDivider {}
+
+                        AppleSwitchRow {
+                            title: @tr("Vista previa siempre visible");
+                            subtitle: @tr("Deja la Vista en vivo fija como panel encima de Contenido");
+                            active-color: #0a84ff;
+                            checked <=> root.live-pinned;
+                            toggled(v) => { root.visual-effects-changed(); }
+                        }
+                    }
+
                     // ── Controles de Efectos Visuales Liquid Glass ──
                     AppleInsetGroup {
                         header: @tr("EFECTOS VISUALES Y LIQUID GLASS");
@@ -1920,6 +1950,16 @@ export component AppleSettingsView inherits Rectangle {
                             subtitle: @tr("Resplandor sutil del color de acento detrás de los paneles principales");
                             active-color: #34c759;
                             checked <=> root.enable-ambient-bg;
+                            toggled(v) => { root.visual-effects-changed(); }
+                        }
+
+                        AppleDivider {}
+
+                        AppleSwitchRow {
+                            title: @tr("Luces ambientales con la música");
+                            subtitle: @tr("Resplandores que laten con los graves, medios y agudos mientras suena música. Se apagan en modo rendimiento");
+                            active-color: #bf5af2;
+                            checked <=> root.music-ambient-lights;
                             toggled(v) => { root.visual-effects-changed(); }
                         }
 
