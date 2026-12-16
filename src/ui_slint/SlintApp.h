@@ -17,6 +17,7 @@
 #include "SlintBibleRemote.h"
 #include "MonitorInfo.h"
 #include "Shortcuts.h"
+#include "UpdateInstaller.h"
 #include "NetworkStreamServer.h"
 #include "FrameEncodeWorker.h"
 #include "SmartTvCaster.h"
@@ -606,6 +607,11 @@ private:
 
     // Updater & Tick
     void CheckGitHubUpdatesAsync();
+    void StartUpdate();
+    std::string m_UpdateTag;
+    std::string m_UpdatePageUrl;
+    ProyecThor::Update::Asset m_UpdateAsset;
+    std::shared_ptr<std::atomic<bool>> m_UpdateCancel;
     void OnTick();
     // Tick adaptativo: frecuencia objetivo (8/16/33 ms) mientras hay algo activo;
     // ~100 ms en reposo. StartTickTimer NO debe llamarse desde dentro de OnTick.
@@ -1028,6 +1034,7 @@ private:
     int    m_SplashStep        = 0;
     size_t m_SplashThumbTotal  = 0;
     std::chrono::steady_clock::time_point m_SplashThumbStart;
+    size_t m_SplashThumbLastLeft = 0;
     std::unique_ptr<slint::Timer> m_SplashTimer;
     std::unique_ptr<slint::Timer> m_TickTimer;
 };

@@ -16,6 +16,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <unordered_set>
 #include <cstring>
 #include <ctime>
 #include <filesystem>
@@ -275,7 +276,8 @@ std::string ThumbKeyFor(const std::string& path) {
     if (ec) return "";
     const auto mt = fs::last_write_time(p, ec).time_since_epoch().count();
     if (ec) return "";
-    const std::string k = path + "|" + std::to_string(sz) + "|" + std::to_string(static_cast<long long>(mt));
+    // "v2": versión del algoritmo de miniaturas (invalida las antiguas, p. ej. fotogramas oscuros).
+    const std::string k = "v2|" + path + "|" + std::to_string(sz) + "|" + std::to_string(static_cast<long long>(mt));
     uint64_t h = 1469598103934665603ULL;
     for (unsigned char c : k) { h ^= c; h *= 1099511628211ULL; }
     char buf[20];
@@ -385,14 +387,26 @@ std::string GenerateThumbFile(const std::string& src, bool isVideo,
     RunCommandHiddenStatus(base + in + " -vf \"select=gte(n\\,1),scale=320:-2\"" + out);
     if (!ok()) RunCommandHiddenStatus(base + in + " -vf scale=320:-2" + out);
     if (!ok()) return "";
-    double luma = MeanLuma(tmp);
-    if (luma >= 0.0 && luma < 10.0) {
-        // Fotograma negro de fundido: probar en el segundo 1 (se conserva si falla).
-        fs::path keep = dirPath / (key + ".first.jpg");
-        fs::rename(tmp, keep, ec);
-        RunCommandHiddenStatus(base + " -ss 1" + in + " -vf scale=320:-2" + out);
-        if (!ok()) fs::rename(keep, tmp, ec);
-        else       fs::remove(keep, ec);
+    // Los fondos en bucle suelen abrir con un fundido desde negro/oscuro: si el
+    // fotograma sale oscuro se prueban otros instantes y se conserva el más
+    // luminoso (se corta en cuanto uno supera el umbral).
+    double bestLuma = MeanLuma(tmp);
+    if (bestLuma >= 0.0 && bestLuma < 30.0) {
+        fs::path best = dirPath / (key + ".best.jpg");
+        fs::rename(tmp, best, ec);
+        for (const char* t : { "1", "2", "4" }) {
+            RunCommandHiddenStatus(base + " -ss " + t + in + " -vf scale=320:-2" + out);
+            if (!ok()) continue;
+            const double l = MeanLuma(tmp);
+            if (l > bestLuma) {
+                bestLuma = l;
+                fs::rename(tmp, best, ec);   // sustituye al mejor anterior
+            } else {
+                fs::remove(tmp, ec);
+            }
+            if (bestLuma >= 30.0) break;
+        }
+        fs::rename(best, tmp, ec);
     }
     fs::rename(tmp, dst, ec);
     return ec ? "" : PathToUtf8(dst);
@@ -890,95 +904,107 @@ int SlintApp::Run() {
     PerfLog("constructor terminado");
     // ImGui-style progressive splash screen with status + resource detail
     m_SplashStep = 0;
-    m_Splash->set_progress(0.18f);
-    m_Splash->set_status_text("Inicializando motor libmpv (GPU)...");
-    m_Splash->set_detail_text("Cargando decodificador de video y renderizador Slint");
+    m_Splash->set_progress(0.0f);
+    m_Splash->set_status_text("Iniciando ProyecThor...");
+    m_Splash->set_detail_text("");
     m_Splash->show();
 
     // Todo lo pesado se hace aquí, con la pantalla de carga visible, para que
-    // el primer cambio de sección no se congele: biblioteca, Biblias (XML),
+    // después la app vaya fluida: biblioteca, Biblias (XML), motor de vídeo,
     // fondos/overlays y miniaturas (generadas una sola vez y guardadas en disco).
-    // Cada paso corre en un tic propio para que el splash se repinte entre medias;
-    // con 16 ms (un fotograma) el arranque solo dura lo que tarda el trabajo real.
-    // Antes eran 120 ms por paso más dos pasos vacíos: ~0,9 s de espera fija.
-    m_SplashTimer = std::make_unique<slint::Timer>(
-        std::chrono::milliseconds(16),
+    // La carga es REAL: cada tarea se anuncia, se ejecuta y solo entonces el
+    // progreso avanza; la ventana principal se abre en cuanto todo está listo,
+    // sin esperas de relleno.
+    struct SplashTask {
+        const char* status;
+        const char* detail;
+        float weight;                    // peso relativo en la barra de progreso
+        std::function<void()> run;
+    };
+    auto tasks = std::make_shared<std::vector<SplashTask>>();
+    tasks->push_back({"Cargando biblioteca...", "Canciones, música, multimedia y documentos", 25.f,
+        [this]() { RefreshLibraryHub(); }});
+    tasks->push_back({"Cargando Biblias...", "Leyendo y preparando la versión seleccionada", 10.f,
+        [this]() { if (m_BiblePaths.empty()) ScanBibles(); }});
+    tasks->push_back({"Iniciando motor de video (libmpv)...", "Así el primer video no se traba al operar", 15.f,
+        [this]() { m_Player.Warmup(); m_HoverPlayer.Warmup(); }});
+    tasks->push_back({"Preparando fondos y overlays...", "Escaneando carpetas de fondos", 10.f,
+        [this]() { RefreshBgDock(); RefreshOverlayLayers(); }});
+    tasks->push_back({"Buscando miniaturas...", "Comprobando cuáles faltan por generar", 5.f,
         [this]() {
-            ++m_SplashStep;
-            if (PerfEnabled()) PerfLog(("paso splash " + std::to_string(m_SplashStep)).c_str());
-            if (m_SplashStep == 1) {
-                m_Splash->set_progress(0.30f);
-                m_Splash->set_status_text("Cargando biblioteca de canciones, música, multimedia y documentos...");
-                m_Splash->set_detail_text("Escaneando carpetas locales de ProyecThor");
-                // E/S + parseo de canciones y música en un hilo (no congela el splash en HDD).
-                // Solo trabaja con copias y su propio resultado; se aplica en el paso 2 (hilo de UI).
-                if (!m_LibraryScanThread.joinable()) {
-                    auto res = std::make_shared<SplashScanResult>();
-                    m_SplashScan = res;
-                    m_LibraryScanThread = std::thread(
-                        [res, songDirs = m_SongScanFolders, musicDirs = m_MusicScanFolders]() {
-                            try {
-                                res->songs = CollectSongEntries(songDirs);
-                                std::sort(res->songs.begin(), res->songs.end(),
-                                          [](const MediaEntry& a, const MediaEntry& b) { return a.title < b.title; });
-                                res->music = CollectMusicEntries(musicDirs);
-                                res->ok = true;
-                            } catch (...) {}
-                            res->done.store(true, std::memory_order_release);
-                        });
-                }
-            } else if (m_SplashStep == 2) {
-                if (m_SplashScan) {
-                    if (!m_SplashScan->done.load(std::memory_order_acquire)) {
-                        --m_SplashStep;   // seguir esperando al hilo de escaneo
-                        return;
-                    }
-                    if (m_LibraryScanThread.joinable()) m_LibraryScanThread.join();
-                    auto res = std::move(m_SplashScan);
-                    if (res->ok) {
-                        if (m_CachedTabEntries.find(0) == m_CachedTabEntries.end())
-                            m_CachedTabEntries[0] = std::move(res->songs);
-                        if (!m_MusicScanned) ApplyScannedMusic(std::move(res->music));
-                    }
-                }
-                RefreshLibraryHub();
-                m_Splash->set_progress(0.42f);
-                m_Splash->set_status_text("Cargando Biblias...");
-                m_Splash->set_detail_text("Preparando la versión seleccionada");
-            } else if (m_SplashStep == 3) {
-                if (m_BiblePaths.empty()) ScanBibles();
-                m_Splash->set_progress(0.52f);
-                m_Splash->set_status_text("Preparando fondos, overlays y miniaturas...");
-                m_Splash->set_detail_text("Sincronizando motor de proyección y vista previa");
-            } else if (m_SplashStep == 4) {
-                m_BgDockNavOnly = true;   // ya contado en el constructor
-                RefreshBgDock();
-                RefreshOverlayLayers();
-                PrewarmThumbnails();
-                m_SplashThumbTotal = m_ThumbPending.size();
-                m_SplashThumbStart = std::chrono::steady_clock::now();
-            } else if (m_SplashStep == 5) {
-                // Espera a las miniaturas nuevas (solo pasa la primera vez o con
-                // archivos nuevos); con un tope para no retener el arranque.
-                const auto waited = std::chrono::steady_clock::now() - m_SplashThumbStart;
-                if (!m_ThumbPending.empty() && waited < std::chrono::seconds(20)) {
-                    const size_t total = std::max(m_SplashThumbTotal, m_ThumbPending.size());
-                    const size_t done  = total - m_ThumbPending.size();
-                    m_Splash->set_progress(0.55f + 0.43f * static_cast<float>(done) / static_cast<float>(total));
-                    m_Splash->set_status_text("Generando miniaturas (solo la primera vez)...");
-                    m_Splash->set_detail_text(slint::SharedString(
-                        std::to_string(done) + " de " + std::to_string(total) + " archivos nuevos"));
-                    --m_SplashStep;  // seguir esperando en este paso
+            PrewarmThumbnails();
+            m_SplashThumbTotal    = m_ThumbPending.size();
+            m_SplashThumbLastLeft = m_ThumbPending.size();
+            m_SplashThumbStart    = std::chrono::steady_clock::now();
+        }});
+    constexpr float kThumbWeight = 35.f;   // el resto de la barra: generación real de miniaturas
+    float totalWeight = kThumbWeight;
+    for (const auto& t : *tasks) totalWeight += t.weight;
+
+    struct SplashState { size_t idx = 0; bool announced = false; float doneWeight = 0.f; bool finished = false; };
+    auto st = std::make_shared<SplashState>();
+
+    m_SplashTimer = std::make_unique<slint::Timer>(
+        std::chrono::milliseconds(40),
+        [this, tasks, st, totalWeight, kThumbWeight]() {
+            static const bool prof = std::getenv("PROYECTHOR_PROFILE_STARTUP") != nullptr;
+            static auto tPrev = std::chrono::steady_clock::now();
+            auto logStep = [&](const char* what) {
+                if (!prof) return;
+                const auto now = std::chrono::steady_clock::now();
+                std::fprintf(stderr, "[startup] %s: %lld ms\n", what,
+                    static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(now - tPrev).count()));
+                tPrev = now;
+            };
+
+            if (st->finished) { FinishSplash(); return; }
+
+            // 1) Tareas de carga: un tick para anunciar (se pinta) y otro para ejecutar.
+            if (st->idx < tasks->size()) {
+                auto& t = (*tasks)[st->idx];
+                if (!st->announced) {
+                    m_Splash->set_progress(st->doneWeight / totalWeight);
+                    m_Splash->set_status_text(t.status);
+                    m_Splash->set_detail_text(t.detail);
+                    st->announced = true;
                     return;
                 }
-                m_Splash->set_progress(1.0f);
-                m_Splash->set_status_text("Listo para proyectar");
-                m_Splash->set_detail_text(m_ThumbPending.empty()
-                    ? "ProyecThor Open Source • Slint + libmpv"
-                    : "Las miniaturas restantes se terminan en segundo plano");
-            } else if (m_SplashStep >= 6) {
-                FinishSplash();
+                t.run();
+                logStep(t.status);
+                st->doneWeight += t.weight;
+                st->announced = false;
+                ++st->idx;
+                return;
             }
+
+            // 2) Miniaturas nuevas (solo la primera vez o con archivos nuevos): se espera
+            // a TODAS; solo se abandona si no hay ningún avance en 2 minutos
+            // (p. ej. un archivo que bloquea a ffmpeg).
+            if (!m_ThumbPending.empty()) {
+                const auto nowT = std::chrono::steady_clock::now();
+                if (m_ThumbPending.size() != m_SplashThumbLastLeft) {
+                    m_SplashThumbLastLeft = m_ThumbPending.size();
+                    m_SplashThumbStart = nowT;
+                }
+                if (nowT - m_SplashThumbStart < std::chrono::seconds(120)) {
+                    const size_t total = std::max(m_SplashThumbTotal, m_ThumbPending.size());
+                    const size_t done  = total - m_ThumbPending.size();
+                    m_Splash->set_progress((st->doneWeight + kThumbWeight * static_cast<float>(done) / static_cast<float>(total)) / totalWeight);
+                    m_Splash->set_status_text("Generando miniaturas (solo la primera vez)...");
+                    m_Splash->set_detail_text(slint::SharedString(
+                        std::to_string(done) + " de " + std::to_string(total) + " archivos"));
+                    return;
+                }
+            }
+
+            // 3) Todo listo: se muestra el 100 % un instante y se abre la ventana principal.
+            logStep("miniaturas");
+            m_Splash->set_progress(1.0f);
+            m_Splash->set_status_text("Listo para proyectar");
+            m_Splash->set_detail_text(m_ThumbPending.empty()
+                ? "ProyecThor Open Source • Slint + libmpv"
+                : "Las miniaturas restantes se terminan en segundo plano");
+            st->finished = true;
         }
     );
 
@@ -2617,6 +2643,18 @@ void SlintApp::BindCallbacks() {
 #endif
         }).detach();
     };
+    m_Main->on_start_update([this]() { StartUpdate(); });
+    m_Main->on_cancel_update([this]() {
+        if (m_UpdateCancel) m_UpdateCancel->store(true);
+        m_Main->set_update_modal_open(false);
+    });
+    m_Main->on_open_update_page([this, openExternalUrl]() {
+        if (m_UpdatePageUrl.rfind("https://github.com/", 0) == 0 &&
+            m_UpdatePageUrl.find('\'') == std::string::npos) {
+            openExternalUrl(m_UpdatePageUrl);
+        }
+        m_Main->set_update_modal_open(false);
+    });
     m_Main->on_open_kofi_donations([openExternalUrl]() {
         openExternalUrl("https://ko-fi.com/vixcho");
     });
@@ -8242,8 +8280,9 @@ void SlintApp::CheckGitHubUpdatesAsync() {
     m_Main->set_update_status(slint::SharedString(
         std::string("Consultando GitHub Releases (") + kGitHubRepo + ")..."));
     slint::ComponentWeakHandle<MainWindow> weakMain(m_Main);
+    auto alive = m_AppAliveFlag;
 
-    std::thread([weakMain]() {
+    std::thread([this, alive, weakMain]() {
         const std::string repo = kGitHubRepo;
         const std::string api  = "https://api.github.com/repos/" + repo + "/releases?per_page=30";
 #ifdef _WIN32
@@ -8261,6 +8300,8 @@ void SlintApp::CheckGitHubUpdatesAsync() {
 
         std::string msg;
         bool newer = false;
+        std::string newTag, pageUrl;
+        ProyecThor::Update::Asset asset;
         if (resp.empty()) {
             msg = "No se pudo conectar con github.com/" + repo + " (sin internet o límite de la API).";
         } else {
@@ -8288,6 +8329,21 @@ void SlintApp::CheckGitHubUpdatesAsync() {
                         newer = true;
                         msg = std::string("Nueva versión ") + (isPre ? "beta " : "") + "disponible: " +
                               name + " — " + url;
+                        newTag  = tag;
+                        pageUrl = url;
+                        for (const auto& a : best->value("assets", nlohmann::json::array())) {
+                            const std::string file = a.value("name", "");
+                            if (!ProyecThor::Update::IsAssetForThisPlatform(file)) continue;
+                            asset.name = file;
+                            asset.url  = a.value("browser_download_url", "");
+                            asset.size = a.value("size", std::uint64_t{0});
+                            const auto digest = a.find("digest");
+                            if (digest != a.end() && digest->is_string()) {
+                                const std::string d = digest->get<std::string>();
+                                if (d.rfind("sha256:", 0) == 0) asset.sha256 = d.substr(7);
+                            }
+                            break;
+                        }
                     } else {
                         msg = "Ya tienes la versión más reciente (v" + std::string(PROYECTHOR_VERSION_STRING) + ").";
                     }
@@ -8297,11 +8353,94 @@ void SlintApp::CheckGitHubUpdatesAsync() {
             }
         }
 
-        slint::invoke_from_event_loop([weakMain, msg, newer]() {
-            if (auto locked = weakMain.lock()) {
-                (*locked)->set_update_status(slint::SharedString(msg));
-                (*locked)->set_update_available(newer);
+        slint::invoke_from_event_loop([this, alive, weakMain, msg, newer, newTag, pageUrl, asset]() {
+            if (alive && !alive->load(std::memory_order_acquire)) return;
+            auto locked = weakMain.lock();
+            if (!locked) return;
+            (*locked)->set_update_status(slint::SharedString(msg));
+            (*locked)->set_update_available(newer);
+            // No pisar una descarga en curso.
+            if (!newer || m_UpdateCancel) return;
+            m_UpdateTag     = newTag;
+            m_UpdatePageUrl = pageUrl;
+            m_UpdateAsset   = asset;
+            const bool automatic = !asset.url.empty() && ProyecThor::Update::CanSelfInstall();
+            (*locked)->set_update_version(slint::SharedString(newTag));
+            (*locked)->set_update_automatic(automatic);
+            (*locked)->set_update_stage(0);
+            (*locked)->set_update_detail(slint::SharedString(automatic
+                ? "Se descargará, se instalará y ProyecThor se reiniciará."
+                : "Esta instalación no puede actualizarse sola. Descárgala desde la página de la versión."));
+            // En plena proyección no se interrumpe: queda el botón de la barra superior.
+            if (!m_ProjectorVisible && !m_StageVisible) (*locked)->set_update_modal_open(true);
+        });
+    }).detach();
+}
+
+void SlintApp::StartUpdate() {
+    if (m_UpdateCancel) return;
+    if (!ProyecThor::Update::CanSelfInstall() || m_UpdateAsset.url.empty()) return;
+    if (m_ProjectorVisible || m_StageVisible) {
+        m_Main->set_update_stage(3);
+        m_Main->set_update_detail("Cierra las salidas de proyección antes de actualizar.");
+        return;
+    }
+    m_Main->set_update_stage(1);
+    m_Main->set_update_progress(0.f);
+    m_Main->set_update_detail("Conectando...");
+
+    auto cancel = std::make_shared<std::atomic<bool>>(false);
+    m_UpdateCancel = cancel;
+    auto alive = m_AppAliveFlag;
+    slint::ComponentWeakHandle<MainWindow> weakMain(m_Main);
+    const auto asset = m_UpdateAsset;
+
+    std::thread([this, alive, cancel, weakMain, asset]() {
+        int lastPct = -1;
+        std::string error;
+        const std::string file = ProyecThor::Update::Download(asset, [&](float p) {
+            if (cancel->load() || (alive && !alive->load(std::memory_order_acquire))) return false;
+            const int pct = static_cast<int>(p * 100.f);
+            if (pct != lastPct) {
+                lastPct = pct;
+                slint::invoke_from_event_loop([weakMain, cancel, p, pct]() {
+                    auto locked = weakMain.lock();
+                    if (!locked || cancel->load()) return;
+                    (*locked)->set_update_progress(p);
+                    (*locked)->set_update_detail(slint::SharedString(
+                        "Descargando... " + std::to_string(pct) + " %"));
+                });
             }
+            return true;
+        }, error);
+
+        slint::invoke_from_event_loop([this, alive, cancel, weakMain, file, error]() {
+            if (alive && !alive->load(std::memory_order_acquire)) return;
+            auto locked = weakMain.lock();
+            if (!locked) return;
+            m_UpdateCancel.reset();   // solo aquí: hasta ahora no puede empezar otra descarga
+            if (cancel->load()) return;
+
+            std::string problem = error;
+            if (!file.empty() && (m_ProjectorVisible || m_StageVisible)) {
+                problem = "Se abrió una salida de proyección: ciérrala y vuelve a intentarlo.";
+            } else if (!file.empty()) {
+                (*locked)->set_update_stage(2);
+                (*locked)->set_update_detail("Instalando. ProyecThor se cerrará y volverá a abrirse.");
+                if (ProyecThor::Update::LaunchInstaller(file, problem)) {
+                    // Margen para que se vea el mensaje; el estado se guarda al salir.
+                    slint::Timer::single_shot(std::chrono::milliseconds(1200), [this]() {
+                        m_Projector->hide();
+                        m_Stage->hide();
+                        m_Main->hide();
+                        slint::quit_event_loop();
+                    });
+                    return;
+                }
+            }
+            (*locked)->set_update_stage(3);
+            (*locked)->set_update_detail(slint::SharedString(problem));
+            (*locked)->set_update_modal_open(true);
         });
     }).detach();
 }
@@ -8890,8 +9029,11 @@ void SlintApp::PrewarmThumbnails() {
             if (e.isVideo || e.isImage) add(e.path, e.isVideo);
     }
     std::error_code ec;
-    for (const fs::path& root : { Utf8ToFsPath(ProyecThor::GetAssetsPath()) / "backgrounds",
-                                  Utf8ToFsPath(ProyecThor::OverlaysPath()) }) {
+    std::vector<fs::path> roots = { Utf8ToFsPath(ProyecThor::GetAssetsPath()) / "backgrounds",
+                                    Utf8ToFsPath(ProyecThor::OverlaysPath()) };
+    for (const auto& f : m_BgScanFolders)
+        if (!f.empty()) roots.push_back(Utf8ToFsPath(f));
+    for (const fs::path& root : roots) {
         if (!fs::is_directory(root, ec)) continue;
         for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), endIt;
              it != endIt; it.increment(ec)) {
