@@ -16,6 +16,8 @@ Primera beta pública del nuevo ProyecThor (C++17 + Slint + libmpv).
 - Cola de servicio bajo la biblioteca; el panel de contenido ocupa la columna alta.
 
 ### Funciones
+- **Actualización automática**: al detectar una versión nueva se puede descargar (con barra de progreso y verificación SHA-256), instalar y reiniciar desde la propia app (instalador de Windows, AppImage y macOS).
+- Arreglado el desplazamiento de los paneles de fondos y overlays.
 - **Atajos de teclado configurables** (Ajustes › Atajos de teclado). Por defecto, F1–F5 en vivo, F6 quita los avisos y RePág/AvPág pasan diapositivas.
 - **Avisos nativos** para Público y Stage, con animación, posición y color.
 - **Bloquear salida** (F7): nada cambia lo proyectado hasta desbloquear (los avisos siguen funcionando). Se ve en la Vista en vivo y en la Barra En Vivo.
@@ -24,7 +26,9 @@ Primera beta pública del nuevo ProyecThor (C++17 + Slint + libmpv).
 
 ### Rendimiento
 - Miniaturas persistentes: se generan una sola vez (2.º fotograma en vídeos) al importar o en segundo plano, se guardan en los datos internos de la app y la interfaz nunca espera a ffmpeg.
-- La pantalla de carga deja listas la biblioteca, las Biblias, los fondos, los overlays y las miniaturas, para que el primer cambio de sección no se congele.
+- La pantalla de carga deja listas la biblioteca, las Biblias, los fondos, los overlays y las miniaturas, para que el primer cambio de sección no se congele. Su progreso es real (tarea por tarea y conteo de miniaturas), espera a todas las miniaturas nuevas y deja listo libmpv.
+- Miniaturas de fondos en bucle: si el primer fotograma es oscuro (fundido de entrada) se elige otro más claro; también se precargan las carpetas de fondos añadidas por el usuario.
+- Escaneo de multimedia más rápido con bibliotecas grandes.
 - La Vista en vivo no procesa fotogramas cuando está oculta.
 
 ### Eliminado
