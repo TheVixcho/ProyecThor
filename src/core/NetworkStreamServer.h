@@ -6,6 +6,7 @@
 #include <mutex>
 #include <future>
 #include <vector>
+#include <cstdint>
 
 #include "ChatMessageStore.h"
 
@@ -150,6 +151,9 @@ public:
     void Stop();
 
     bool        IsRunning()  const { return m_Running.load(); }
+    // true si algún cliente pidió un frame en los últimos `windowMs`: sin
+    // demanda, quien produce los frames puede saltarse captura y JPEG.
+    bool        HasRecentFrameDemand(int64_t windowMs = 3000) const;
     int         GetPort()    const { return m_Port; }
     std::string GetBaseURL() const { return m_BaseURL; }
 
@@ -175,6 +179,8 @@ double m_LastCaptureTime = 0.0;
     ChatMessageStore*   m_ChatStore { nullptr };
 
     std::atomic<uint64_t> m_ConfigVersion { 1 };
+    mutable std::atomic<int64_t> m_LastFrameRequestMs { 0 };
+    void MarkFrameRequested() const;
     mutable std::mutex    m_ConfigMutex;
     StreamConfig          m_Config;
 };

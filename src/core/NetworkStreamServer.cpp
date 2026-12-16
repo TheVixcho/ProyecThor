@@ -37,6 +37,23 @@ namespace ProyecThor::Core {
 NetworkStreamServer::NetworkStreamServer()  = default;
 NetworkStreamServer::~NetworkStreamServer() { Stop(); }
 
+static int64_t SteadyNowMs()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void NetworkStreamServer::MarkFrameRequested() const
+{
+    m_LastFrameRequestMs.store(SteadyNowMs(), std::memory_order_relaxed);
+}
+
+bool NetworkStreamServer::HasRecentFrameDemand(int64_t windowMs) const
+{
+    const int64_t last = m_LastFrameRequestMs.load(std::memory_order_relaxed);
+    return last != 0 && (SteadyNowMs() - last) <= windowMs;
+}
+
 // ── SetSnapshotProvider / SetFrameProvider / SetFontPathProvider ─────────────
 void NetworkStreamServer::SetSnapshotProvider(SnapshotProvider p)
 {
@@ -307,6 +324,7 @@ void NetworkStreamServer::ServerThreadFunc(int port, std::promise<bool> startedP
             std::lock_guard<std::mutex> lk(m_ProviderMutex);
             if (m_FrameProvider) jpegData = m_FrameProvider();
         }
+        MarkFrameRequested();
 
         if (jpegData.empty()) {
             // Frame vacío: devolvemos un JPEG negro 1x1
@@ -396,6 +414,7 @@ void NetworkStreamServer::ServerThreadFunc(int port, std::promise<bool> startedP
                     std::lock_guard<std::mutex> lk(m_ProviderMutex);
                     if (m_FrameProvider) jpegData = m_FrameProvider();
                 }
+                MarkFrameRequested();
 
                 if (!jpegData.empty())
                 {

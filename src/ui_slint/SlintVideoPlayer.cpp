@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <utility>
 
 namespace ProyecThor::SlintUI {
 
@@ -265,6 +266,11 @@ void SlintVideoPlayer::OnRenderUpdate(void* ctx) {
 
 void SlintVideoPlayer::RenderWorkerLoop() {
     int64_t lastRenderUs = 0;
+    // Búfer de trabajo. Tras publicar solo puede traer de vuelta un frame que la
+    // UI nunca recogió (PollFrame vacía el buzón), así que tiene un único dueño y
+    // se puede sobrescribir sin copy-on-write. Los frames ya entregados a Slint no
+    // se reutilizan: la API pública no permite saber cuándo los suelta.
+    slint::SharedPixelBuffer<slint::Rgba8Pixel> buffer{};
 
     while (!m_Quit.load(std::memory_order_acquire)) {
         {
@@ -307,8 +313,10 @@ void SlintVideoPlayer::RenderWorkerLoop() {
         const int h = m_TargetH;
         const bool wantLanCopy = m_CaptureForLan.load(std::memory_order_relaxed);
 
-        slint::SharedPixelBuffer<slint::Rgba8Pixel> buffer(
-            static_cast<uint32_t>(w), static_cast<uint32_t>(h));
+        if (buffer.width() != static_cast<uint32_t>(w) || buffer.height() != static_cast<uint32_t>(h)) {
+            buffer = slint::SharedPixelBuffer<slint::Rgba8Pixel>(
+                static_cast<uint32_t>(w), static_cast<uint32_t>(h));
+        }
         int size[2] = { w, h };
         size_t stride = static_cast<size_t>(w) * 4;
         int blockForTargetTime = 0; // CRITICAL: never sleep 33ms inside mpv_render_context_render!
@@ -342,7 +350,7 @@ void SlintVideoPlayer::RenderWorkerLoop() {
         FrameReadyCallback cbCopy;
         {
             std::lock_guard<std::mutex> lk(m_ReadyMutex);
-            m_ReadyBuffer   = std::move(buffer);
+            std::swap(m_ReadyBuffer, buffer);
             m_HasReadyFrame = true;
             if (m_OnFrameReady && !m_UiNotifyPending.exchange(true, std::memory_order_acq_rel)) {
                 cbCopy = m_OnFrameReady;
@@ -373,7 +381,14 @@ void SlintVideoPlayer::EventLoop() {
         } else if (ev->event_id == MPV_EVENT_END_FILE) {
             m_Playing.store(false);
             auto* ef = static_cast<mpv_event_end_file*>(ev->data);
-            if (ef && ef->reason == MPV_END_FILE_REASON_EOF) {
+            // Un archivo corrupto/inexistente cuenta como fin para que la cola avance
+            // en lugar de quedarse congelada en directo.
+            if (ef && (ef->reason == MPV_END_FILE_REASON_EOF ||
+                       ef->reason == MPV_END_FILE_REASON_ERROR)) {
+                if (ef->reason == MPV_END_FILE_REASON_ERROR) {
+                    std::fprintf(stderr, "[mpv] error de reproduccion: %s\n",
+                                 mpv_error_string(ef->error));
+                }
                 m_EndReached.store(true);
             }
         } else if (ev->event_id == MPV_EVENT_PROPERTY_CHANGE) {
@@ -521,6 +536,14 @@ void SlintVideoPlayer::SetVolume(int volume) {
     if (!m_Mpv) return;
     double v = static_cast<double>(volume);
     mpv_set_property_async(m_Mpv, 0, "volume", MPV_FORMAT_DOUBLE, &v);
+}
+
+void SlintVideoPlayer::SetLoop(bool loop) {
+    if (!m_Mpv) return;
+    const char* loopStr = loop ? "inf" : "no";
+    if (m_LastLoopApplied == loopStr) return;
+    m_LastLoopApplied = loopStr;
+    mpv_set_property_async(m_Mpv, 0, "loop-file", MPV_FORMAT_STRING, const_cast<char**>(&loopStr));
 }
 
 void SlintVideoPlayer::SetPosition(float normalized) {
@@ -742,39 +765,76 @@ void SlintVideoPlayer::SetAudioEqualizer(bool enabled, float bassDb, float midDb
 
 void SlintVideoPlayer::SetMusicAudioFx(bool eqEnabled, bool dynamicEq,
                                        float b60, float b230, float b910, float b3600, float b12000) {
+    m_FxEqOn  = eqEnabled;
+    m_FxDynOn = dynamicEq;
+    m_FxBands[0] = b60; m_FxBands[1] = b230; m_FxBands[2] = b910; m_FxBands[3] = b3600; m_FxBands[4] = b12000;
+    RebuildMusicAf();
+}
+
+void SlintVideoPlayer::SetMusicEffects(int reverb, int room, int echo, int wide) {
+    m_FxReverb = std::clamp(reverb, 0, 100);
+    m_FxRoom   = std::clamp(room, 0, 2);
+    m_FxEcho   = std::clamp(echo, 0, 100);
+    m_FxWide   = std::clamp(wide, 0, 100);
+    RebuildMusicAf();
+}
+
+// Construye la cadena lavfi completa: EQ -> normalización dinámica -> ensanchado -> eco -> reverb -> limitador.
+void SlintVideoPlayer::RebuildMusicAf() {
     EnsureInit();
     if (!m_Mpv) return;
-    if (!eqEnabled && !dynamicEq) {
-        mpv_set_property_string(m_Mpv, "af", "");
-        return;
-    }
 
+    const bool eqPart   = m_FxEqOn || m_FxDynOn;
+    const bool anyFx    = m_FxReverb > 0 || m_FxEcho > 0 || m_FxWide > 0;
     std::string af;
-    auto appendAf = [&af](const std::string& f) {
-        if (f.empty()) return;
-        if (!af.empty()) af += ",";
-        af += f;
-    };
+    if (eqPart || anyFx) {
+        auto appendAf = [&af](const std::string& f) {
+            if (f.empty()) return;
+            if (!af.empty()) af += ",";
+            af += f;
+        };
+        char buf[384];
+        auto cl = [](float v) { return std::clamp(v, -12.0f, 12.0f); };
+        if (eqPart) {
+            std::snprintf(buf, sizeof(buf),
+                "equalizer=f=60:t=q:w=1.1:g=%.1f,"
+                "equalizer=f=230:t=q:w=1.2:g=%.1f,"
+                "equalizer=f=910:t=q:w=1.2:g=%.1f,"
+                "equalizer=f=3600:t=q:w=1.2:g=%.1f,"
+                "equalizer=f=12000:t=q:w=1.1:g=%.1f",
+                cl(m_FxBands[0]), cl(m_FxBands[1]), cl(m_FxBands[2]), cl(m_FxBands[3]), cl(m_FxBands[4]));
+            appendAf(buf);
+        }
+        if (m_FxDynOn) appendAf("dynaudnorm=f=150:g=15:p=0.90:m=5.0:s=10");
 
-    auto cl = [](float v) { return std::clamp(v, -12.0f, 12.0f); };
-    if (eqEnabled || dynamicEq) {
-        char eqBuf[512];
-        std::snprintf(eqBuf, sizeof(eqBuf),
-            "equalizer=f=60:t=q:w=1.1:g=%.1f,"
-            "equalizer=f=230:t=q:w=1.2:g=%.1f,"
-            "equalizer=f=910:t=q:w=1.2:g=%.1f,"
-            "equalizer=f=3600:t=q:w=1.2:g=%.1f,"
-            "equalizer=f=12000:t=q:w=1.1:g=%.1f",
-            cl(b60), cl(b230), cl(b910), cl(b3600), cl(b12000));
-        appendAf(eqBuf);
+        if (m_FxWide > 0) {
+            // 1.0 = original; hasta 2.0 = muy ancho
+            std::snprintf(buf, sizeof(buf), "extrastereo=m=%.2f", 1.0 + m_FxWide / 100.0);
+            appendAf(buf);
+        }
+        if (m_FxEcho > 0) {
+            const double m = m_FxEcho / 100.0;
+            std::snprintf(buf, sizeof(buf), "aecho=0.85:0.9:340|680:%.2f|%.2f", m * 0.45, m * 0.25);
+            appendAf(buf);
+        }
+        if (m_FxReverb > 0) {
+            // Reverb aproximado con ecos tempranos densos; el tamaño de sala escala los retardos.
+            static const double kRoomScale[3] = { 1.0, 1.7, 2.6 };
+            const double s = kRoomScale[std::clamp(m_FxRoom, 0, 2)];
+            const double m = m_FxReverb / 100.0;
+            std::snprintf(buf, sizeof(buf), "aecho=0.85:0.9:%d|%d|%d|%d:%.2f|%.2f|%.2f|%.2f",
+                static_cast<int>(40 * s), static_cast<int>(73 * s), static_cast<int>(121 * s), static_cast<int>(187 * s),
+                m * 0.50, m * 0.38, m * 0.28, m * 0.20);
+            appendAf(buf);
+        }
+        // Los ecos suman nivel: el limitador evita saturar.
+        if (anyFx) appendAf("alimiter=limit=0.95:level=0");
     }
 
-    if (dynamicEq) {
-        appendAf("dynaudnorm=f=150:g=15:p=0.90:m=5.0:s=10");
-    }
-
-    std::string lavfi = "lavfi=[" + af + "]";
-    mpv_set_property_string(m_Mpv, "af", lavfi.c_str());
+    // Asíncrono: cambiar la cadena no bloquea el hilo de la UI.
+    const std::string lavfi = af.empty() ? std::string() : "lavfi=[" + af + "]";
+    const char* val = lavfi.c_str();
+    mpv_set_property_async(m_Mpv, 0, "af", MPV_FORMAT_STRING, &val);
 }
 
 bool SlintVideoPlayer::PollFrame(slint::Image& outImage) {
@@ -785,7 +845,8 @@ bool SlintVideoPlayer::PollFrame(slint::Image& outImage) {
         if (!m_HasReadyFrame) {
             return false;
         }
-        ready = std::move(m_ReadyBuffer);
+        // exchange y no move: hay que dejar el buzón sin referencia al frame entregado.
+        ready = std::exchange(m_ReadyBuffer, {});
         m_HasReadyFrame = false;
     }
     if (ready.width() == 0 || ready.height() == 0) {
@@ -796,10 +857,19 @@ bool SlintVideoPlayer::PollFrame(slint::Image& outImage) {
 }
 
 bool SlintVideoPlayer::EncodeLatestFrameJpeg(std::vector<uint8_t>& outJpeg, int quality) {
-    std::lock_guard<std::mutex> lock(m_RenderMutex);
-    const size_t expected = static_cast<size_t>(m_LanBufW) * static_cast<size_t>(m_LanBufH) * 4;
-    if (m_LanBufW <= 0 || m_LanBufH <= 0 || m_LanPixelBuf.size() < expected) {
-        return false;
+    // Copia el frame bajo el lock y codifica fuera: stb tarda decenas de ms
+    // en una CPU modesta y antes bloqueaba el render de mpv mientras tanto.
+    thread_local std::vector<uint8_t> scratch;
+    int bufW = 0, bufH = 0;
+    {
+        std::lock_guard<std::mutex> lock(m_RenderMutex);
+        const size_t expected = static_cast<size_t>(m_LanBufW) * static_cast<size_t>(m_LanBufH) * 4;
+        if (m_LanBufW <= 0 || m_LanBufH <= 0 || m_LanPixelBuf.size() < expected) {
+            return false;
+        }
+        bufW = m_LanBufW;
+        bufH = m_LanBufH;
+        scratch.assign(m_LanPixelBuf.begin(), m_LanPixelBuf.begin() + expected);
     }
 
     outJpeg.clear();
@@ -811,7 +881,7 @@ bool SlintVideoPlayer::EncodeLatestFrameJpeg(std::vector<uint8_t>& outJpeg, int 
     };
 
     int ok = stbi_write_jpg_to_func(
-        writer, &outJpeg, m_LanBufW, m_LanBufH, 4, m_LanPixelBuf.data(), std::clamp(quality, 30, 95));
+        writer, &outJpeg, bufW, bufH, 4, scratch.data(), std::clamp(quality, 30, 95));
     return ok != 0 && !outJpeg.empty();
 }
 

@@ -6,6 +6,8 @@
 #include <string>
 #include <unordered_map>
 #include <set>
+#include <thread>
+#include <unordered_set>
 #include <vector>
 
 #include "main_window.h"
@@ -33,6 +35,8 @@ public:
 
     int Run();
 
+    static std::string FoldKey(const std::string& s);          // minúsculas y sin acentos
+
 private:
     struct MediaEntry {
         std::string title;
@@ -48,6 +52,11 @@ private:
         bool        isDocument = false;
         bool        isWeb      = false;
         std::string webUrl;
+        // Cachés rellenadas al escanear (se invalidan re-escaneando: guardar/editar/borrar
+        // canción hace m_CachedTabEntries.erase(0)). Evitan releer/stat del disco al buscar.
+        int64_t     mtime = -1;                   // last_write_time; -1 = desconocido
+        bool        stanzasCached = false;        // solo canciones
+        std::vector<std::string> lowerStanzas;    // estrofas en minúsculas (búsqueda)
     };
 
     struct ServiceQueueEntry {
@@ -234,6 +243,10 @@ private:
 
     void InitAssetsAndSplash();
     void FinishSplash();
+    bool RunBibleMultiRef(const std::string& query);
+    void ApplyBibleHits(std::vector<ProyecThor::Bible::WordHit> hits, int total, bool wordMode, bool selectAll);
+    void RunBibleStress();  // PROYECTHOR_PERF=2: estrés de Biblias
+    void RunPerfProbe();   // PROYECTHOR_PERF=1: mide el cambio de sección y sale
     void BindCallbacks();
     void LoadTabData(int tab);
     void RefreshLibraryModel();
@@ -269,7 +282,10 @@ private:
     void ReapplyCurrentStaticImage();
     void UpdatePlayerRenderSize();
     void ScanAllLibrariesManual();
+    // Solo lee la caché (disco/RAM). Si falta, encola la extracción en un hilo y devuelve false.
     bool ExtractMusicCoverArt(const std::string& audioPath, slint::Image& outImg);
+    void QueueMusicCover(const std::string& audioPath);
+    void OnMusicCoverReady(const std::string& audioPath);
     void CreateBgSubfolder(const std::string& folderName);
     void RebuildSlideGridRows();
     void SelectTextColor(int colorIdx);
@@ -316,6 +332,21 @@ private:
     // del versículo cuando el texto se divide en varias diapositivas.
     void NavigateBibleTo(int bookIdx, int chapter, int verse, int part = 0);
     void ProjectBibleRange(int bookIdx, int chapter, int verseStart, int verseEnd);
+    // Selección múltiple de versículos (capítulo abierto) y proyección paginada.
+    void SetBibleSelection(std::vector<int> verses, bool explicitSel);
+    void BibleSelectClick(int slideIdx, bool shift, bool ctrl);
+    void BibleExtendSelection(int delta);
+    std::string BibleSelectionLabel() const;
+    std::string BibleVersesText(int bookIdx, int chapter, const std::vector<int>& verses) const;
+    void ProjectBibleVerses(int bookIdx, int chapter, const std::vector<int>& verses);
+    bool ProjectBibleQuery(int bookIdx, const ProyecThor::Bible::ReferenceQuery& rq);
+    void ShowBiblePage(int pageIdx);
+    bool StepBiblePage(int delta);
+    void QueueBibleSelection();
+    void FavoriteBibleSelection();
+    void BibleChapterStep(int delta);
+    void UpdateBibleWordSelection();
+    void QueueBibleWordSelection();
     void RefreshLiveBibleText();
     void UpdateBibleLiveIndex();
     // Edición de versículos (correcciones guardadas en <bibles>/edits/*.json)
@@ -576,19 +607,33 @@ private:
     // Updater & Tick
     void CheckGitHubUpdatesAsync();
     void OnTick();
+    // Tick adaptativo: frecuencia objetivo (8/16/33 ms) mientras hay algo activo;
+    // ~100 ms en reposo. StartTickTimer NO debe llamarse desde dentro de OnTick.
+    void StartTickTimer(bool fast);
+    bool IsTickBusy() const;
+    void RequestFastTick();          // seguro desde cualquier punto del hilo de UI
+    void ScheduleTickModeSwitch(bool fast);
 
     // Library loaders
     void ScanSongs();
+    // Partes puras (sin miembros ni modelos Slint): seguras desde un hilo de trabajo.
+    static std::vector<MediaEntry> CollectSongEntries(const std::vector<std::string>& customDirs);
+    static std::vector<MediaEntry> CollectMusicEntries(const std::vector<std::string>& customDirs);
+    void ApplyScannedMusic(std::vector<MediaEntry> entries);
+    struct SplashScanResult;                 // definido en SlintApp.cpp
+    std::shared_ptr<SplashScanResult> m_SplashScan;
     void ScanBibles();
     void LoadSelectedBible(int versionIdx);
     void LoadBibleChapter(int bookIdx, int chapterOneBased);
     void ScanMedia(bool backgroundsOnly);
     void ScanOverlays();
 
-    static std::vector<std::string> ParseSongStanzas(const std::string& path);
+    // outLabels (opcional): etiqueta de cada estrofa ("Coro", "Verso 2"...) o "" si no tiene.
+    static std::vector<std::string> ParseSongStanzas(const std::string& path, std::vector<std::string>* outLabels = nullptr);
     static std::string FormatTimeMs(int64_t ms);
     static std::string FormatCountdownSec(int totalSec);
     static std::string ToLowerUtf8(const std::string& s);
+    static void        SortEntriesByTitle(std::vector<MediaEntry>& v);
     static slint::Color TextColorFromIndex(int idx);
 
     slint::ComponentHandle<SplashWindow>    m_Splash;
@@ -703,6 +748,11 @@ private:
     float                                  m_DynEqOffsets[5]     = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
     float                                  m_DynEqApplied[5]     = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
     int                                    m_DynEqTickCounter    = 0;
+    float                                  m_DynLowEma = 0.0f, m_DynMidEma = 0.0f, m_DynHighEma = 0.0f; // energía cruda suavizada
+    std::string                            m_DynEqMode;                                                   // modo actual del controlador
+    std::shared_ptr<slint::VectorModel<float>> m_DynEqOffsetsModel;                                      // correcciones dinámicas por banda (dB)
+    slint::Timer                           m_MusicFxTimer;                                                // debounce de efectos
+    void ApplyMusicEffects();
     std::atomic<uint64_t>                  m_WaveExtractGen{0};
 
     std::vector<ScreenOutputState> m_Screens;
@@ -715,6 +765,10 @@ private:
     std::string                    m_DefaultSansFont;
     std::string                    m_DefaultSerifFont;
     std::string                    m_DefaultMonoFont;
+    std::thread                    m_FontScanThread;     // fc-list diferido (join en destructor)
+    std::thread                    m_LibraryScanThread;  // E/S del splash (join en destructor)
+    std::unordered_map<std::string, int> m_BgFolderCountCache; // conteo recursivo por subcarpeta
+    bool                           m_BgDockNavOnly = false;    // próximo RefreshBgDock reutiliza conteos
 
     std::vector<SongPlaylist>      m_SongPlaylists;
     int                            m_ActiveSongPlaylistIdx = -1;
@@ -778,6 +832,36 @@ private:
     void        RefreshServiceLists();
     bool        DeleteServiceFile(const std::string& path);
     void        SaveServiceAutosave();
+    // Aviso global no bloqueante. kind: 0 info, 1 éxito, 2 aviso, 3 error.
+    void        ShowToast(const std::string& text, int kind = 0, int durationMs = 3500);
+    slint::Timer m_ToastTimer;
+    // Confirmación modal genérica: onOk se ejecuta solo si el usuario acepta.
+    void        AskConfirm(const std::string& title, const std::string& message, const std::string& okLabel,
+                           bool danger, std::function<void()> onOk, std::function<void()> onCancel = {});
+    std::function<void()> m_ConfirmOk;
+    std::function<void()> m_ConfirmCancel;
+    // Editor de canciones: instantánea al abrir para detectar cambios sin guardar.
+    std::string m_EditorSnapTitle, m_EditorSnapAuthor, m_EditorSnapBody;
+    bool        SongEditorDirty() const;
+    void        CloseSongEditorIfClean();
+    void        GuardSongEditor(std::function<void()> proceed);
+    // Diapositivas de la canción en vivo: se conservan aunque se cambie de pestaña
+    // o de canción en la vista, para que Siguiente/Anterior (pedal) sigan funcionando.
+    std::vector<SlideItem> m_LiveSongSlides;
+    std::string            m_LiveSongPath;
+    int                    m_LiveSongIdx = -1;
+    bool        StepLiveSong(int delta);   // true si se manejó con la canción en vivo
+    int         m_LoadedTab = -1;          // pestaña cargada por LoadTabData (para limpiar la búsqueda)
+    slint::Timer m_VideoQueueImageTimer;   // avance de imágenes en la cola de vídeos
+    void        AdvanceVideoQueue();
+    void        ResetMusicNowPlaying();
+    int         RandomMusicIndex();
+    slint::Timer m_HoverDelayTimer;        // retardo de 300 ms de la vista previa al pasar el ratón
+    std::vector<int> m_MusicVisible;       // índices reales visibles en la cuadrícula (búsqueda)
+    int         m_QueueCurrentIdx = -1;    // último elemento activado de la cola de letras
+    void        SyncQueueCurrentMarks();
+    void        MoveQueueItem(int cat, int from, int to);
+    void        RemoveQueueItem(int cat, int idx);
     void        LoadServiceAutosave();
     SavedPad                       m_Pads[8];
 
@@ -802,10 +886,12 @@ private:
     int                      m_DocSubtab = 0; // 0=PDF/Imágenes, 1=Navegador
     std::vector<std::string> m_DocPagePaths;
     int                      m_ActiveDocPageIdx = -1;
+    uint64_t                 m_DocOpenGen = 0;   // descarta renders de PDF obsoletos
     SlintWebEngine           m_WebEngine;
     slint::Image             m_WebLatestFrame;
     bool                     m_HasWebFrame = false;
     bool                     m_WebLiveActive = false;
+    bool                     m_WebProjectFirstFrame = false;  // Sync OFF: proyectar el primer frame
     int                      m_WebZoomPercent = 100;
     std::string              m_WebCurrentTitle;
     std::mutex               m_WebNavMutex;
@@ -824,12 +910,23 @@ private:
     std::map<std::string, std::string>    m_BibleOriginals;   // clave -> texto original
     std::vector<std::string>              m_BibleSuggestionFills;
     slint::Timer                          m_BibleWordTimer;
+    slint::Timer                          m_LibrarySearchTimer;
+    slint::Timer                          m_HubSearchTimer;
     // Pósit de citas del sermón
     std::string                           m_BibleNoteText;
     std::set<std::string>                 m_BibleNoteShown;   // citas ya proyectadas (✓)
     slint::Timer                          m_BibleNoteTimer;
     int m_BibleEditBook = -1, m_BibleEditChapter = -1, m_BibleEditVerse = -1; // índices 0-based
     int m_LiveBiblePart = 0; // trozo del versículo en vivo (si se divide en varias diapositivas)
+    std::vector<int> m_BibleSelVerses;   // versículos seleccionados del capítulo abierto (ordenados)
+    int m_BibleSelAnchor = -1;           // versículo ancla para Mayús+clic / Mayús+flechas
+    int m_BibleSelCursor = -1;           // extremo móvil de la selección con teclado
+    std::shared_ptr<slint::VectorModel<bool>> m_BibleSelModel;     // por fila de m_SlidesModel
+    struct BiblePage { std::string text, ref; };
+    std::vector<BiblePage> m_BiblePages; // diapositivas de "Proyectar juntos"
+    int m_BiblePageIdx = 0;
+    std::vector<char> m_BibleWordSel;    // resultados por palabra marcados
+    std::shared_ptr<slint::VectorModel<bool>> m_BibleWordSelModel;
 
     // Video / Image playback + Hover preview player
     SlintVideoPlayer m_Player;
@@ -843,7 +940,6 @@ private:
     // Network Hub (ImGui StreamingPanel + FrameEncodeWorker parity; Chat LAN & Mobile independent)
     std::unique_ptr<ProyecThor::Core::NetworkStreamServer> m_LanServer;
     ProyecThor::Core::StreamConfig                         m_LanConfig;
-    ProyecThor::Core::FrameEncodeWorker                    m_LanEncodeWorker;
     ProyecThor::Core::NetworkStreamServer                  m_ChatServer;
     ProyecThor::Core::ChatMessageStore                     m_ChatStore;
     SlintMobileServer                                      m_MobileServer;
@@ -881,11 +977,20 @@ private:
     ProyecThor::Core::OverlaySnapshot                      m_SnapOverlay;
     std::string                                            m_SnapOverlayPngPath;
     uint64_t                                               m_LanOverlayVersion = 1;
+    // Declarado DESPUES de m_LanFrameMutex/m_LanLatestJpeg/m_LiveSnapMutex: se destruye antes
+    // y su hilo (join en el destructor) no toca mutex ya muertos.
+    ProyecThor::Core::FrameEncodeWorker                    m_LanEncodeWorker;
     uint64_t                                               m_LastChatMsgId = 0;
     int                                                    m_ActiveThemeIdx = 0;
 
     // Performance throttle & alert animation state
     int     m_TickCounter          = 0;
+    int     m_AutosaveSecs         = 0;
+    bool    m_TickFast             = true;   // modo actual del timer principal
+    bool    m_TickSwitchPending    = false;  // cambio de intervalo ya programado
+    std::chrono::steady_clock::time_point m_TickLastSecond{};
+    std::chrono::steady_clock::time_point m_TickLastGeometry{};
+    std::chrono::steady_clock::time_point m_TickLastBusy{};
     bool    m_HasActivePublicAlert = false;
 
     // Live Telemetry (FPS, CPU %, RAM MB, Threads)
@@ -912,6 +1017,10 @@ private:
     std::shared_ptr<ThumbQueueState> m_ThumbQueue;
     std::set<std::string>            m_ThumbPending; // solo hilo de UI
     std::set<std::string>            m_ThumbFailed;  // no reintentar en esta sesión
+    struct MusicCoverQueueState;                     // definido en SlintApp.cpp
+    std::shared_ptr<MusicCoverQueueState> m_MusicCoverQueue;
+    std::set<std::string>            m_MusicCoverTried;   // una extracción por pista y sesión (hilo UI)
+    slint::Timer                     m_MusicCoverRefreshTimer;
 
     // Splash state
     int    m_SplashStep        = 0;
