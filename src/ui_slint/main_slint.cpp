@@ -1,14 +1,16 @@
 #include "SlintApp.h"
+#include "AppPaths.h"
 #include <clocale>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <system_error>
 
 #ifdef _WIN32
 #include <windows.h>
 #endif
 
 #ifdef __APPLE__
-#include <filesystem>
 #include <mach-o/dyld.h>
 #include <string>
 #include <unistd.h>
@@ -27,6 +29,18 @@ void SetEnvIfUnset(const char* key, const char* value, bool overwrite = false) {
 #else
     setenv(key, value, overwrite ? 1 : 0);
 #endif
+}
+
+// Marcador que escribe Ajustes > "Renderizador por software", junto a settings_slint.json.
+bool SoftwareRendererMarkerExists() {
+    const std::string root = ProyecThor::GetAppDataRoot();
+#ifdef _WIN32
+    const std::filesystem::path dir = ProyecThor::WinUtf8ToPath(root);
+#else
+    const std::filesystem::path dir = root;
+#endif
+    std::error_code ec;
+    return std::filesystem::exists(dir / "software_renderer", ec);
 }
 
 } // namespace
@@ -49,6 +63,10 @@ int main(int argc, char* argv[]) {
             forceSoftware = true;
         }
     }
+
+    // Se lee antes de fijar valores por defecto: lo que puso el usuario manda.
+    const char* userBackendEnv = std::getenv("SLINT_BACKEND");
+    const bool userBackend = userBackendEnv && *userBackendEnv;
 
     if (forceSoftware) {
         SetEnvIfUnset("SLINT_BACKEND", "winit-software", true);
@@ -102,6 +120,11 @@ int main(int argc, char* argv[]) {
         }
     }
 #endif
+
+    // Después del chdir de macOS: GetAppDataRoot() puede caer en una ruta relativa.
+    if (!forceSoftware && !userBackend && SoftwareRendererMarkerExists()) {
+        SetEnvIfUnset("SLINT_BACKEND", "winit-software", true);
+    }
 
     ProyecThor::SlintUI::SlintApp app;
     return app.Run();

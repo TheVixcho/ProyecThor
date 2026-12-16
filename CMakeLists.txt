@@ -274,7 +274,7 @@ if(PROYECTHOR_BUILD_SLINT)
         # Biblioteca estática dedicada para el código C++ autogenerado por Slint:
         # - Divide main_window.slint (~228k líneas / 22 MB) en 12 unidades paralelas (evita cuelgues de 15+ min en MSVC).
         # - Embebe los recursos SVG (@image-url) dentro del ejecutable para que funcionen en cualquier PC.
-        # - Usa /Od /Ob0 /bigobj en MSVC y -O1 en GCC/Clang solo para el pegamento generado por Slint
+        # - Usa /O1 /Ob1 /bigobj en MSVC y -O1 en GCC/Clang para el pegamento generado por Slint
         #   (el motor gráfico/layout ya corre en Release dentro de slint_cpp.dll / libslint_cpp.so / libslint_cpp.dylib).
         add_library(ProyecThorUI STATIC)
         set_target_properties(ProyecThorUI PROPERTIES
@@ -298,7 +298,9 @@ if(PROYECTHOR_BUILD_SLINT)
         slint_target_sources(ProyecThorUI src/ui_slint/ui/main_window.slint COMPILATION_UNITS 12)
         target_link_libraries(ProyecThorUI PUBLIC Slint::Slint)
         if(MSVC)
-            target_compile_options(ProyecThorUI PRIVATE /Od /Ob0 /bigobj /wd4244 /wd4267 /wd4305)
+            # /O1 /Ob1: optimiza el código generado (con /Od la interfaz iba sin inlining y se
+            # notaba lenta al abrir secciones); /Ob1 limita el inlining para que compile rápido.
+            target_compile_options(ProyecThorUI PRIVATE /O1 /Ob1 /bigobj /wd4244 /wd4267 /wd4305)
         elseif(MINGW)
             target_compile_options(ProyecThorUI PRIVATE -O1 -Wa,-mbig-obj)
         else()

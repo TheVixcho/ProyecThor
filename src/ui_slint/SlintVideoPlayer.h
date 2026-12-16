@@ -39,6 +39,8 @@ public:
     void SetVolume(int volume);
     int  GetVolume() const { return m_Volume.load(); }
 
+    // Cambia solo loop-file sin reiniciar la reproduccion.
+    void  SetLoop(bool loop);
     void  SetPosition(float normalized);
     float GetPosition() const;
     int64_t GetTimeMs() const { return m_TimeMs.load(); }
@@ -62,6 +64,9 @@ public:
     void SetVideoFilters(int brightness, int contrast, int saturation, int gamma, bool blur, int colorPreset, bool fsrSharpen = false);
     void SetAudioEqualizer(bool enabled, float bassDb, float midDb, float trebleDb);
     void SetMusicAudioFx(bool eqEnabled, bool dynamicEq, float b60, float b230, float b910, float b3600, float b12000);
+    // Efectos opcionales de música (0..100 cada uno; room: 0 Sala, 1 Capilla, 2 Catedral).
+    // Reverb = ecos múltiples (aecho), eco = repetición larga, wide = ensanchado estéreo.
+    void SetMusicEffects(int reverb, int room, int echo, int wide);
 
     // Non-blocking O(1) swap of latest background-rendered frame into outImage.
     bool PollFrame(slint::Image& outImage);
@@ -116,6 +121,11 @@ private:
     int         m_LastScaleModeApplied = -1;
     std::string m_LastVfApplied;
     std::string m_LastCacheApplied;
+    // Estado de la cadena de audio de música (solo hilo UI)
+    bool  m_FxEqOn = false, m_FxDynOn = false;
+    float m_FxBands[5] = {0, 0, 0, 0, 0};
+    int   m_FxReverb = 0, m_FxRoom = 1, m_FxEcho = 0, m_FxWide = 0;
+    void  RebuildMusicAf();
     std::string m_LastLoopApplied;
 
     mutable std::mutex  m_InfoMutex;
@@ -130,7 +140,7 @@ private:
 
     // Single-slot latest-frame mailbox (worker -> UI thread)
     std::mutex                                    m_ReadyMutex;
-    slint::SharedPixelBuffer<slint::Rgba8Pixel>   m_ReadyBuffer;
+    slint::SharedPixelBuffer<slint::Rgba8Pixel>   m_ReadyBuffer{};
     bool                                          m_HasReadyFrame = false;
     std::atomic<bool>                             m_UiNotifyPending{false};
     FrameReadyCallback                            m_OnFrameReady;
