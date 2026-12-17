@@ -971,6 +971,8 @@ export component MainWindow inherits Window {
     // Photoshop-Style Real Active Layers & Multi-Screen / Multi-Room Output Matrix
     in property <[ActiveLayerItem]> active-layers: [];
     in property <[ScreenMatrixItem]> screen-matrix-items: [];
+    // Panel de contenido: acciones secundarias desplegadas bajo el título (botón «⋯»).
+    in-out property <bool> item-more-open: false;
     in-out property <int> output-target-mode: 0; // 0=Todas, 1=Solo Público, 2=Solo LAN, 3=Solo Stage, >=4=Sala Extra
     in-out property <int> inspected-screen-idx: 0; // 0=Público, 1=LAN, 2=Stage, >=3=Sala Extra
     in property <string> inspected-screen-name: "Público";
@@ -3946,70 +3948,146 @@ export component MainWindow inherits Window {
                                     overflow: elide;
                                 }
                             }
+                            // Acciones agrupadas: destino → preparar → más → control en directo.
                             HorizontalLayout {
-                                spacing: 5px;
-                                if root.active-tab == 0 && root.selected-library-index >= 0 : GlassButton {
-                                    label: @tr("Editar");
-                                    icon: @image-url("icons/edit.svg");
-                                    has-icon: true;
-                                    compact: true;
-                                    clicked => { root.edit-song-clicked(); }
-                                }
-                                if root.active-tab == 0 && root.selected-library-index >= 0 && root.selected-library-path != "" : GlassButton {
-                                    label: @tr("Renombrar");
-                                    compact: true;
-                                    clicked => { root.open-item-modal(1, 0, root.selected-item-title, root.selected-song-author, root.selected-library-path); }
+                                spacing: 6px;
+                                alignment: end;
+
+                                // Destino real de lo que se proyecta (mismo ajuste que Proyección › Enviar a). Clic = cambiar.
+                                if root.selected-library-index >= 0 : Rectangle {
+                                    y: (parent.height - self.height) / 2;
+                                    height: 24px;
+                                    width: tgt-lbl.preferred-width + 28px;
+                                    border-radius: 12px;
+                                    background: tgt-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-2;
+                                    border-width: 1px;
+                                    border-color: Theme.border-subtle;
+                                    Image {
+                                        source: @image-url("icons/tv.svg");
+                                        colorize: Theme.text-secondary;
+                                        width: 12px;
+                                        height: 12px;
+                                        x: 8px;
+                                        y: (parent.height - self.height) / 2;
+                                    }
+                                    tgt-lbl := Text {
+                                        x: 24px;
+                                        text: root.output-target-mode == 0 ? @tr("Todas")
+                                            : root.output-target-mode == 1 ? @tr("Público")
+                                            : root.output-target-mode == 2 ? @tr("LAN")
+                                            : root.output-target-mode == 3 ? @tr("Stage") : @tr("Sala");
+                                        color: Theme.text-secondary;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                    tgt-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.run-action(root.output-target-mode == 0 ? "live.target-public"
+                                                : root.output-target-mode == 1 ? "live.target-lan"
+                                                : root.output-target-mode == 2 ? "live.target-stage" : "live.target-all");
+                                        }
+                                    }
                                 }
                                 if root.active-tab == 2 && root.selected-library-index >= 0 : GlassButton {
-                                    label: @tr("Enviar a Pantalla");
+                                    label: @tr("Proyectar");
                                     icon: @image-url("icons/tv.svg");
                                     has-icon: true;
                                     primary: true;
+                                    compact: true;
                                     clicked => { root.project-selected-media(); }
                                 }
-                                if root.active-tab == 2 && root.selected-library-index >= 0 : GlassButton {
-                                    label: @tr("A Cola");
-                                    icon: @image-url("icons/list.svg");
+                                if root.selected-library-index >= 0 : GlassButton {
+                                    label: @tr("Cola");
+                                    icon: @image-url("icons/plus.svg");
                                     has-icon: true;
+                                    primary: root.active-tab == 0;
                                     compact: true;
-                                    clicked => { root.add-selected-to-video-queue(); }
+                                    clicked => {
+                                        if (root.active-tab == 0) { root.add-current-to-queue(); }
+                                        else { root.add-selected-to-video-queue(); }
+                                    }
                                 }
-                                if root.active-tab == 2 && root.selected-library-index >= 0 && root.selected-library-path != "" : GlassButton {
-                                    label: @tr("Renombrar");
-                                    icon: @image-url("icons/edit.svg");
-                                    has-icon: true;
-                                    compact: true;
-                                    clicked => { root.open-item-modal(1, 1, root.selected-item-title, root.selected-media-info, root.selected-library-path); }
+                                if root.selected-library-index >= 0 : IconButton {
+                                    icon: @image-url("icons/more.svg");
+                                    active: root.item-more-open;
+                                    width: 28px;
+                                    height: 28px;
+                                    clicked => { root.item-more-open = !root.item-more-open; }
                                 }
-                                if root.active-tab == 2 && root.selected-library-index >= 0 && root.selected-library-path != "" : IconButton {
-                                    icon: @image-url("icons/trash.svg");
-                                    danger: true;
-                                    clicked => { root.open-item-modal(2, 1, root.selected-item-title, root.selected-media-info, root.selected-library-path); }
+                                // Controles que mueven lo que ve el público ahora mismo.
+                                if root.active-tab == 0 : Rectangle {
+                                    width: 78px;
+                                    height: 30px;
+                                    border-radius: 15px;
+                                    background: Theme.accent-soft;
+                                    border-width: 1px;
+                                    border-color: Theme.accent-strong.transparentize(0.5);
+                                    HorizontalLayout {
+                                        padding-left: 8px;
+                                        padding-right: 2px;
+                                        spacing: 2px;
+                                        Image {
+                                            source: @image-url("icons/radio.svg");
+                                            colorize: Theme.accent-strong;
+                                            width: 13px;
+                                            height: 13px;
+                                            y: (parent.height - self.height) / 2;
+                                        }
+                                        IconButton {
+                                            icon: @image-url("icons/prev.svg");
+                                            width: 26px;
+                                            height: 26px;
+                                            y: (parent.height - self.height) / 2;
+                                            clicked => { root.prev-slide(); }
+                                        }
+                                        IconButton {
+                                            icon: @image-url("icons/next.svg");
+                                            width: 26px;
+                                            height: 26px;
+                                            y: (parent.height - self.height) / 2;
+                                            clicked => { root.next-slide(); }
+                                        }
+                                    }
                                 }
-                                if root.active-tab == 0 && root.active-song-playlist-idx >= 0 && root.selected-library-index >= 0 : GlassButton {
-                                    label: @tr("A Playlist");
-                                    compact: true;
-                                    clicked => { root.add-song-to-playlist(); }
+                            }
+                        }
+
+                        // Acciones secundarias del elemento (se despliegan con «⋯»; no ocupan sitio cerradas).
+                        if root.item-more-open && root.selected-library-index >= 0 && (root.active-tab == 0 || root.active-tab == 2) : HorizontalLayout {
+                            spacing: 5px;
+                            alignment: start;
+                            if root.active-tab == 0 : GlassButton {
+                                label: @tr("Editar");
+                                icon: @image-url("icons/edit.svg");
+                                has-icon: true;
+                                compact: true;
+                                clicked => { root.item-more-open = false; root.edit-song-clicked(); }
+                            }
+                            if root.selected-library-path != "" : GlassButton {
+                                label: @tr("Renombrar");
+                                compact: true;
+                                clicked => {
+                                    root.item-more-open = false;
+                                    root.open-item-modal(1, root.active-tab == 0 ? 0 : 1, root.selected-item-title,
+                                        root.active-tab == 0 ? root.selected-song-author : root.selected-media-info, root.selected-library-path);
                                 }
-                                if root.active-tab == 0 && root.selected-library-index >= 0 : GlassButton {
-                                    label: @tr("A Cola");
-                                    icon: @image-url("icons/list.svg");
-                                    has-icon: true;
-                                    compact: true;
-                                    clicked => { root.add-current-to-queue(); }
-                                }
-                                if root.active-tab == 0 && root.selected-library-index >= 0 && root.selected-library-path != "" : IconButton {
-                                    icon: @image-url("icons/trash.svg");
-                                    danger: true;
-                                    clicked => { root.open-item-modal(2, 0, root.selected-item-title, root.selected-song-author, root.selected-library-path); }
-                                }
-                                if root.active-tab == 0 : IconButton {
-                                    icon: @image-url("icons/prev.svg");
-                                    clicked => { root.prev-slide(); }
-                                }
-                                if root.active-tab == 0 : IconButton {
-                                    icon: @image-url("icons/next.svg");
-                                    clicked => { root.next-slide(); }
+                            }
+                            if root.active-tab == 0 && root.active-song-playlist-idx >= 0 : GlassButton {
+                                label: @tr("A Playlist");
+                                compact: true;
+                                clicked => { root.item-more-open = false; root.add-song-to-playlist(); }
+                            }
+                            if root.selected-library-path != "" : GlassButton {
+                                label: @tr("Eliminar");
+                                icon: @image-url("icons/trash.svg");
+                                has-icon: true;
+                                compact: true;
+                                clicked => {
+                                    root.item-more-open = false;
+                                    root.open-item-modal(2, root.active-tab == 0 ? 0 : 1, root.selected-item-title,
+                                        root.active-tab == 0 ? root.selected-song-author : root.selected-media-info, root.selected-library-path);
                                 }
                             }
                         }
@@ -4019,7 +4097,7 @@ export component MainWindow inherits Window {
                             alignment: space-between;
                             HorizontalLayout {
                                 spacing: 4px;
-                                Text { text: "Columnas:"; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; }
+                                Image { source: @image-url("icons/columns.svg"); colorize: Theme.text-muted; width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
                                 GlassButton { label: "1"; compact: true; width: 28px; primary: root.slide-columns == 1; clicked => { root.slide-columns = 1; root.slide-columns-changed(1); } }
                                 GlassButton { label: "2"; compact: true; width: 28px; primary: root.slide-columns == 2; clicked => { root.slide-columns = 2; root.slide-columns-changed(2); } }
                                 GlassButton { label: "3"; compact: true; width: 28px; primary: root.slide-columns == 3; clicked => { root.slide-columns = 3; root.slide-columns-changed(3); } }
@@ -4027,10 +4105,10 @@ export component MainWindow inherits Window {
                             }
                             HorizontalLayout {
                                 spacing: 4px;
-                                Text { text: "Tamaño:"; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; }
-                                GlassButton { label: @tr("Pequeño"); compact: true; primary: root.slide-card-size == 0; clicked => { root.slide-card-size = 0; } }
-                                GlassButton { label: @tr("Medio");   compact: true; primary: root.slide-card-size == 1; clicked => { root.slide-card-size = 1; } }
-                                GlassButton { label: @tr("Grande");  compact: true; primary: root.slide-card-size == 2; clicked => { root.slide-card-size = 2; } }
+                                Image { source: @image-url("icons/maximize.svg"); colorize: Theme.text-muted; width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
+                                GlassButton { label: @tr("P"); compact: true; width: 28px; primary: root.slide-card-size == 0; clicked => { root.slide-card-size = 0; } }
+                                GlassButton { label: @tr("M"); compact: true; width: 28px; primary: root.slide-card-size == 1; clicked => { root.slide-card-size = 1; } }
+                                GlassButton { label: @tr("G"); compact: true; width: 28px; primary: root.slide-card-size == 2; clicked => { root.slide-card-size = 2; } }
                             }
                         }
 

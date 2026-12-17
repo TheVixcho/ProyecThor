@@ -2631,3 +2631,12 @@ msgstr "Choose the application theme. It applies instantly."
 
 msgid "Transiciones de menús y paneles. Desactívalas en equipos modestos."
 msgstr "Menu and panel transitions. Turn them off on modest hardware."
+
+msgid "Eliminar"
+msgstr "Delete"
+
+msgid "M"
+msgstr "M"
+
+msgid "G"
+msgstr "L"
