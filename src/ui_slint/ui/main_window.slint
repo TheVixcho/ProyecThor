@@ -683,6 +683,16 @@ export component MainWindow inherits Window {
     in-out property <string> editor-song-title: "";
     in-out property <string> editor-song-author: "";
     in-out property <string> editor-song-body: "";
+    // Limpieza/formato de letras (preferencias persistentes; las gestiona C++).
+    in-out property <bool> clean-parens: true;
+    in-out property <bool> clean-brackets: false;
+    in-out property <bool> clean-labels: false;
+    in-out property <bool> clean-marks: true;
+    in-out property <bool> clean-bullets: true;
+    in-out property <bool> clean-on-import: true;
+    in-out property <int> clean-lines-per-slide: 0;   // 0 = Auto, 1..4
+    in property <bool> editor-clean-can-undo: false;
+    in property <string> editor-clean-result: "";
 
     // Bible fullscreen state
     in property <string> current-bible-name: "Sin Biblia";
@@ -1313,6 +1323,9 @@ export component MainWindow inherits Window {
     callback new-song-clicked();
     callback edit-song-clicked();
     callback save-song-clicked(string, string, string);
+    callback clean-song-text();
+    callback undo-clean-song();
+    callback song-clean-prefs-changed();
     callback cancel-song-editor();
 
     // Service Queue (3 categories: Letras, Videos, Overlays) & Song Playlists
@@ -3159,6 +3172,99 @@ export component MainWindow inherits Window {
                                 horizontal-stretch: 1;
                                 placeholder-text: @tr("Autor / Artista...");
                                 text <=> root.editor-song-author;
+                            }
+                        }
+
+                        // Herramientas de limpieza y formato de la letra.
+                        VerticalLayout {
+                            spacing: 6px;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                Text {
+                                    text: @tr("Quitar:");
+                                    color: Theme.text-muted;
+                                    font-size: 11.5px;
+                                    vertical-alignment: center;
+                                }
+                                FilterChip {
+                                    label: @tr("Paréntesis ( )");
+                                    selected: root.clean-parens;
+                                    clicked => { root.clean-parens = !root.clean-parens; root.song-clean-prefs-changed(); }
+                                }
+                                FilterChip {
+                                    label: @tr("Corchetes [ ]");
+                                    selected: root.clean-brackets;
+                                    clicked => { root.clean-brackets = !root.clean-brackets; root.song-clean-prefs-changed(); }
+                                }
+                                FilterChip {
+                                    label: @tr("Marcas // || x2");
+                                    selected: root.clean-marks;
+                                    clicked => { root.clean-marks = !root.clean-marks; root.song-clean-prefs-changed(); }
+                                }
+                                FilterChip {
+                                    label: @tr("Viñetas y números");
+                                    selected: root.clean-bullets;
+                                    clicked => { root.clean-bullets = !root.clean-bullets; root.song-clean-prefs-changed(); }
+                                }
+                                FilterChip {
+                                    label: @tr("Etiquetas (Coro…)");
+                                    selected: root.clean-labels;
+                                    clicked => { root.clean-labels = !root.clean-labels; root.song-clean-prefs-changed(); }
+                                }
+                                Rectangle { }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Text {
+                                    text: @tr("Líneas por diapositiva:");
+                                    color: Theme.text-muted;
+                                    font-size: 11.5px;
+                                    vertical-alignment: center;
+                                }
+                                FilterChip {
+                                    label: @tr("Auto");
+                                    selected: root.clean-lines-per-slide == 0;
+                                    clicked => { root.clean-lines-per-slide = 0; root.song-clean-prefs-changed(); }
+                                }
+                                FilterChip {
+                                    label: "1";
+                                    selected: root.clean-lines-per-slide == 1;
+                                    clicked => { root.clean-lines-per-slide = 1; root.song-clean-prefs-changed(); }
+                                }
+                                FilterChip {
+                                    label: "2";
+                                    selected: root.clean-lines-per-slide == 2;
+                                    clicked => { root.clean-lines-per-slide = 2; root.song-clean-prefs-changed(); }
+                                }
+                                FilterChip {
+                                    label: "3";
+                                    selected: root.clean-lines-per-slide == 3;
+                                    clicked => { root.clean-lines-per-slide = 3; root.song-clean-prefs-changed(); }
+                                }
+                                FilterChip {
+                                    label: "4";
+                                    selected: root.clean-lines-per-slide == 4;
+                                    clicked => { root.clean-lines-per-slide = 4; root.song-clean-prefs-changed(); }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                FilterChip {
+                                    label: @tr("Aplicar al importar .txt");
+                                    selected: root.clean-on-import;
+                                    clicked => { root.clean-on-import = !root.clean-on-import; root.song-clean-prefs-changed(); }
+                                }
+                                if root.editor-clean-can-undo && root.editor-song-body == root.editor-clean-result : GlassButton {
+                                    label: @tr("Deshacer");
+                                    icon: @image-url("icons/undo.svg");
+                                    has-icon: true;
+                                    clicked => { root.undo-clean-song(); }
+                                }
+                                GlassButton {
+                                    label: @tr("Limpiar y formatear");
+                                    icon: @image-url("icons/wand.svg");
+                                    has-icon: true;
+                                    clicked => { root.clean-song-text(); }
+                                }
                             }
                         }
 

@@ -1373,6 +1373,9 @@ void SlintApp::BindCallbacks() {
     m_Main->on_cancel_song_editor([this]() {
         GuardSongEditor([]() {});
     });
+    m_Main->on_clean_song_text([this]() { CleanEditorSong(); });
+    m_Main->on_undo_clean_song([this]() { UndoEditorClean(); });
+    m_Main->on_song_clean_prefs_changed([this]() { SyncSongCleanFromUi(); SavePersistedState(); });
     m_Main->on_confirm_accepted([this]() {
         auto fn = std::move(m_ConfirmOk);
         m_ConfirmOk = nullptr;
@@ -4823,6 +4826,45 @@ void SlintApp::WriteSongMeta(const std::string& songPath, const std::string& tit
     } catch (...) {}
 }
 
+// Preferencias de limpieza de letras: propiedades Slint <-> copia C++ (la usa también la importación).
+void SlintApp::SyncSongCleanFromUi() {
+    m_SongClean.removeParens        = m_Main->get_clean_parens();
+    m_SongClean.removeBrackets      = m_Main->get_clean_brackets();
+    m_SongClean.removeSectionLabels = m_Main->get_clean_labels();
+    m_SongClean.removeMarks         = m_Main->get_clean_marks();
+    m_SongClean.removeBullets       = m_Main->get_clean_bullets();
+    m_SongClean.linesPerSlide       = std::clamp(m_Main->get_clean_lines_per_slide(), 0, 4);
+    m_SongCleanOnImport             = m_Main->get_clean_on_import();
+}
+
+void SlintApp::SyncSongCleanToUi() {
+    m_Main->set_clean_parens(m_SongClean.removeParens);
+    m_Main->set_clean_brackets(m_SongClean.removeBrackets);
+    m_Main->set_clean_labels(m_SongClean.removeSectionLabels);
+    m_Main->set_clean_marks(m_SongClean.removeMarks);
+    m_Main->set_clean_bullets(m_SongClean.removeBullets);
+    m_Main->set_clean_lines_per_slide(m_SongClean.linesPerSlide);
+    m_Main->set_clean_on_import(m_SongCleanOnImport);
+}
+
+// "Limpiar y formatear": aplica las preferencias al cuerpo del editor; se puede deshacer una vez.
+void SlintApp::CleanEditorSong() {
+    SyncSongCleanFromUi();
+    const std::string before = std::string(m_Main->get_editor_song_body());
+    const std::string after  = ProyecThor::CleanSongText(before, m_SongClean);
+    if (after == before) { ShowToast("La letra ya está limpia", 0, 1500); return; }
+    m_EditorCleanPrev = before;
+    m_Main->set_editor_song_body(slint::SharedString(after));
+    m_Main->set_editor_clean_result(slint::SharedString(after));
+    m_Main->set_editor_clean_can_undo(true);
+}
+
+void SlintApp::UndoEditorClean() {
+    if (!m_Main->get_editor_clean_can_undo()) return;
+    m_Main->set_editor_song_body(slint::SharedString(m_EditorCleanPrev));
+    m_Main->set_editor_clean_can_undo(false);
+}
+
 void SlintApp::OpenNewSongEditor() {
     m_EditingSongPath.clear();
     m_Main->set_editor_song_title("");
@@ -4831,6 +4873,8 @@ void SlintApp::OpenNewSongEditor() {
     m_EditorSnapTitle.clear();
     m_EditorSnapAuthor.clear();
     m_EditorSnapBody.clear();
+    m_EditorCleanPrev.clear();
+    m_Main->set_editor_clean_can_undo(false);
     m_Main->set_song_editor_open(true);
 }
 
@@ -4889,6 +4933,8 @@ void SlintApp::OpenEditSongEditor() {
     m_EditorSnapTitle  = entry.title;
     m_EditorSnapAuthor = entry.author;
     m_EditorSnapBody   = ss.str();
+    m_EditorCleanPrev.clear();
+    m_Main->set_editor_clean_can_undo(false);
     m_Main->set_song_editor_open(true);
 }
 
@@ -5890,6 +5936,15 @@ void SlintApp::LoadPersistedState() {
         // Novedades: solo si ya había configuración y la versión guardada difiere.
         m_LastSeenVersion = j.value("lastSeenVersion", std::string(""));
         m_WhatsNewPending = (m_LastSeenVersion != PROYECTHOR_VERSION_STRING);
+        // Limpieza de letras (editor de canciones / importar .txt).
+        m_SongClean.removeParens        = j.value("songCleanParens", true);
+        m_SongClean.removeBrackets      = j.value("songCleanBrackets", false);
+        m_SongClean.removeSectionLabels = j.value("songCleanLabels", false);
+        m_SongClean.removeMarks         = j.value("songCleanMarks", true);
+        m_SongClean.removeBullets       = j.value("songCleanBullets", true);
+        m_SongClean.linesPerSlide       = std::clamp(j.value("songCleanLinesPerSlide", 0), 0, 4);
+        m_SongCleanOnImport             = j.value("songCleanOnImport", true);
+        SyncSongCleanToUi();
 
         m_GpuHwdecMode      = std::clamp(j.value("gpuHwdecMode", 0), 0, 4);
         m_NvencEnabled      = j.value("nvencEnabled", false);
@@ -6133,6 +6188,13 @@ void SlintApp::SavePersistedState() {
     j["uiLanguage"]        = m_UiLanguage;
     // Mientras las novedades estén pendientes se conserva la versión anterior.
     j["lastSeenVersion"]   = m_WhatsNewPending ? m_LastSeenVersion : std::string(PROYECTHOR_VERSION_STRING);
+    j["songCleanParens"]         = m_SongClean.removeParens;
+    j["songCleanBrackets"]       = m_SongClean.removeBrackets;
+    j["songCleanLabels"]         = m_SongClean.removeSectionLabels;
+    j["songCleanMarks"]          = m_SongClean.removeMarks;
+    j["songCleanBullets"]        = m_SongClean.removeBullets;
+    j["songCleanLinesPerSlide"]  = m_SongClean.linesPerSlide;
+    j["songCleanOnImport"]       = m_SongCleanOnImport;
     j["themeIdx"]        = m_ActiveThemeIdx;
     j["enableGlassTranslucency"] = m_EnableGlassTranslucency;
     j["enableGlassSheen"]        = m_EnableGlassSheen;
@@ -8845,7 +8907,10 @@ void SlintApp::ImportFileAsync(bool forceBackgroundFolder, bool forceOverlayFold
     const std::string thumbDir = ThumbCacheDir();
     const std::string ffmpeg   = ResolveToolCommand("ffmpeg");
 
-    std::thread([this, currentTab, currentBgSub, currentDocSub, bgRelDir, thumbDir, ffmpeg]() {
+    const ProyecThor::SongCleanOptions cleanOpt = m_SongClean;
+    const bool cleanTxtOnImport = m_SongCleanOnImport;
+
+    std::thread([this, currentTab, currentBgSub, currentDocSub, bgRelDir, thumbDir, ffmpeg, cleanOpt, cleanTxtOnImport]() {
         std::vector<std::string> selectedPaths;
 #ifdef _WIN32
         HRESULT hrCom = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
@@ -8976,7 +9041,19 @@ void SlintApp::ImportFileAsync(bool forceBackgroundFolder, bool forceOverlayFold
                 }
             }
             if (!sameFile) {
-                fs::copy_file(src, destFile, fs::copy_options::none, ec);
+                bool cleaned = false;
+                if (cleanTxtOnImport && targetTab == 0 && HasExtension(src, { ".txt" })) {
+                    // Letras .txt: se copian ya limpias (solo UTF-8 válido y de tamaño razonable).
+                    std::ifstream in(src, std::ios::binary);
+                    std::ostringstream buf;
+                    if (in.is_open()) buf << in.rdbuf();
+                    const std::string raw = buf.str();
+                    if (!raw.empty() && raw.size() < (4u << 20) && IsValidUtf8(raw)) {
+                        cleaned = WriteTextAtomic(destFile, ProyecThor::CleanSongText(raw, cleanOpt));
+                        if (!cleaned) ec = std::make_error_code(std::errc::io_error);
+                    }
+                }
+                if (!cleaned && !ec) fs::copy_file(src, destFile, fs::copy_options::none, ec);
                 if (ec) {
                     lastError = "No se pudo copiar " + PathToUtf8(src.filename()) + ": " + ec.message();
                     continue;

@@ -1,4 +1,5 @@
 #pragma once
+#include "SongTextCleaner.h"
 
 #include <array>
 #include <chrono>
@@ -855,6 +856,14 @@ private:
     std::function<void()> m_ConfirmCancel;
     // Editor de canciones: instantánea al abrir para detectar cambios sin guardar.
     std::string m_EditorSnapTitle, m_EditorSnapAuthor, m_EditorSnapBody;
+    // Limpieza de letras: preferencias (copia C++ de las propiedades Slint) y deshacer del último cambio.
+    ProyecThor::SongCleanOptions m_SongClean;
+    bool        m_SongCleanOnImport = true;
+    std::string m_EditorCleanPrev;
+    void        SyncSongCleanFromUi();
+    void        SyncSongCleanToUi();
+    void        CleanEditorSong();
+    void        UndoEditorClean();
     bool        SongEditorDirty() const;
     void        CloseSongEditorIfClean();
     void        GuardSongEditor(std::function<void()> proceed);

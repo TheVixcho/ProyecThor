@@ -320,6 +320,7 @@ if(PROYECTHOR_BUILD_SLINT)
                 src/ui_slint/UpdateInstaller.cpp
                 src/core/io/BibleXmlIO.cpp
                 src/core/BibleSearch.cpp
+                src/core/SongTextCleaner.cpp
                 src/core/io/BibleEdits.cpp
                 src/core/NetworkStreamServer.cpp
                 src/core/FrameEncodeWorker.cpp
@@ -344,6 +345,7 @@ if(PROYECTHOR_BUILD_SLINT)
                 src/ui_slint/UpdateInstaller.cpp
                 src/core/io/BibleXmlIO.cpp
                 src/core/BibleSearch.cpp
+                src/core/SongTextCleaner.cpp
                 src/core/io/BibleEdits.cpp
                 src/core/NetworkStreamServer.cpp
                 src/core/FrameEncodeWorker.cpp
