@@ -973,6 +973,9 @@ export component MainWindow inherits Window {
     in property <[ScreenMatrixItem]> screen-matrix-items: [];
     // Panel de contenido: acciones secundarias desplegadas bajo el título (botón «⋯»).
     in-out property <bool> item-more-open: false;
+    // Contenido y Vista previa en columnas separadas (solo con sitio de sobra).
+    property <length> content-col-w: 320px;
+    property <bool> col3-split: root.live-pinned && ui-scaled.width >= 1500px;
     // Tamaño de referencia del maquetado y factor de escala resultante (1 = sin reducir).
     property <length> ui-ref-w: 1360px;
     property <length> ui-ref-h: 800px;
@@ -8625,23 +8628,36 @@ export component MainWindow inherits Window {
             // ═════════════════════════════════════════════════════════════════
             //  COLUMN 3: VISTA EN VIVO (fija) + PANEL DE CONTENIDO (Fondos, Overlays, Estilos)
             // ═════════════════════════════════════════════════════════════════
-            if !root.is-style-editor-active && root.active-tab != 7 : VerticalLayout {
+            if !root.is-style-editor-active && root.active-tab != 7 : GridLayout {
                 row: 0;
                 col: root.eff-layout == 1 ? 0 : (root.eff-layout == 2 ? 1 : 2);
                 rowspan: root.content-dock-bottom ? 2 : 1;
-                width: 364px;
-                spacing: root.live-pinned ? 10px : 0px;
+                // En pantallas anchas con la Vista en vivo fija: Contenido a toda la altura junto a
+                // la vista previa (que deja libre el espacio de debajo). En las estrechas, apilado.
+                width: root.col3-split ? (root.content-col-w + 10px + 364px) : 364px;
+                spacing-horizontal: 10px;
+                spacing-vertical: root.live-pinned ? 10px : 0px;
 
                 // Hueco donde se ancla la Vista en vivo cuando está fijada (Ver › Vista en
                 // vivo fija). La tarjeta real vive fuera del layout (live-card) para poder
                 // mostrarse también como panel desplegable sobre la Barra En Vivo.
-                if root.live-pinned : Rectangle {
-                    height: live-card.preferred-height;
+                if root.live-pinned : VerticalLayout {
+                    row: 0;
+                    col: (root.col3-split && root.eff-layout == 0) ? 1 : 0;
+                    width: 364px;
+                    Rectangle {
+                        height: live-card.preferred-height;
+                    }
+                    // Espacio libre bajo la vista previa (para capas y otras herramientas).
+                    if root.col3-split : Rectangle {
+                        vertical-stretch: 1;
+                    }
                 }
 
-                // ── Right Bottom Card: CONTENIDO (Fondos en Bucle | Overlays PNG | Estilos Rápidos) ──
-                // Va en la columna derecha porque es la que más alto ocupa (lista larga).
+                // ── Card CONTENIDO (Fondos en Bucle | Overlays PNG | Estilos Rápidos) ──
                 GlassCard {
+                    row: (root.col3-split || !root.live-pinned) ? 0 : 1;
+                    col: root.col3-split ? (root.eff-layout == 0 ? 0 : 1) : 0;
                     vertical-stretch: 1;
 
                     VerticalLayout {
