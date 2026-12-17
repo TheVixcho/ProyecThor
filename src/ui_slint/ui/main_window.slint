@@ -2151,11 +2151,11 @@ export component MainWindow inherits Window {
                         // Playlists de canciones
                         if root.active-tab == 0 : VerticalLayout {
                             spacing: Theme.space-xs;
+                            alignment: start;
+                            vertical-stretch: 0;
 
-                            HorizontalLayout {
-                                spacing: Theme.space-xs;
-                                SectionLabel { text: @tr("PLAYLISTS"); horizontal-stretch: 1; }
-                            }
+                            // Altura fija: sin ella el título absorbía el espacio sobrante y quedaba con huecos arriba y abajo.
+                            SectionLabel { text: @tr("PLAYLISTS"); height: 16px; }
 
                             HorizontalLayout {
                                 spacing: Theme.space-xs;
