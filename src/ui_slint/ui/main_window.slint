@@ -975,9 +975,11 @@ export component MainWindow inherits Window {
     in-out property <bool> item-more-open: false;
     // Contenido y Vista previa en columnas separadas (solo con sitio de sobra).
     property <length> content-col-w: 320px;
-    property <bool> col3-split: root.live-pinned && ui-scaled.width >= 1500px;
+    property <bool> col3-split: root.live-pinned;
     // Tamaño de referencia del maquetado y factor de escala resultante (1 = sin reducir).
-    property <length> ui-ref-w: 1360px;
+    // Con la Vista en vivo fija hay una columna más (Contenido + Vista previa): se maqueta más ancho
+    // y, en ventanas estrechas, la escala lo reduce todo en vez de apilar o cortar paneles.
+    property <length> ui-ref-w: root.live-pinned ? 1640px : 1360px;
     property <length> ui-ref-h: 800px;
     out property <float> ui-scale: Math.min(1.0, Math.max(0.55, Math.min(root.width / root.ui-ref-w, root.height / root.ui-ref-h)));
     in-out property <int> output-target-mode: 0; // 0=Todas, 1=Solo Público, 2=Solo LAN, 3=Solo Stage, >=4=Sala Extra
