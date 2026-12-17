@@ -1034,6 +1034,28 @@ void SlintApp::FinishSplash() {
     // Comprobación automática de actualizaciones, en segundo plano y sin molestar:
     // si hay una versión nueva aparece el aviso "⬆ Actualización" en la barra superior.
     slint::Timer::single_shot(std::chrono::seconds(4), [this]() { CheckGitHubUpdatesAsync(); });
+    // Novedades de la versión recién instalada (una sola vez por versión).
+    slint::Timer::single_shot(std::chrono::milliseconds(1500), [this]() { MaybeShowWhatsNew(); });
+}
+
+void SlintApp::MaybeShowWhatsNew() {
+    if (!m_WhatsNewPending) return;
+    // En plena proyección no se molesta: queda pendiente para la próxima apertura.
+    if (m_ProjectorVisible || m_StageVisible) return;
+    const auto& reg = ProyecThor::UI::GetPatchNotesRegistry();
+    const bool en = (m_UiLanguage == "en");
+    for (const auto& r : reg) {
+        if (std::string(r.version) != PROYECTHOR_VERSION_STRING) continue;
+        const bool hasEn = en && r.summaryEn[0] != '\0';
+        m_Main->set_whatsnew_version(slint::SharedString(PROYECTHOR_VERSION_STRING));
+        m_Main->set_whatsnew_badge(slint::SharedString(hasEn ? r.modalBadgeEn : r.modalBadge));
+        m_Main->set_whatsnew_text(slint::SharedString(hasEn ? r.summaryEn : r.summary));
+        m_Main->set_whatsnew_open(true);
+        break;
+    }
+    // Se marca como visto aunque no haya entrada (no se vuelve a intentar).
+    m_WhatsNewPending = false;
+    SavePersistedState();
 }
 
 // ── Medición de rendimiento (PROYECTHOR_PERF=1) ──────────────────────────────
@@ -5865,6 +5887,10 @@ void SlintApp::LoadPersistedState() {
         // Idioma de la interfaz (i18n). Por defecto español.
         ApplyUiLanguage(j.value("uiLanguage", std::string("es")));
 
+        // Novedades: solo si ya había configuración y la versión guardada difiere.
+        m_LastSeenVersion = j.value("lastSeenVersion", std::string(""));
+        m_WhatsNewPending = (m_LastSeenVersion != PROYECTHOR_VERSION_STRING);
+
         m_GpuHwdecMode      = std::clamp(j.value("gpuHwdecMode", 0), 0, 4);
         m_NvencEnabled      = j.value("nvencEnabled", false);
         int defaultUpscaler = defaultPerf ? 0 : (j.value("fsr", true) ? 2 : 0);
@@ -6105,6 +6131,8 @@ void SlintApp::SavePersistedState() {
     j["previewMaxFps"]     = m_Main->get_preview_max_fps();
     j["prioritizeOutput"]  = m_Main->get_prioritize_output();
     j["uiLanguage"]        = m_UiLanguage;
+    // Mientras las novedades estén pendientes se conserva la versión anterior.
+    j["lastSeenVersion"]   = m_WhatsNewPending ? m_LastSeenVersion : std::string(PROYECTHOR_VERSION_STRING);
     j["themeIdx"]        = m_ActiveThemeIdx;
     j["enableGlassTranslucency"] = m_EnableGlassTranslucency;
     j["enableGlassSheen"]        = m_EnableGlassSheen;

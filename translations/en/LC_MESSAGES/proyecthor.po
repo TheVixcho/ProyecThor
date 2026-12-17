@@ -2526,3 +2526,15 @@ msgstr "Update"
 
 msgid " (principal)"
 msgstr " (primary)"
+
+msgid "¡Bienvenido a la versión"
+msgstr "Welcome to version"
+
+msgid "Esto es lo que ha cambiado desde la última vez que abriste ProyecThor."
+msgstr "Here is what has changed since the last time you opened ProyecThor."
+
+msgid "Ver todas las novedades"
+msgstr "See all news"
+
+msgid "Entendido"
+msgstr "Got it"

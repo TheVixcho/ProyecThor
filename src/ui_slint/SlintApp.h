@@ -487,6 +487,7 @@ private:
 
     // Changelog, Debug & Firewall diagnostics
     void LoadChangelogText();
+    void MaybeShowWhatsNew();   // abre «¡Bienvenido a la versión X!» una vez por versión
     void AppendDebugLog(const std::string& msg);
     void SampleAppTelemetry();
     void RefreshDebugInfo();
@@ -695,6 +696,10 @@ private:
     // (ver DeliverVideoFrameToOutputs / preview-max-fps / prioritize-output).
     int64_t  m_LastPreviewDeliverMs = 0;
     std::string m_UiLanguage = "es";  // código del idioma de la interfaz activo
+    // Novedades de versión: última versión cuyas notas ya vio el usuario y si hay
+    // que mostrarlas (config previa existente + versión distinta de la instalada).
+    std::string m_LastSeenVersion;
+    bool        m_WhatsNewPending = false;
     std::shared_ptr<std::atomic<bool>> m_AppAliveFlag;
     std::string          m_StaticSrcPath;
     std::vector<uint8_t> m_StaticSrcRgba;

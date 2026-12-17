@@ -1290,6 +1290,11 @@ export component MainWindow inherits Window {
     // Novedades: notas de la versión nueva (release de GitHub o, si no hay, sus commits).
     in-out property <bool> news-modal-open: false;
     in property <string> update-notes: "";
+    // «¡Bienvenido a la versión X!»: se abre solo la primera vez que se ejecuta una versión nueva.
+    in-out property <bool> whatsnew-open: false;
+    in property <string> whatsnew-version: "";
+    in property <string> whatsnew-badge: "";
+    in property <string> whatsnew-text: "";
     callback start-update();
     callback cancel-update();
     callback open-update-page();
@@ -12313,6 +12318,107 @@ export component MainWindow inherits Window {
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    // ── Bienvenida a la versión nueva (automática, una vez por versión) ──
+    if root.whatsnew-open : Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #000000b0;
+        TouchArea { clicked => { root.whatsnew-open = false; } }
+
+        Rectangle {
+            width: min(600px, parent.width - 40px);
+            height: min(620px, parent.height - 60px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 16px;
+            background: Theme.bg-surface-1;
+            border-width: 1px;
+            border-color: Theme.accent;
+            TouchArea {}
+
+            VerticalLayout {
+                padding: 22px;
+                spacing: 14px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    Rectangle {
+                        width: 40px; height: 40px;
+                        border-radius: 20px;
+                        background: Theme.accent.transparentize(0.75);
+                        Image {
+                            source: @image-url("icons/star-filled.svg");
+                            width: 22px; height: 22px;
+                            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                            colorize: Theme.accent-strong;
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 2px;
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Text {
+                            text: @tr("¡Bienvenido a la versión") + " " + root.whatsnew-version + "!";
+                            color: Theme.text-primary;
+                            font-size: 18px;
+                            font-weight: 800;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: root.whatsnew-badge;
+                            color: Theme.accent-strong;
+                            font-size: 10.5px;
+                            font-weight: 700;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+                Text {
+                    text: @tr("Esto es lo que ha cambiado desde la última vez que abriste ProyecThor.");
+                    color: Theme.text-muted;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: Theme.radius-md;
+                    background: Theme.bg-surface-0;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+                    ScrollView {
+                        x: 0; y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        VerticalLayout {
+                            padding: 14px;
+                            Text {
+                                text: root.whatsnew-text;
+                                color: Theme.text-primary;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    GlassButton {
+                        label: @tr("Ver todas las novedades");
+                        compact: true;
+                        clicked => { root.whatsnew-open = false; root.news-modal-open = true; }
+                    }
+                    GlassButton {
+                        label: @tr("Entendido");
+                        compact: true;
+                        primary: true;
+                        clicked => { root.whatsnew-open = false; }
                     }
                 }
             }
