@@ -1600,3 +1600,59 @@ export component PanelFrame inherits Rectangle {
         finished => { root.drag-end(); }
     }
 }
+
+// ── Botón de la barra superior: misma forma, tamaño y estados para todas las acciones ──
+// Con `label` muestra icono + texto; sin él, solo el icono (cuadrado). `primary` lo rellena
+// con el color de acento (acción destacada, p. ej. actualizar).
+export component BarButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label: "";
+    in property <bool> active: false;
+    in property <bool> primary: false;
+    in property <color> accent-color: Theme.accent-strong;
+    in property <string> tooltip: "";
+    callback clicked();
+    callback hovered-changed(bool, string);
+
+    height: 32px;
+    width: bb-lay.preferred-width;
+    border-radius: 9px;
+    background: root.primary
+        ? (bb-ta.pressed ? root.accent-color.transparentize(0.5) : (bb-ta.has-hover ? root.accent-color.transparentize(0.6) : root.accent-color.transparentize(0.75)))
+        : (root.active
+            ? root.accent-color.transparentize(0.82)
+            : (bb-ta.pressed ? Theme.bg-surface-2 : (bb-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1)));
+    border-width: 1px;
+    border-color: (root.primary || root.active)
+        ? root.accent-color.transparentize(0.4)
+        : (bb-ta.has-hover ? Theme.border-medium : Theme.border-subtle);
+    animate background   { duration: Theme.animations ? 140ms : 0ms; easing: ease-out; }
+    animate border-color { duration: Theme.animations ? 140ms : 0ms; easing: ease-out; }
+
+    bb-lay := HorizontalLayout {
+        padding-left: root.label == "" ? 8px : 10px;
+        padding-right: root.label == "" ? 8px : 12px;
+        spacing: 7px;
+        Image {
+            source: root.icon;
+            width: 16px;
+            height: 16px;
+            y: (parent.height - self.height) / 2;
+            colorize: (root.primary || root.active || bb-ta.has-hover) ? root.accent-color : Theme.text-secondary;
+            animate colorize { duration: Theme.animations ? 140ms : 0ms; easing: ease-out; }
+        }
+        if root.label != "" : Text {
+            text: root.label;
+            color: root.primary ? root.accent-color : ((root.active || bb-ta.has-hover) ? Theme.text-primary : Theme.text-secondary);
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+
+    bb-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => { root.hovered-changed(self.has-hover, root.tooltip); }
+    }
+}

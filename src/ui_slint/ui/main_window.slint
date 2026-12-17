@@ -11267,6 +11267,27 @@ export component MainWindow inherits Window {
         background: #00000030;
         TouchArea { clicked => { root.nav-expanded = false; } }
     }
+    // Ayuda del botón de la barra superior bajo el puntero
+    if topbar.hover-tip != "" : Rectangle {
+        height: 26px;
+        width: tip-txt.preferred-width + 22px;
+        x: ui-scaled.width - self.width - 12px;
+        y: topbar.height + 4px;
+        border-radius: 7px;
+        background: Theme.bg-surface-2;
+        border-width: 1px;
+        border-color: Theme.border-medium;
+        drop-shadow-blur: 10px;
+        drop-shadow-color: Theme.shadow-ambient;
+        tip-txt := Text {
+            text: topbar.hover-tip;
+            color: Theme.text-primary;
+            font-size: 11.5px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
     nav-island := NavIsland {
         // Dentro de la barra superior, centrada respecto al ancho total de la ventana.
         x: (parent.width - self.width) / 2;

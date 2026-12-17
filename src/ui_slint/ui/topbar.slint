@@ -2,7 +2,7 @@
 // izquierda, sección actual en el centro y estado de las salidas a la derecha.
 // La navegación entre vistas vive en la barra lateral (navigation.slint).
 import { Theme } from "theme.slint";
-import { CircleIslandButton } from "components.slint";
+import { BarButton } from "components.slint";
 import { ToolbarConfig } from "toolbar_types.slint";
 import { MenuTitle, OutputToggle } from "navigation.slint";
 
@@ -24,7 +24,8 @@ export component TopBar inherits Rectangle {
     out property <length> center-x: center-area.absolute-position.x - root.absolute-position.x;
     out property <length> center-w: center-area.width;
 
-    property <string> hover-tip: "";
+    // Texto de ayuda del botón bajo el puntero (lo dibuja main_window bajo la barra).
+    out property <string> hover-tip: "";
 
     callback toggle-audience();
     callback toggle-stage();
@@ -36,7 +37,7 @@ export component TopBar inherits Rectangle {
     callback open-update();
     callback open-news();
 
-    height: 44px;
+    height: 52px;
     background: Theme.bg-glass;
 
     Rectangle {
@@ -53,8 +54,8 @@ export component TopBar inherits Rectangle {
 
         if root.has-logo : Image {
             source: root.logo-image;
-            width: 22px;
-            height: 22px;
+            width: 26px;
+            height: 26px;
             y: (parent.height - self.height) / 2;
             image-fit: contain;
         }
@@ -92,14 +93,16 @@ export component TopBar inherits Rectangle {
         // Geometría del hueco para que la isla se centre dentro de la barra
         // (sin títulos dinámicos: el nombre de la sección ya lo marca la isla).
 
-        // ── Derecha: salidas en vivo, escalado, Ko-fi y Ajustes ──
+        // ── Derecha: salidas · vista · novedades/actualización · apoyo y ajustes ──
         HorizontalLayout {
             spacing: 6px;
             alignment: end;
 
+            // Salidas (clic = abrir/cerrar la pantalla). Punto verde = en directo.
             OutputToggle {
                 y: (parent.height - self.height) / 2;
                 label: @tr("Público");
+                icon: @image-url("icons/tv.svg");
                 on: root.audience-live;
                 tooltip: root.audience-live ? @tr("Salida Público EN VIVO — clic para cerrarla") : @tr("Abrir la salida Público (proyector)");
                 clicked => { root.toggle-audience(); }
@@ -108,6 +111,7 @@ export component TopBar inherits Rectangle {
             if root.toolbar-config.show-stage : OutputToggle {
                 y: (parent.height - self.height) / 2;
                 label: @tr("Stage");
+                icon: @image-url("icons/monitor.svg");
                 on: root.stage-live;
                 on-color: Theme.stage-amber;
                 tooltip: root.stage-live ? @tr("Stage Display activo — clic para cerrarlo") : @tr("Abrir el Stage Display (monitor del escenario)");
@@ -117,6 +121,7 @@ export component TopBar inherits Rectangle {
             OutputToggle {
                 y: (parent.height - self.height) / 2;
                 label: @tr("LAN");
+                icon: @image-url("icons/wifi.svg");
                 on: root.lan-running;
                 on-color: #38bdf8;
                 tooltip: root.lan-running ? @tr("Transmisión LAN activa — clic para detenerla") : @tr("Iniciar la transmisión LAN");
@@ -124,13 +129,12 @@ export component TopBar inherits Rectangle {
                 hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
             }
 
-            Rectangle { width: 4px; }
+            Rectangle { width: 1px; height: 22px; y: (parent.height - self.height) / 2; background: Theme.border-subtle; }
 
-            if root.toolbar-config.show-scale : CircleIslandButton {
+            if root.toolbar-config.show-scale : BarButton {
                 y: (parent.height - self.height) / 2;
-                width: 30px;
-                height: 30px;
                 icon: @image-url("icons/maximize.svg");
+                label: @tr("Escala");
                 tooltip: root.bg-scale-mode == 1 ? @tr("Escalado: Estirar (FSR)")
                        : root.bg-scale-mode == 2 ? @tr("Escalado: Original (FSR)")
                        : @tr("Escalado: Recortar / Llenar (FSR)");
@@ -139,65 +143,42 @@ export component TopBar inherits Rectangle {
                 clicked => { root.menu-open = -1; root.scale-menu-open = !root.scale-menu-open; }
                 hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
             }
-            if root.update-available : Rectangle {
+
+            Rectangle { width: 1px; height: 22px; y: (parent.height - self.height) / 2; background: Theme.border-subtle; }
+
+            BarButton {
                 y: (parent.height - self.height) / 2;
-                height: 26px;
-                width: upd-txt.preferred-width + 38px;
-                border-radius: 13px;
-                background: upd-ta.has-hover ? #22c55e40 : #22c55e26;
-                border-width: 1px;
-                border-color: #22c55e80;
-                Image {
-                    source: @image-url("icons/arrow-up-circle.svg");
-                    colorize: #4ade80;
-                    width: 14px;
-                    height: 14px;
-                    x: 9px;
-                    y: (parent.height - self.height) / 2;
-                }
-                upd-txt := Text {
-                    x: 27px;
-                    width: parent.width - 36px;
-                    text: @tr("Actualización");
-                    color: #4ade80;
-                    font-size: 11.5px;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-                upd-ta := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.menu-open = -1; root.open-update(); }
-                }
-            }
-            CircleIslandButton {
-                y: (parent.height - self.height) / 2;
-                width: 30px;
-                height: 30px;
                 icon: @image-url("icons/file_text.svg");
-                tooltip: root.update-available ? @tr("Novedades — hay una versión nueva") : @tr("Novedades de la versión");
-                accent-color: #4ade80;
-                active: root.update-available;
+                label: @tr("Novedades");
+                tooltip: @tr("Novedades de la versión");
                 clicked => { root.menu-open = -1; root.open-news(); }
                 hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
             }
-            if root.toolbar-config.show-kofi : CircleIslandButton {
+            if root.update-available : BarButton {
                 y: (parent.height - self.height) / 2;
-                width: 30px;
-                height: 30px;
+                icon: @image-url("icons/arrow-up-circle.svg");
+                label: @tr("Actualización");
+                tooltip: @tr("Hay una versión nueva — clic para actualizar");
+                primary: true;
+                accent-color: #4ade80;
+                clicked => { root.menu-open = -1; root.open-update(); }
+                hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
+            }
+
+            Rectangle { width: 1px; height: 22px; y: (parent.height - self.height) / 2; background: Theme.border-subtle; }
+
+            if root.toolbar-config.show-kofi : BarButton {
+                y: (parent.height - self.height) / 2;
                 icon: @image-url("icons/coffee.svg");
-                tooltip: @tr("Donar en Ko-fi (ko-fi.com/vixcho)");
+                tooltip: @tr("Apoyar el proyecto en Ko-fi (ko-fi.com/vixcho)");
                 accent-color: #ff5e5b;
                 clicked => { root.menu-open = -1; root.open-kofi-donations(); }
                 hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
             }
-            CircleIslandButton {
+            BarButton {
                 y: (parent.height - self.height) / 2;
-                width: 30px;
-                height: 30px;
                 icon: @image-url("icons/settings.svg");
                 tooltip: @tr("Ajustes y Temas");
-                accent-color: Theme.accent-strong;
                 clicked => { root.menu-open = -1; root.open-settings(); }
                 hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
             }

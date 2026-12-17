@@ -2640,3 +2640,12 @@ msgstr "M"
 
 msgid "G"
 msgstr "L"
+
+msgid "Escala"
+msgstr "Scale"
+
+msgid "Hay una versión nueva — clic para actualizar"
+msgstr "A new version is available — click to update"
+
+msgid "Apoyar el proyecto en Ko-fi (ko-fi.com/vixcho)"
+msgstr "Support the project on Ko-fi (ko-fi.com/vixcho)"

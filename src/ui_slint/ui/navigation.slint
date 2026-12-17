@@ -499,38 +499,50 @@ export component MenuTitle inherits Rectangle {
 // Interruptor de salida en la barra superior: "● Público", "● Stage"…
 export component OutputToggle inherits Rectangle {
     in property <string> label;
+    in property <image> icon;
     in property <bool> on;
     in property <color> on-color: Theme.live-green;
     in property <string> tooltip;
     callback clicked();
     callback hovered-changed(bool, string);
 
-    height: 28px;
+    // Misma forma que el resto de botones de la barra (BarButton).
+    height: 32px;
     width: lay.preferred-width;
-    border-radius: 14px;
-    background: root.on ? root.on-color.transparentize(0.82)
-        : (ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1);
+    border-radius: 9px;
+    background: root.on ? root.on-color.transparentize(0.84)
+        : (ta.pressed ? Theme.bg-surface-2 : (ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1));
     border-width: 1px;
-    border-color: root.on ? root.on-color.transparentize(0.4) : Theme.border-subtle;
+    border-color: root.on ? root.on-color.transparentize(0.4) : (ta.has-hover ? Theme.border-medium : Theme.border-subtle);
     animate background, border-color { duration: Theme.animations ? 140ms : 0ms; easing: ease-out; }
 
     lay := HorizontalLayout {
         padding-left: 10px;
         padding-right: 11px;
-        spacing: 6px;
-        Rectangle {
-            width: 7px;
-            height: 7px;
+        spacing: 7px;
+        Image {
+            source: root.icon;
+            width: 16px;
+            height: 16px;
             y: (parent.height - self.height) / 2;
-            border-radius: 3.5px;
-            background: root.on ? root.on-color : Theme.text-muted.transparentize(0.3);
+            colorize: root.on ? root.on-color : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
         }
         Text {
             text: root.label;
-            color: root.on ? Theme.text-primary : Theme.text-secondary;
-            font-size: 11.5px;
-            font-weight: root.on ? 700 : 500;
+            color: root.on ? Theme.text-primary : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+            font-size: 12px;
+            font-weight: root.on ? 700 : 600;
             vertical-alignment: center;
+        }
+        // Indicador de estado: encendido = salida abierta
+        Rectangle {
+            width: 8px;
+            height: 8px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 4px;
+            background: root.on ? root.on-color : Theme.text-muted.transparentize(0.55);
+            drop-shadow-blur: root.on ? 6px : 0px;
+            drop-shadow-color: root.on ? root.on-color.transparentize(0.4) : transparent;
         }
     }
 
