@@ -12,6 +12,9 @@ struct UpdateVersionInfo {
     const char* coverFile;
     const char* summary;
     bool        isBeta = false;
+    // Versión en inglés (si está vacía se muestra la española).
+    const char* modalBadgeEn = "";
+    const char* summaryEn    = "";
 };
 
 // Notas de versión que se muestran dentro de la app (Ayuda › Novedades).
@@ -43,7 +46,29 @@ inline const std::vector<UpdateVersionInfo>& GetPatchNotesRegistry() {
             "\n"
             "### Eliminado\n"
             "• Sistema de plugins: sus funciones pasan a ser nativas.",
-            true
+            true,
+            "VERSION 1.0.0 BETA - NEW INTERFACE, EXACT LIVE VIEW AND SAVED SERVICES",
+            "### Interface\n"
+            "• [NEW] Section island at the top (Library, Songs, Bible, Media, Music, Documents) with a “More” panel: Design, Outputs and Live.\n"
+            "• [NEW] Classic menu bar: File, Edit, View, Projection, Network, Tools and Help.\n"
+            "• [NEW] Always-visible Live Bar, and a Live view that unfolds or pins to the right column.\n"
+            "• [IMPROVED] The Live view is an exact scaled copy of the projected screen: same font size, line breaks, margins, effects, alerts and aspect ratio.\n"
+            "\n"
+            "### Live\n"
+            "• [NEW] Lock output (F7): nothing changes what is projected until you unlock; alerts keep working.\n"
+            "• [NEW] Native alerts for Audience and Stage with animation, position and color.\n"
+            "• [NEW] Configurable keyboard shortcuts (F1–F7 live, PgUp/PgDn to move slides).\n"
+            "\n"
+            "### Services\n"
+            "• [NEW] Save the service queue by name (Ctrl+S), reopen it or use it as a template. The queue is kept when you close the app.\n"
+            "\n"
+            "### Performance\n"
+            "• [IMPROVED] Thumbnails stored in the app data (2nd frame for videos): generated only once and the interface never waits.\n"
+            "• [IMPROVED] The loading screen leaves the library, Bibles, backgrounds and thumbnails ready: switching section no longer freezes.\n"
+            "• [IMPROVED] Automatic update check on startup (includes betas).\n"
+            "\n"
+            "### Removed\n"
+            "• Plugin system: its features are now native."
         },
     };
     return s_Registry;

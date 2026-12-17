@@ -4387,6 +4387,7 @@ void SlintApp::ApplyUiLanguage(const std::string& code) {
     // Para el idioma fuente pasamos "" (sin bundle) -> usa los msgid tal cual.
     slint::select_bundled_translation(lang == "es" ? "" : lang);
     AppendDebugLog("Idioma de interfaz: " + lang);
+    LoadChangelogText();   // las notas internas se muestran en el idioma elegido
 }
 
 void SlintApp::ApplyTargetFps(int fps) {
@@ -8278,7 +8279,18 @@ int CompareSemVer(const SemVer& a, const SemVer& b) {
 
 namespace {
 // Markdown de las notas de un release → texto plano legible en la UI.
-std::string ReleaseNotesToPlain(const std::string& md) {
+// El workflow marca la sección curada de cada idioma: <!--notes:es--> … <!--/notes-->.
+std::string ReleaseNotesToPlain(std::string md, const std::string& lang) {
+    auto section = [&](const std::string& l) -> std::string {
+        const std::string open = "<!--notes:" + l + "-->", close = "<!--/notes-->";
+        const size_t a = md.find(open);
+        if (a == std::string::npos) return {};
+        const size_t b = md.find(close, a);
+        return md.substr(a + open.size(), b == std::string::npos ? std::string::npos : b - a - open.size());
+    };
+    std::string chosen = section(lang);
+    if (chosen.empty()) chosen = section(lang == "en" ? "es" : "en");
+    if (!chosen.empty()) md = chosen;
     std::istringstream in(md);
     std::string line, out;
     while (std::getline(in, line)) {
@@ -8331,12 +8343,13 @@ std::string CommitsBetweenTags(const std::string& repo, const std::string& fromT
 } // namespace
 
 void SlintApp::CheckGitHubUpdatesAsync() {
+    const bool en = (m_UiLanguage == "en");
     m_Main->set_update_status(slint::SharedString(
-        std::string("Consultando GitHub Releases (") + kGitHubRepo + ")..."));
+        std::string(en ? "Checking GitHub Releases (" : "Consultando GitHub Releases (") + kGitHubRepo + ")..."));
     slint::ComponentWeakHandle<MainWindow> weakMain(m_Main);
     auto alive = m_AppAliveFlag;
 
-    std::thread([this, alive, weakMain]() {
+    std::thread([this, alive, weakMain, en]() {
         const std::string repo = kGitHubRepo;
         const std::string api  = "https://api.github.com/repos/" + repo + "/releases?per_page=30";
 #ifdef _WIN32
@@ -8357,7 +8370,8 @@ void SlintApp::CheckGitHubUpdatesAsync() {
         std::string newTag, pageUrl, notes;
         ProyecThor::Update::Asset asset;
         if (resp.empty()) {
-            msg = "No se pudo conectar con github.com/" + repo + " (sin internet o límite de la API).";
+            msg = en ? "Could not reach github.com/" + repo + " (no internet or API limit)."
+                     : "No se pudo conectar con github.com/" + repo + " (sin internet o límite de la API).";
         } else {
             try {
                 auto list = nlohmann::json::parse(resp);
@@ -8373,7 +8387,8 @@ void SlintApp::CheckGitHubUpdatesAsync() {
                     }
                 }
                 if (!best) {
-                    msg = "Aún no hay versiones publicadas en github.com/" + repo + "/releases.";
+                    msg = en ? "No versions published yet at github.com/" + repo + "/releases."
+                             : "Aún no hay versiones publicadas en github.com/" + repo + "/releases.";
                 } else {
                     const std::string tag  = best->value("tag_name", "");
                     const std::string name = best->value("name", tag);
@@ -8381,11 +8396,11 @@ void SlintApp::CheckGitHubUpdatesAsync() {
                     const bool isPre = best->value("prerelease", false);
                     if (!current.ok || CompareSemVer(bestVer, current) > 0) {
                         newer = true;
-                        msg = std::string("Nueva versión ") + (isPre ? "beta " : "") + "disponible: " +
-                              name + " — " + url;
+                        msg = en ? std::string("New ") + (isPre ? "beta " : "") + "version available: " + name + " — " + url
+                                 : std::string("Nueva versión ") + (isPre ? "beta " : "") + "disponible: " + name + " — " + url;
                         newTag  = tag;
                         pageUrl = url;
-                        notes   = ReleaseNotesToPlain(best->value("body", ""));
+                        notes   = ReleaseNotesToPlain(best->value("body", ""), en ? "en" : "es");
                         if (notes.empty() && current.ok)
                             notes = CommitsBetweenTags(repo, "v" + std::string(PROYECTHOR_VERSION_STRING), tag);
                         for (const auto& a : best->value("assets", nlohmann::json::array())) {
@@ -8402,15 +8417,17 @@ void SlintApp::CheckGitHubUpdatesAsync() {
                             break;
                         }
                     } else {
-                        msg = "Ya tienes la versión más reciente (v" + std::string(PROYECTHOR_VERSION_STRING) + ").";
+                        msg = (en ? "You already have the latest version (v" : "Ya tienes la versión más reciente (v")
+                              + std::string(PROYECTHOR_VERSION_STRING) + ").";
                     }
                 }
             } catch (...) {
-                msg = "Respuesta inesperada de la API de GitHub Releases.";
+                msg = en ? "Unexpected response from the GitHub Releases API."
+                         : "Respuesta inesperada de la API de GitHub Releases.";
             }
         }
 
-        slint::invoke_from_event_loop([this, alive, weakMain, msg, newer, newTag, pageUrl, asset, notes]() {
+        slint::invoke_from_event_loop([this, alive, weakMain, msg, newer, newTag, pageUrl, asset, notes, en]() {
             if (alive && !alive->load(std::memory_order_acquire)) return;
             auto locked = weakMain.lock();
             if (!locked) return;
@@ -8427,8 +8444,10 @@ void SlintApp::CheckGitHubUpdatesAsync() {
             (*locked)->set_update_automatic(automatic);
             (*locked)->set_update_stage(0);
             (*locked)->set_update_detail(slint::SharedString(automatic
-                ? "Se descargará, se instalará y ProyecThor se reiniciará."
-                : "Esta instalación no puede actualizarse sola. Descárgala desde la página de la versión."));
+                ? (en ? "It will be downloaded, installed and ProyecThor will restart."
+                      : "Se descargará, se instalará y ProyecThor se reiniciará.")
+                : (en ? "This installation cannot update itself. Download it from the release page."
+                      : "Esta instalación no puede actualizarse sola. Descárgala desde la página de la versión.")));
             // En plena proyección no se interrumpe: queda el botón de la barra superior.
             if (!m_ProjectorVisible && !m_StageVisible) (*locked)->set_update_modal_open(true);
         });
@@ -8436,16 +8455,18 @@ void SlintApp::CheckGitHubUpdatesAsync() {
 }
 
 void SlintApp::StartUpdate() {
+    const bool en = (m_UiLanguage == "en");
     if (m_UpdateCancel) return;
     if (!ProyecThor::Update::CanSelfInstall() || m_UpdateAsset.url.empty()) return;
     if (m_ProjectorVisible || m_StageVisible) {
         m_Main->set_update_stage(3);
-        m_Main->set_update_detail("Cierra las salidas de proyección antes de actualizar.");
+        m_Main->set_update_detail(en ? "Close the projection outputs before updating."
+                                     : "Cierra las salidas de proyección antes de actualizar.");
         return;
     }
     m_Main->set_update_stage(1);
     m_Main->set_update_progress(0.f);
-    m_Main->set_update_detail("Conectando...");
+    m_Main->set_update_detail(en ? "Connecting..." : "Conectando...");
 
     auto cancel = std::make_shared<std::atomic<bool>>(false);
     m_UpdateCancel = cancel;
@@ -8453,7 +8474,7 @@ void SlintApp::StartUpdate() {
     slint::ComponentWeakHandle<MainWindow> weakMain(m_Main);
     const auto asset = m_UpdateAsset;
 
-    std::thread([this, alive, cancel, weakMain, asset]() {
+    std::thread([this, alive, cancel, weakMain, asset, en]() {
         int lastPct = -1;
         std::string error;
         const std::string file = ProyecThor::Update::Download(asset, [&](float p) {
@@ -8461,18 +8482,18 @@ void SlintApp::StartUpdate() {
             const int pct = static_cast<int>(p * 100.f);
             if (pct != lastPct) {
                 lastPct = pct;
-                slint::invoke_from_event_loop([weakMain, cancel, p, pct]() {
+                slint::invoke_from_event_loop([weakMain, cancel, p, pct, en]() {
                     auto locked = weakMain.lock();
                     if (!locked || cancel->load()) return;
                     (*locked)->set_update_progress(p);
                     (*locked)->set_update_detail(slint::SharedString(
-                        "Descargando... " + std::to_string(pct) + " %"));
+                        std::string(en ? "Downloading... " : "Descargando... ") + std::to_string(pct) + " %"));
                 });
             }
             return true;
         }, error);
 
-        slint::invoke_from_event_loop([this, alive, cancel, weakMain, file, error]() {
+        slint::invoke_from_event_loop([this, alive, cancel, weakMain, file, error, en]() {
             if (alive && !alive->load(std::memory_order_acquire)) return;
             auto locked = weakMain.lock();
             if (!locked) return;
@@ -8481,10 +8502,12 @@ void SlintApp::StartUpdate() {
 
             std::string problem = error;
             if (!file.empty() && (m_ProjectorVisible || m_StageVisible)) {
-                problem = "Se abrió una salida de proyección: ciérrala y vuelve a intentarlo.";
+                problem = en ? "A projection output was opened: close it and try again."
+                             : "Se abrió una salida de proyección: ciérrala y vuelve a intentarlo.";
             } else if (!file.empty()) {
                 (*locked)->set_update_stage(2);
-                (*locked)->set_update_detail("Instalando. ProyecThor se cerrará y volverá a abrirse.");
+                (*locked)->set_update_detail(en ? "Installing. ProyecThor will close and reopen."
+                                                : "Instalando. ProyecThor se cerrará y volverá a abrirse.");
                 if (ProyecThor::Update::LaunchInstaller(file, problem)) {
                     // Margen para que se vea el mensaje; el estado se guarda al salir.
                     slint::Timer::single_shot(std::chrono::milliseconds(1200), [this]() {
@@ -12744,8 +12767,11 @@ void SlintApp::RefreshAllLibraryViewsAfterMutation(int kind, const std::string& 
 void SlintApp::LoadChangelogText() {
     std::ostringstream oss;
     const auto& reg = ProyecThor::UI::GetPatchNotesRegistry();
+    const bool en = (m_UiLanguage == "en");
     for (size_t i = 0; i < std::min<size_t>(5, reg.size()); ++i) {
-        oss << "=== " << reg[i].modalBadge << " ===\n" << reg[i].summary << "\n\n";
+        const bool hasEn = en && reg[i].summaryEn[0] != '\0';
+        oss << "=== " << (hasEn ? reg[i].modalBadgeEn : reg[i].modalBadge) << " ===\n"
+            << (hasEn ? reg[i].summaryEn : reg[i].summary) << "\n\n";
     }
     m_Main->set_changelog_text(slint::SharedString(oss.str()));
 }

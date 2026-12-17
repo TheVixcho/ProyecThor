@@ -980,7 +980,18 @@ jobs:
               on { print }
             ' CHANGELOG.md > changelog_section.md || true
             if [ -s changelog_section.md ]; then
-              { echo ""; echo "### Novedades"; cat changelog_section.md; echo ""; } >> release_notes.md
+              { echo ""; echo "### Novedades"; echo "<!--notes:es-->"; cat changelog_section.md; echo "<!--/notes-->"; echo ""; } >> release_notes.md
+            fi
+          fi
+          # Misma sección en inglés (CHANGELOG.en.md); la app elige la del idioma del usuario.
+          if [ -f CHANGELOG.en.md ]; then
+            awk -v v="${FULL_VER}" '
+              $0 ~ "^## \\[" v "\\]" { on = 1; next }
+              on && /^## \[/ { exit }
+              on { print }
+            ' CHANGELOG.en.md > changelog_section_en.md || true
+            if [ -s changelog_section_en.md ]; then
+              { echo "### What's new"; echo "<!--notes:en-->"; cat changelog_section_en.md; echo "<!--/notes-->"; echo ""; } >> release_notes.md
             fi
           fi
           echo "### Commits desde el lanzamiento anterior" >> release_notes.md

@@ -1380,3 +1380,1146 @@ msgstr "Full-Screen Stage Display"
 
 msgid "Abre la ventana de escenario cubriendo todo su monitor asignado sin bordes (Esc para salir)"
 msgstr "Opens the stage window covering its assigned monitor borderless (Esc to exit)"
+
+msgid "A la cola"
+msgstr "To queue"
+
+msgid "ACCIONES"
+msgstr "ACTIONS"
+
+msgid "Aa Bb Cc\nEjemplo"
+msgstr "Aa Bb Cc\nExample"
+
+msgid "Abrir el Stage Display (monitor del escenario)"
+msgstr "Open the Stage Display (stage monitor)"
+
+msgid "Abrir la salida Público (proyector)"
+msgstr "Open the Audience output (projector)"
+
+msgid "Abrir puertos del firewall"
+msgstr "Open firewall ports"
+
+msgid "Abrir página de descarga"
+msgstr "Open download page"
+
+msgid "Actualizar Pantalla"
+msgstr "Refresh screens"
+
+msgid "Actualizar ahora"
+msgstr "Update now"
+
+msgid "Actualizar…"
+msgstr "Update…"
+
+msgid "Además de la carpeta interna de fondos (assets/backgrounds), las carpetas que agregues aquí se escanearán automáticamente como fondos de video/imagen."
+msgstr "In addition to the built-in backgrounds folder (assets/backgrounds), the folders you add here are scanned automatically as video/image backgrounds."
+
+msgid "Además de las carpetas internas (Videos e Imágenes), las carpetas que agregues aquí se escanearán automáticamente en la pestaña Multimedia."
+msgstr "In addition to the built-in folders (Videos and Images), the folders you add here are scanned automatically in the Media tab."
+
+msgid "Además de las carpetas internas de canciones, las carpetas que agregues aquí se escanearán automáticamente en la pestaña Canciones."
+msgstr "In addition to the built-in song folders, the folders you add here are scanned automatically in the Songs tab."
+
+msgid "Agregar elemento"
+msgstr "Add element"
+
+msgid "Ajustes"
+msgstr "Settings"
+
+msgid "Ajustes, la salida Público y los controles de la Barra En Vivo (Quitar, Congelar, Borrar todo) siempre están visibles por seguridad en vivo."
+msgstr "Settings, the Audience output and the Live Bar controls (Remove, Freeze, Clear all) are always visible for live safety."
+
+msgid "Aleatorio"
+msgstr "Random"
+
+msgid "Animaciones de la interfaz"
+msgstr "Interface animations"
+
+msgid "Animación"
+msgstr "Animation"
+
+msgid "Archivo"
+msgstr "File"
+
+msgid "Arrastra las esquinas en el lienzo para redimensionar (próximamente)."
+msgstr "Drag the corners on the canvas to resize (coming soon)."
+
+msgid "Así se verá el aviso"
+msgstr "This is how the alert will look"
+
+msgid "Atajos de teclado"
+msgstr "Keyboard shortcuts"
+
+msgid "Atajos de teclado…"
+msgstr "Keyboard shortcuts…"
+
+msgid "Aviso"
+msgstr "Alert"
+
+msgid "Avisos"
+msgstr "Alerts"
+
+msgid "Avisos…"
+msgstr "Alerts…"
+
+msgid "Ayuda"
+msgstr "Help"
+
+msgid "Azul"
+msgstr "Blue"
+
+msgid "Añade canciones con «Cola» o envía una playlist."
+msgstr "Add songs with “Queue” or send a playlist."
+
+msgid "Añadir a la cola"
+msgstr "Add to queue"
+
+msgid "Añadir carpeta"
+msgstr "Add folder"
+
+msgid "Añadir carpeta de canciones…"
+msgstr "Add songs folder…"
+
+msgid "Añadir carpeta de fondos…"
+msgstr "Add backgrounds folder…"
+
+msgid "Añadir carpeta de música…"
+msgstr "Add music folder…"
+
+msgid "Añadir carpeta multimedia…"
+msgstr "Add media folder…"
+
+msgid "Añadir selección a la cola"
+msgstr "Add selection to queue"
+
+msgid "Aún no has proyectado versículos en esta sesión."
+msgstr "You haven't projected any verses in this session yet."
+
+msgid "Aún no hay canciones"
+msgstr "No songs yet"
+
+msgid "Aún no hay cultos guardados."
+msgstr "No saved services yet."
+
+msgid "Aún no hay documentos"
+msgstr "No documents yet"
+
+msgid "Aún no hay multimedia"
+msgstr "No media yet"
+
+msgid "Aún no hay música"
+msgstr "No music yet"
+
+msgid "Aún no hay overlays. Pulsa 'Nuevo'."
+msgstr "No overlays yet. Press 'New'."
+
+msgid "Aún no hay plantillas. Prepara una cola tipo (bienvenida, alabanza, anuncios…) y guárdala «Como plantilla»."
+msgstr "No templates yet. Prepare a typical queue (welcome, worship, announcements…) and save it “As template”."
+
+msgid "Aún no tienes favoritos"
+msgstr "You have no favorites yet"
+
+msgid "BLOQUEADO"
+msgstr "LOCKED"
+
+msgid "Biblioteca sincronizada"
+msgstr "Library synced"
+
+msgid "Bloqueado"
+msgstr "Locked"
+
+msgid "Bloquear"
+msgstr "Lock"
+
+msgid "Bloquear salida"
+msgstr "Lock output"
+
+msgid "Borrar todo"
+msgstr "Clear all"
+
+msgid "Buscar Smart TVs"
+msgstr "Search for Smart TVs"
+
+msgid "Buscar actualizaciones"
+msgstr "Check for updates"
+
+msgid "Buscar en toda la biblioteca: canciones, Biblia, videos, música, PDF, web"
+msgstr "Search the whole library: songs, Bible, videos, music, PDF, web"
+
+msgid "Buscar música..."
+msgstr "Search music..."
+
+msgid "Buscar palabra en toda la Biblia… (amor, \"luz del mundo\")"
+msgstr "Search for a word in the whole Bible… (love, \"light of the world\")"
+
+msgid "Búsqueda por palabra"
+msgstr "Word search"
+
+msgid "CARPETAS DE ESCANEO DE BACKGROUNDS"
+msgstr "BACKGROUND SCAN FOLDERS"
+
+msgid "CARPETAS DE ESCANEO DE LETRAS"
+msgstr "LYRICS SCAN FOLDERS"
+
+msgid "CARPETAS DE ESCANEO DE MULTIMEDIA"
+msgstr "MEDIA SCAN FOLDERS"
+
+msgid "COLECCIONES"
+msgstr "COLLECTIONS"
+
+msgid "Cambia dónde van la Biblioteca, el Contenido y la Vista previa. En la pestaña Biblia se mantiene la disposición clásica."
+msgstr "Change where the Library, the Content and the Preview go. The Bible tab keeps the classic layout."
+
+msgid "Capa personalizada: combina texto, imágenes PNG y relojes sobre un lienzo 16:9"
+msgstr "Custom layer: combine text, PNG images and clocks on a 16:9 canvas"
+
+msgid "Capas del overlay"
+msgstr "Overlay layers"
+
+msgid "Capilla"
+msgstr "Chapel"
+
+msgid "Captura"
+msgstr "Capture"
+
+msgid "Captura y cámaras"
+msgstr "Capture and cameras"
+
+msgid "Capturadora / cámara"
+msgstr "Capture card / camera"
+
+msgid "Capítulo"
+msgstr "Chapter"
+
+msgid "Capítulos"
+msgstr "Chapters"
+
+msgid "Cargar HTML"
+msgstr "Load HTML"
+
+msgid "Carpeta"
+msgstr "Folder"
+
+msgid "Carpeta vacía. Pulsa «Importar» o «Carpeta» para organizar tus fondos."
+msgstr "Empty folder. Press “Import” or “Folder” to organize your backgrounds."
+
+msgid "Catedral"
+msgstr "Cathedral"
+
+msgid "Celular…"
+msgstr "Phone…"
+
+msgid "Chat LAN"
+msgstr "LAN Chat"
+
+msgid "Chat…"
+msgstr "Chat…"
+
+msgid "Citas del sermón"
+msgstr "Sermon quotes"
+
+msgid "Clic: proyectar · Mayús/Ctrl+clic o Mayús+↑↓: varios · lápiz: corregir · ★ favorito"
+msgstr "Click: project · Shift/Ctrl+click or Shift+↑↓: several · pencil: correct · ★ favorite"
+
+msgid "Clásica"
+msgstr "Classic"
+
+msgid "Cola"
+msgstr "Queue"
+
+msgid "Cola de servicio"
+msgstr "Service queue"
+
+msgid "Color"
+msgstr "Color"
+
+msgid "Color del texto"
+msgstr "Text color"
+
+msgid "Comenzamos en 5 minutos"
+msgstr "We start in 5 minutes"
+
+msgid "Como plantilla"
+msgstr "As template"
+
+msgid "Comparte tu proyección a OBS, otra PC, Smart TV o celular en la misma red"
+msgstr "Share your projection to OBS, another PC, a Smart TV or a phone on the same network"
+
+msgid "Comunidad en Discord"
+msgstr "Discord community"
+
+msgid "Congelado"
+msgstr "Frozen"
+
+msgid "Congelar"
+msgstr "Freeze"
+
+msgid "Congelar salida"
+msgstr "Freeze output"
+
+msgid "Consejo: escribe varias palabras para encontrar versículos que las contengan todas, o elige «Frase exacta». No importan los acentos."
+msgstr "Tip: type several words to find verses that contain all of them, or choose “Exact phrase”. Accents don't matter."
+
+msgid "Consola de diagnóstico"
+msgstr "Diagnostics console"
+
+msgid "Contenido al medio"
+msgstr "Content in the middle"
+
+msgid "Control de Biblia desde el celular"
+msgstr "Bible control from your phone"
+
+msgid "Control desde el celular"
+msgstr "Control from your phone"
+
+msgid "Control remoto de Biblia"
+msgstr "Bible remote control"
+
+msgid "Copiar enlace LAN"
+msgstr "Copy LAN link"
+
+msgid "Corregir versículo"
+msgstr "Correct verse"
+
+msgid "Crea tu primera canción o importa archivos .txt."
+msgstr "Create your first song or import .txt files."
+
+msgid "Créalos desde el botón Estilos de la barra superior."
+msgstr "Create them from the Styles button in the top bar."
+
+msgid "Cualquier dispositivo en tu red ya puede ver la proyección"
+msgstr "Any device on your network can now see the projection"
+
+msgid "Cuan grande es Dios\nCántale cuan grande es Dios"
+msgstr "How great is our God\nSing how great is our God"
+
+msgid "Cuenta ascendente"
+msgstr "Count up"
+
+msgid "Cuenta regresiva"
+msgstr "Countdown"
+
+msgid "Culto abierto: {}"
+msgstr "Service open: {}"
+
+msgid "Cultos guardados"
+msgstr "Saved services"
+
+msgid "Cultos y plantillas"
+msgstr "Services and templates"
+
+msgid "Cultos y plantillas…"
+msgstr "Services and templates…"
+
+msgid "Cómo está organizada la pantalla"
+msgstr "How the screen is organized"
+
+msgid "DISEÑO"
+msgstr "DESIGN"
+
+msgid "DISEÑO, SALIDAS Y BARRA SUPERIOR"
+msgstr "DESIGN, OUTPUTS AND TOP BAR"
+
+msgid "DISPOSICIÓN DE PANELES"
+msgstr "PANEL LAYOUT"
+
+msgid "Deja la Vista en vivo fija como panel encima de Contenido"
+msgstr "Keep the Live view pinned as a panel above Content"
+
+msgid "Descargando actualización"
+msgstr "Downloading update"
+
+msgid "Deslizar"
+msgstr "Slide"
+
+msgid "Desmarcar"
+msgstr "Unselect"
+
+msgid "Desplegar todas las secciones"
+msgstr "Expand all sections"
+
+msgid "Detener transmisión"
+msgstr "Stop streaming"
+
+msgid "Dibuja la interfaz sin usar la tarjeta gráfica, para equipos con drivers antiguos o con fallos. Se aplica al reiniciar ProyecThor."
+msgstr "Draws the interface without using the graphics card, for machines with old or faulty drivers. Applied when ProyecThor restarts."
+
+msgid "Diseño › Estilos"
+msgstr "Design › Styles"
+
+msgid "Diseño › Overlays"
+msgstr "Design › Overlays"
+
+msgid "Diseño › Shaders y EQ"
+msgstr "Design › Shaders and EQ"
+
+msgid "Diseño › Transiciones"
+msgstr "Design › Transitions"
+
+msgid "Documentos › Navegador"
+msgstr "Documents › Browser"
+
+msgid "Documentos › PDF e imágenes"
+msgstr "Documents › PDF and images"
+
+msgid "Duplicar elemento"
+msgstr "Duplicate element"
+
+msgid "Eco"
+msgstr "Echo"
+
+msgid "Ecualizador"
+msgstr "Equalizer"
+
+msgid "Editar canción seleccionada"
+msgstr "Edit selected song"
+
+msgid "Editor de Overlays"
+msgstr "Overlay Editor"
+
+msgid "Efectos"
+msgstr "Effects"
+
+msgid "Ej.: Domingo 10:00, Santa Cena, Jóvenes…"
+msgstr "E.g.: Sunday 10:00, Communion, Youth…"
+
+msgid "Elige qué secciones aparecen en la isla superior y qué botones en la barra superior."
+msgstr "Choose which sections appear in the top island and which buttons in the top bar."
+
+msgid "Elige un libro y un capítulo, o escribe una cita arriba (ej. Juan 3:16)."
+msgstr "Pick a book and a chapter, or type a reference above (e.g. John 3:16)."
+
+msgid "En Contenido › Overlays, pulsa + para añadirlos."
+msgstr "In Content › Overlays, press + to add them."
+
+msgid "En Multimedia, usa «Cola videos» para encolarlos."
+msgstr "In Media, use “Queue videos” to queue them."
+
+msgid "En Vivo"
+msgstr "Live"
+
+msgid "En Vivo · Congelado"
+msgstr "Live · Frozen"
+
+msgid "En tu versión instalada"
+msgstr "In your installed version"
+
+msgid "En vivo › Avisos"
+msgstr "Live › Alerts"
+
+msgid "En vivo › Pads"
+msgstr "Live › Pads"
+
+msgid "Ensanchado"
+msgstr "Widened"
+
+msgid "Enviar a: solo LAN"
+msgstr "Send to: LAN only"
+
+msgid "Enviar a: solo Público"
+msgstr "Send to: Audience only"
+
+msgid "Enviar a: solo Stage"
+msgstr "Send to: Stage only"
+
+msgid "Enviar a: todas las pantallas"
+msgstr "Send to: all screens"
+
+msgid "Enviar solo al Stage"
+msgstr "Send to Stage only"
+
+msgid "Escalado y FSR…"
+msgstr "Scaling and FSR…"
+
+msgid "Escalado: Estirar (FSR)"
+msgstr "Scaling: Stretch (FSR)"
+
+msgid "Escalado: Original (FSR)"
+msgstr "Scaling: Original (FSR)"
+
+msgid "Escalado: Recortar / Llenar (FSR)"
+msgstr "Scaling: Crop / Fill (FSR)"
+
+msgid "Escanea con el celular"
+msgstr "Scan with your phone"
+
+msgid "Escanear bibliotecas"
+msgstr "Scan libraries"
+
+msgid "Escribe el aviso… (Intro lo muestra en Público)"
+msgstr "Type the alert… (Enter shows it on Audience)"
+
+msgid "Escribe o pega las citas que pidan…\n\nJn 3:16, Ro 8:28-30\ny luego Sal 23:1-4\n\nCada cita pasa sola a la cola de servicio. Puedes añadir notas alrededor."
+msgstr "Type or paste the quotes being requested…\n\nJn 3:16, Ro 8:28-30\nthen Ps 23:1-4\n\nEach quote goes to the service queue on its own. You can add notes around them."
+
+msgid "Escribe una dirección https:// arriba, selecciona un HTML o marcador a la izquierda,\no pulsa 'Cargar HTML' para abrir presentaciones web interactivas y mostrarlas en pantalla."
+msgstr "Type an https:// address above, select an HTML or bookmark on the left,\nor press 'Load HTML' to open interactive web presentations and show them on screen."
+
+msgid "Espejo"
+msgstr "Mirror"
+
+msgid "Esta colección está vacía"
+msgstr "This collection is empty"
+
+msgid "Estilo del aviso"
+msgstr "Alert style"
+
+msgid "Estilos de texto"
+msgstr "Text styles"
+
+msgid "Estilos, Shaders y Transiciones"
+msgstr "Styles, Shaders and Transitions"
+
+msgid "Extra"
+msgstr "Extra"
+
+msgid "Favorito"
+msgstr "Favorite"
+
+msgid "Favoritos"
+msgstr "Favorites"
+
+msgid "Fijo"
+msgstr "Fixed"
+
+msgid "Filtrar libros… (ro, 1 co, sal)"
+msgstr "Filter books… (ro, 1 co, ps)"
+
+msgid "Frase exacta"
+msgstr "Exact phrase"
+
+msgid "Frecuentes"
+msgstr "Frequent"
+
+msgid "Fuerte"
+msgstr "Strong"
+
+msgid "Guarda la cola actual (letras, vídeos y overlays) para reutilizarla."
+msgstr "Save the current queue (lyrics, videos and overlays) to reuse it."
+
+msgid "Guardar corrección"
+msgstr "Save correction"
+
+msgid "Guardar culto"
+msgstr "Save service"
+
+msgid "Guardar versículo en favoritos"
+msgstr "Save verse to favorites"
+
+msgid "Guía rápida"
+msgstr "Quick guide"
+
+msgid "Haz clic en una tecla para cambiarla y pulsa la combinación nueva. Esc cancela."
+msgstr "Click a key to change it, then press the new combination. Esc cancels."
+
+msgid "Herramientas"
+msgstr "Tools"
+
+msgid "Historial"
+msgstr "History"
+
+msgid "Hora en vivo"
+msgstr "Live clock"
+
+msgid "Imagen"
+msgstr "Image"
+
+msgid "Importa archivos de audio o añade la carpeta donde guardas tu música."
+msgstr "Import audio files or add the folder where you keep your music."
+
+msgid "Importa archivos o crea una canción para empezar."
+msgstr "Import files or create a song to get started."
+
+msgid "Importa archivos para empezar."
+msgstr "Import files to get started."
+
+msgid "Importar Biblia…"
+msgstr "Import Bible…"
+
+msgid "Importar archivo"
+msgstr "Import file"
+
+msgid "Importar archivo…"
+msgstr "Import file…"
+
+msgid "Importar documento / PDF…"
+msgstr "Import document / PDF…"
+
+msgid "Importar fondo…"
+msgstr "Import background…"
+
+msgid "Importar música…"
+msgstr "Import music…"
+
+msgid "Importar overlay PNG…"
+msgstr "Import PNG overlay…"
+
+msgid "Iniciar la transmisión LAN"
+msgstr "Start the LAN stream"
+
+msgid "Iniciar transmisión"
+msgstr "Start streaming"
+
+msgid "Instalando actualización"
+msgstr "Installing update"
+
+msgid "Intensidad"
+msgstr "Intensity"
+
+msgid "Ir"
+msgstr "Go"
+
+msgid "Ir a pasaje… (Je 1:4, Jn 3:16-18, 1 Co 13)"
+msgstr "Go to passage… (Jer 1:4, John 3:16-18, 1 Cor 13)"
+
+msgid "La cola está vacía"
+msgstr "The queue is empty"
+
+msgid "La corrección se guarda aparte del archivo de la Biblia y se aplica cada vez que la cargues. Puedes restaurar el texto original cuando quieras."
+msgstr "The correction is saved separately from the Bible file and applied every time you load it. You can restore the original text whenever you want."
+
+msgid "Letras"
+msgstr "Lyrics"
+
+msgid "Letrero"
+msgstr "Sign"
+
+msgid "Liberar memoria caché"
+msgstr "Free cache memory"
+
+msgid "Lienzo 16:9 — agrega elementos desde la izquierda"
+msgstr "16:9 canvas — add elements from the left"
+
+msgid "Lienzo vacío. Agrega texto, una imagen PNG o un reloj."
+msgstr "Empty canvas. Add text, a PNG image or a clock."
+
+msgid "Limpiar búsqueda"
+msgstr "Clear search"
+
+msgid "Luces OSC…"
+msgstr "OSC lights…"
+
+msgid "Luces ambientales con la música"
+msgstr "Ambient lights with the music"
+
+msgid "Marca con la estrella cualquier canción, vídeo, música o documento para tenerlo a mano aquí."
+msgstr "Star any song, video, music or document to keep it at hand here."
+
+msgid "Marca resultados (casilla o Ctrl+clic) para añadirlos a la cola"
+msgstr "Mark results (checkbox or Ctrl+click) to add them to the queue"
+
+msgid "Marcar todos"
+msgstr "Mark all"
+
+msgid "Media"
+msgstr "Media"
+
+msgid "Menú"
+msgstr "Menu"
+
+msgid "Min"
+msgstr "Min"
+
+msgid "Minimizar la Barra En Vivo"
+msgstr "Minimize the Live Bar"
+
+msgid "Modo de reloj"
+msgstr "Clock mode"
+
+msgid "Modo rendimiento"
+msgstr "Performance mode"
+
+msgid "Mostrar aviso en Público"
+msgstr "Show alert on Audience"
+
+msgid "Mostrar en Público"
+msgstr "Show on Audience"
+
+msgid "Más tarde"
+msgstr "Later"
+
+msgid "Nada de este tipo"
+msgstr "Nothing of this kind"
+
+msgid "Navegador"
+msgstr "Browser"
+
+msgid "Navegador de ProyecThor (HTML y Sitios HTTPS)"
+msgstr "ProyecThor Browser (HTML and HTTPS sites)"
+
+msgid "Ningún libro coincide."
+msgstr "No book matches."
+
+msgid "No hay coincidencias en este ámbito. Prueba con «Toda la Biblia» o con «Todas las palabras»."
+msgstr "No matches in this scope. Try “Whole Bible” or “All words”."
+
+msgid "No se pudo actualizar"
+msgstr "Update failed"
+
+msgid "No tienes estilos guardados todavía.\nPulsa '+ Crear Nuevo Estilo' para abrir el editor completo y diseñar tu primer estilo."
+msgstr "You have no saved styles yet.\nPress '+ Create New Style' to open the full editor and design your first style."
+
+msgid "Nombre"
+msgstr "Name"
+
+msgid "Nombre del overlay"
+msgstr "Overlay name"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Notas"
+msgstr "Notes"
+
+msgid "Novedades"
+msgstr "What's New"
+
+msgid "Novedades de la versión"
+msgstr "What's new in this version"
+
+msgid "Novedades — hay una versión nueva"
+msgstr "What's New — a new version is available"
+
+msgid "Nueva canción"
+msgstr "New song"
+
+msgid "Nueva versión"
+msgstr "New version"
+
+msgid "Nueva versión disponible"
+msgstr "New version available"
+
+msgid "Nuevo"
+msgstr "New"
+
+msgid "Nuevo culto vacío"
+msgstr "New empty service"
+
+msgid "Nuevo estilo de texto…"
+msgstr "New text style…"
+
+msgid "Nuevo overlay de reloj…"
+msgstr "New clock overlay…"
+
+msgid "Nuevo overlay en lienzo…"
+msgstr "New canvas overlay…"
+
+msgid "Opciones avanzadas de red (IP y puerto)"
+msgstr "Advanced network options (IP and port)"
+
+msgid "Oscuro"
+msgstr "Dark"
+
+msgid "Overlays guardados"
+msgstr "Saved overlays"
+
+msgid "Overlays y relojes"
+msgstr "Overlays and clocks"
+
+msgid "PDF / Imágenes"
+msgstr "PDF / Images"
+
+msgid "Pads de escena"
+msgstr "Scene pads"
+
+msgid "Pantallas y salas"
+msgstr "Screens and rooms"
+
+msgid "Pantallas y salas…"
+msgstr "Screens and rooms…"
+
+msgid "Pega una ruta (ej. /home/usuario/Fondos)..."
+msgstr "Paste a path (e.g. /home/user/Backgrounds)..."
+
+msgid "Pega una ruta (ej. /home/usuario/Letras)..."
+msgstr "Paste a path (e.g. /home/user/Lyrics)..."
+
+msgid "Pega una ruta (ej. /home/usuario/Videos)..."
+msgstr "Paste a path (e.g. /home/user/Videos)..."
+
+msgid "Plantillas"
+msgstr "Templates"
+
+msgid "Playlist vacía"
+msgstr "Empty playlist"
+
+msgid "Por favor, silencien sus teléfonos"
+msgstr "Please silence your phones"
+
+msgid "Posición"
+msgstr "Position"
+
+msgid "Preferencias de Usuario"
+msgstr "User Preferences"
+
+msgid "Propiedades"
+msgstr "Properties"
+
+msgid "Proyección"
+msgstr "Projection"
+
+msgid "Proyectar"
+msgstr "Project"
+
+msgid "Proyectar Web"
+msgstr "Project Web"
+
+msgid "Proyectar juntos"
+msgstr "Project together"
+
+msgid "Prueba con otro término de búsqueda."
+msgstr "Try another search term."
+
+msgid "Prueba con otro término o cambia el filtro."
+msgstr "Try another term or change the filter."
+
+msgid "Puedes desactivar las transparencias, los brillos o las animaciones si prefieres un estilo sólido o para ahorrar recursos en PCs modestas."
+msgstr "You can turn off transparency, glows or animations if you prefer a solid style or to save resources on modest PCs."
+
+msgid "Pulsa la nueva combinación de teclas… (Esc para cancelar)"
+msgstr "Press the new key combination… (Esc to cancel)"
+
+msgid "Pulsa una tecla…"
+msgstr "Press a key…"
+
+msgid "Pulsa «Todo» para ver toda la multimedia."
+msgstr "Press “All” to see all the media."
+
+msgid "Pulsa «Ver todas», elige una canción y usa «A Playlist»."
+msgstr "Press “View all”, choose a song and use “To Playlist”."
+
+msgid "Pulso"
+msgstr "Pulse"
+
+msgid "Página web en la red local para avanzar o retroceder versículos, cambiar de versión, elegir libro y capítulo o buscar citas y palabras. Usa el mismo PIN de arriba."
+msgstr "Web page on the local network to move verses forward or back, change version, pick book and chapter, or search for quotes and words. Uses the same PIN as above."
+
+msgid "Quitar aviso"
+msgstr "Remove alert"
+
+msgid "Quitar avisos"
+msgstr "Remove alerts"
+
+msgid "Quitar fondo"
+msgstr "Remove background"
+
+msgid "Quitar overlay"
+msgstr "Remove overlay"
+
+msgid "Quitar texto"
+msgstr "Remove text"
+
+msgid "Recargar biblioteca"
+msgstr "Reload library"
+
+msgid "Recientes"
+msgstr "Recent"
+
+msgid "Red"
+msgstr "Network"
+
+msgid "Red y Smart TV"
+msgstr "Network and Smart TV"
+
+msgid "Red › Celular"
+msgstr "Network › Phone"
+
+msgid "Red › Chat"
+msgstr "Network › Chat"
+
+msgid "Red › Luces OSC"
+msgstr "Network › OSC lights"
+
+msgid "Red › Transmisión LAN"
+msgstr "Network › LAN stream"
+
+msgid "Reloj"
+msgstr "Clock"
+
+msgid "Renderizador por software"
+msgstr "Software renderer"
+
+msgid "Reproducir"
+msgstr "Play"
+
+msgid "Resplandores que laten con los graves, medios y agudos mientras suena música. Se apagan en modo rendimiento"
+msgstr "Glows that pulse with the bass, mids and treble while music plays. They turn off in performance mode"
+
+msgid "Restaurar original"
+msgstr "Restore original"
+
+msgid "Restaurar predeterminados"
+msgstr "Restore defaults"
+
+msgid "Reverb"
+msgstr "Reverb"
+
+msgid "Reverb simulada por ecos tempranos; el tamaño de sala cambia la profundidad. Los efectos se aplican solo a la música."
+msgstr "Simulated reverb using early echoes; room size changes the depth. Effects apply to music only."
+
+msgid "SALIDAS"
+msgstr "OUTPUTS"
+
+msgid "SECCIONES EN LA ISLA SUPERIOR"
+msgstr "SECTIONS IN THE TOP ISLAND"
+
+msgid "Sala"
+msgstr "Room"
+
+msgid "Salida Público (proyector)"
+msgstr "Audience output (projector)"
+
+msgid "Salida Público EN VIVO — clic para cerrarla"
+msgstr "Audience output LIVE — click to close it"
+
+msgid "Salidas › Captura"
+msgstr "Outputs › Capture"
+
+msgid "Salidas › Pantallas y salas"
+msgstr "Outputs › Screens and rooms"
+
+msgid "Salidas › Tiles"
+msgstr "Outputs › Tiles"
+
+msgid "Se envía a las pantallas elegidas en Proyección › Enviar a (ahora: {})."
+msgstr "Sent to the screens chosen in Projection › Send to (now: {})."
+
+msgid "Se solicita la presencia de: "
+msgstr "Please come to: "
+
+msgid "Secciones y barra superior"
+msgstr "Sections and top bar"
+
+msgid "Selecciona un documento PDF o imagen a la izquierda.\nCada página aparecerá aquí lista para proyectar con un clic."
+msgstr "Select a PDF document or image on the left.\nEach page will appear here ready to project with one click."
+
+msgid "Selecciona un elemento en el lienzo o en la lista de capas para editar sus propiedades."
+msgstr "Select an element on the canvas or in the layer list to edit its properties."
+
+msgid "Shaders y EQ"
+msgstr "Shaders and EQ"
+
+msgid "Si eliges una combinación que ya usa otra acción, se le quita a esa acción. Los atajos funcionan en toda la aplicación salvo mientras escribes en un campo de texto."
+msgstr "If you pick a combination already used by another action, it is removed from that action. Shortcuts work throughout the app except while typing in a text field."
+
+msgid "Sin asignar"
+msgstr "Unassigned"
+
+msgid "Sin favoritos aún. Pasa el ratón por un versículo y pulsa ★."
+msgstr "No favorites yet. Hover a verse and press ★."
+
+msgid "Sin notas publicadas para esta versión."
+msgstr "No notes published for this version."
+
+msgid "Sin overlays en cola"
+msgstr "No overlays queued"
+
+msgid "Sin overlays. Pulsa «Crear» para diseñar un reloj, temporizador o texto, o «Importar» para un PNG."
+msgstr "No overlays. Press “Create” to design a clock, timer or text, or “Import” for a PNG."
+
+msgid "Sin resultados"
+msgstr "No results"
+
+msgid "Sin resultados para"
+msgstr "No results for"
+
+msgid "Sin resultados para esa búsqueda"
+msgstr "No results for that search"
+
+msgid "Sin videos en cola"
+msgstr "No videos queued"
+
+msgid "Sitio web"
+msgstr "Website"
+
+msgid "Solo escaneando carpetas internas de Videos e Imágenes por defecto."
+msgstr "Only scanning the built-in Videos and Images folders by default."
+
+msgid "Solo escaneando carpetas internas de canciones por defecto."
+msgstr "Only scanning the built-in song folders by default."
+
+msgid "Solo escaneando la carpeta interna de fondos por defecto (assets/backgrounds)."
+msgstr "Only scanning the built-in backgrounds folder by default (assets/backgrounds)."
+
+msgid "Stage Display activo — clic para cerrarlo"
+msgstr "Stage Display active — click to close it"
+
+msgid "Suave"
+msgstr "Soft"
+
+msgid "Sync Vivo: OFF"
+msgstr "Live Sync: OFF"
+
+msgid "Sync Vivo: ON"
+msgstr "Live Sync: ON"
+
+msgid "Texto"
+msgstr "Text"
+
+msgid "Texto original"
+msgstr "Original text"
+
+msgid "Tiles (pantalla dividida)…"
+msgstr "Tiles (split screen)…"
+
+msgid "Toda la Biblia"
+msgstr "Whole Bible"
+
+msgid "Todas las palabras"
+msgstr "All words"
+
+msgid "Todas las secciones"
+msgstr "All sections"
+
+msgid "Todo"
+msgstr "All"
+
+msgid "Transiciones de menús, botones y paneles. Desactívalas en equipos de gama baja (no afecta a las transiciones de la proyección)"
+msgstr "Transitions of menus, buttons and panels. Turn them off on low-end machines (does not affect projection transitions)"
+
+msgid "Transmisión LAN"
+msgstr "LAN stream"
+
+msgid "Transmisión LAN activa"
+msgstr "LAN stream active"
+
+msgid "Transmisión LAN activa — clic para detenerla"
+msgstr "LAN stream active — click to stop it"
+
+msgid "Transmisión LAN apagada"
+msgstr "LAN stream off"
+
+msgid "Transmisión LAN y Smart TV…"
+msgstr "LAN stream and Smart TV…"
+
+msgid "Urgente"
+msgstr "Urgent"
+
+msgid "Usar"
+msgstr "Use"
+
+msgid "Vaciar cola de letras"
+msgstr "Clear lyrics queue"
+
+msgid "Vehículo mal estacionado: "
+msgstr "Badly parked vehicle: "
+
+msgid "Ver"
+msgstr "View"
+
+msgid "Ver todas"
+msgstr "View all"
+
+msgid "Ver todo"
+msgstr "See all"
+
+msgid "Videos"
+msgstr "Videos"
+
+msgid "Vista en vivo"
+msgstr "Live view"
+
+msgid "Vista en vivo fija en la columna derecha"
+msgstr "Live view pinned in the right column"
+
+msgid "Vista fija"
+msgstr "Pinned view"
+
+msgid "Vista previa"
+msgstr "Preview"
+
+msgid "Vista previa siempre visible"
+msgstr "Always-visible preview"
+
+msgid "Volver al capítulo"
+msgstr "Back to chapter"
+
+msgid "Vuelve a mostrar todas las secciones y botones estándar"
+msgstr "Shows all standard sections and buttons again"
+
+msgid "Vídeo"
+msgstr "Video"
+
+msgid "diapositiva"
+msgstr "slide"
+
+msgid "elemento"
+msgstr "item"
+
+msgid "elementos"
+msgstr "items"
+
+msgid "https://... o archivo .html/.htm"
+msgstr "https://... or .html/.htm file"
+
+msgid "marcados"
+msgstr "marked"
+
+msgid "mostrando"
+msgstr "showing"
+
+msgid "por defecto: {}"
+msgstr "default: {}"
+
+msgid "resultados para"
+msgstr "results for"
+
+msgid "sala extra"
+msgstr "extra room"
+
+msgid "todas"
+msgstr "all"
+
+msgid "versículo"
+msgstr "verse"
+
+msgid "versículos"
+msgstr "verses"
+
+msgid "¡Bienvenidos!"
+msgstr "Welcome!"
+
+msgid "¿Eliminar?"
+msgstr "Delete?"
+
+msgid "Ámbar"
+msgstr "Amber"
+
+msgid "• Atajos: F1 texto · F2 fondo · F3 overlay · F4 congelar · F5 borrar todo · Ctrl+1…9 secciones. Cámbialos en Herramientas › Atajos de teclado."
+msgstr "• Shortcuts: F1 text · F2 background · F3 overlay · F4 freeze · F5 clear all · Ctrl+1…9 sections. Change them in Tools › Keyboard shortcuts."
+
+msgid "• Barra En Vivo (abajo): Anterior/Siguiente, Quitar texto, fondo u overlay, Congelar y Borrar todo, siempre visibles."
+msgstr "• Live Bar (bottom): Previous/Next, Remove text, background or overlay, Freeze and Clear all, always visible."
+
+msgid "• Barra superior derecha: abre/cierra Público, Stage y LAN; escalado/FSR, Ko-fi y Ajustes."
+msgstr "• Top bar, right: opens/closes Audience, Stage and LAN; scaling/FSR, Ko-fi and Settings."
+
+msgid "• Escanear bibliotecas (Archivo › Escanear, Ctrl+R): úsalo cuando agregues archivos a mano a tus carpetas."
+msgstr "• Scan libraries (File › Scan, Ctrl+R): use it when you add files to your folders by hand."
+
+msgid "• Freeze (❄): congela la ventana secundaria (texto, vídeo, fondos y alertas) mientras preparas lo siguiente."
+msgstr "• Freeze (❄): freezes the secondary window (text, video, backgrounds and alerts) while you prepare what's next."
+
+msgid "• Isla de secciones (arriba): Biblioteca, Canciones, Biblia, Multimedia, Música y Documentos a un clic; «Más ⌄» (Ctrl+B) despliega Diseño (Estilos, Transiciones, Shaders, Overlays), Salidas (Pantallas, Tiles, Red, Captura) y En vivo (Avisos, Pads)."
+msgstr "• Section island (top): Library, Songs, Bible, Media, Music and Documents one click away; “More ⌄” (Ctrl+B) unfolds Design (Styles, Transitions, Shaders, Overlays), Outputs (Screens, Tiles, Network, Capture) and Live (Alerts, Pads)."
+
+msgid "• Menús (Archivo, Editar, Ver, Proyección, Red, Herramientas, Ayuda): todas las acciones con su atajo de teclado al lado."
+msgstr "• Menus (File, Edit, View, Projection, Network, Tools, Help): all actions with their keyboard shortcut next to them."
+
+msgid "• Red: Video LAN (8080), Smart TV DLNA, Chat LAN (8082) y Celular (8090) funcionan de forma independiente."
+msgstr "• Network: LAN Video (8080), DLNA Smart TV, LAN Chat (8082) and Phone (8090) work independently."
+
+msgid "• Vista en vivo: se despliega desde la Barra En Vivo (Ctrl+L). Con el botón ⇱ del monitor la fijas en la columna derecha."
+msgstr "• Live view: unfolds from the Live Bar (Ctrl+L). With the monitor's ⇱ button you pin it to the right column."
+
+msgid "● En Público"
+msgstr "● On Audience"
+
+msgid "● En Stage"
+msgstr "● On Stage"
+
+msgid "● WEB EN VIVO"
+msgstr "● LIVE WEB"
+
+msgid "⬆ Actualización"
+msgstr "⬆ Update"
