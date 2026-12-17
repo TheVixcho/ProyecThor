@@ -231,8 +231,8 @@ export component MainWindow inherits Window {
     title: @tr("ProyecThor — Open Source (Slint + libmpv)");
     preferred-width: 1420px;
     preferred-height: 860px;
-    min-width: 1100px;
-    min-height: 660px;
+    min-width: 800px;
+    min-height: 480px;
     background: Theme.bg-root;
     forward-focus: main-keys;
 
@@ -973,6 +973,10 @@ export component MainWindow inherits Window {
     in property <[ScreenMatrixItem]> screen-matrix-items: [];
     // Panel de contenido: acciones secundarias desplegadas bajo el título (botón «⋯»).
     in-out property <bool> item-more-open: false;
+    // Tamaño de referencia del maquetado y factor de escala resultante (1 = sin reducir).
+    property <length> ui-ref-w: 1360px;
+    property <length> ui-ref-h: 800px;
+    out property <float> ui-scale: Math.min(1.0, Math.max(0.55, Math.min(root.width / root.ui-ref-w, root.height / root.ui-ref-h)));
     in-out property <int> output-target-mode: 0; // 0=Todas, 1=Solo Público, 2=Solo LAN, 3=Solo Stage, >=4=Sala Extra
     in-out property <int> inspected-screen-idx: 0; // 0=Público, 1=LAN, 2=Stage, >=3=Sala Extra
     in property <string> inspected-screen-name: "Público";
@@ -1648,6 +1652,17 @@ export component MainWindow inherits Window {
         root.tab-changed(root.active-tab);
     }
 
+    // ── Adaptación a pantallas pequeñas ──
+    // Toda la interfaz se maqueta con un tamaño de referencia y, si la ventana es más
+    // pequeña, se reduce de forma proporcional: nada se corta ni se queda sin texto.
+    // En pantallas iguales o mayores que la referencia la escala es 1 (sin cambios).
+    ui-scaled := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width / root.ui-scale;
+        height: root.height / root.ui-scale;
+        transform-scale: root.ui-scale;
+        transform-origin: { x: 0px, y: 0px };
     main-keys := FocusScope {
         width: 100%;
         height: 100%;
@@ -9346,10 +9361,10 @@ export component MainWindow inherits Window {
         property <length> pop-offset: self.show ? 0px : 16px;
         animate pop-offset { duration: (Theme.animations && !self.docked) ? 220ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
 
-        width: self.docked ? 364px : Math.min(560px, root.width - 40px);
+        width: self.docked ? 364px : Math.min(560px, ui-scaled.width - 40px);
         height: self.preferred-height;
-        x: self.docked ? (root.eff-layout == 1 ? 10px : (root.eff-layout == 2 ? 10px + 306px + 10px : root.width - 10px - self.width))
-            : (root.width - self.width) / 2;
+        x: self.docked ? (root.eff-layout == 1 ? 10px : (root.eff-layout == 2 ? 10px + 306px + 10px : ui-scaled.width - 10px - self.width))
+            : (ui-scaled.width - self.width) / 2;
         y: self.docked ? topbar.height
             : ctx-island-wrap.y - self.height - 10px + self.pop-offset;
         opacity: self.show ? 1.0 : 0.0;
@@ -12645,5 +12660,6 @@ export component MainWindow inherits Window {
         theme-selected(i) => { root.theme-selected(i); }
         visual-effects-changed => { root.visual-effects-changed(); }
         finished => { root.welcome-open = false; root.welcome-finished(); }
+    }
     }
 }
