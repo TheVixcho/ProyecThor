@@ -134,7 +134,7 @@ export component BibleSearchField inherits Rectangle {
                 opacity: root.text != "" ? 1 : 0;
                 background: clr-ta.has-hover ? Theme.bg-surface-hover : transparent;
                 animate opacity { duration: Theme.animations ? 160ms : 0ms; }
-                Text { text: "✕"; color: Theme.text-muted; font-size: 11px; }
+                Image { source: @image-url("icons/x.svg"); colorize: Theme.text-muted; width: 12.5px; height: 12.5px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
                 clr-ta := TouchArea {
                     enabled: root.text != "";
                     mouse-cursor: pointer;

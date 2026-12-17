@@ -3594,7 +3594,7 @@ export component MainWindow inherits Window {
                                             spacing: 6px;
                                             height: 30px;
                                             Text {
-                                                text: @tr("Clic: proyectar · Mayús/Ctrl+clic o Mayús+↑↓: varios · lápiz: corregir · ★ favorito");
+                                                text: @tr("Clic: proyectar · Mayús/Ctrl+clic o Mayús+↑↓: varios · lápiz: corregir · estrella: favorito");
                                                 color: Theme.text-muted;
                                                 font-size: 11px;
                                                 vertical-alignment: center;
@@ -3763,7 +3763,7 @@ export component MainWindow inherits Window {
                                             font-size: 13px;
                                         }
                                         if root.bible-submode == 2 && root.bible-favorites.length == 0 : Text {
-                                            text: @tr("Sin favoritos aún. Pasa el ratón por un versículo y pulsa ★.");
+                                            text: @tr("Sin favoritos aún. Pasa el ratón por un versículo y pulsa la estrella.");
                                             color: Theme.text-muted;
                                             font-size: 13px;
                                         }
@@ -3972,7 +3972,7 @@ export component MainWindow inherits Window {
                                             padding-right: 12px;
                                             alignment: space-between;
                                             Text {
-                                                text: root.has-hover-video-frame ? "▶ VISTA PREVIA EN VIVO (HOVER)" : ("PREVIEW: " + root.selected-item-title);
+                                                text: root.has-hover-video-frame ? "VISTA PREVIA EN VIVO (HOVER)" : ("PREVIEW: " + root.selected-item-title);
                                                 color: root.has-hover-video-frame ? Theme.live-green : #ffffff;
                                                 font-size: 11.5px;
                                                 font-weight: 700;
@@ -4122,12 +4122,12 @@ export component MainWindow inherits Window {
                                                 }
                                                 IslandIconButton {
                                                     y: (parent.height - self.height) / 2;
-                                                    label: "▲";
+                                                    icon: @image-url("icons/chevron-up.svg");
                                                     clicked => { root.move-video-queue-item(vidx, vidx - 1); }
                                                 }
                                                 IslandIconButton {
                                                     y: (parent.height - self.height) / 2;
-                                                    label: "▼";
+                                                    icon: @image-url("icons/chevron-down.svg");
                                                     clicked => { root.move-video-queue-item(vidx, vidx + 1); }
                                                 }
                                                 IslandIconButton {
@@ -6536,12 +6536,13 @@ export component MainWindow inherits Window {
                                                         source: cell.cover;
                                                         image-fit: cover;
                                                     }
-                                                    if !cell.has-cover : Text {
-                                                        text: cell.playing ? "▶" : "♫";
-                                                        color: cell.playing ? Theme.live-green : Theme.text-muted;
-                                                        font-size: 28px;
-                                                        horizontal-alignment: center;
-                                                        vertical-alignment: center;
+                                                    if !cell.has-cover : Image {
+                                                        source: cell.playing ? @image-url("icons/play.svg") : @image-url("icons/music.svg");
+                                                        colorize: cell.playing ? Theme.live-green : Theme.text-muted;
+                                                        width: 30px;
+                                                        height: 30px;
+                                                        x: (parent.width - self.width) / 2;
+                                                        y: (parent.height - self.height) / 2;
                                                     }
                                                     if cell.playing : Rectangle {
                                                         x: 5px;
@@ -6550,7 +6551,7 @@ export component MainWindow inherits Window {
                                                         height: 18px;
                                                         border-radius: 3px;
                                                         background: #09090be0;
-                                                        Text { text: "▶"; color: Theme.live-green; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+                                                        Image { source: @image-url("icons/play.svg"); colorize: Theme.live-green; width: 10px; height: 10px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
                                                     }
 
                                                     // Floating studio action strip (Queue / Options / Delete)
@@ -7345,13 +7346,13 @@ export component MainWindow inherits Window {
                                         padding: 15px;
                                         spacing: 8px;
                                         Text { text: @tr("Cómo está organizada la pantalla"); color: Theme.accent-strong; font-size: 13.5px; font-weight: 700; }
-                                        Text { text: @tr("• Isla de secciones (arriba): Biblioteca, Canciones, Biblia, Multimedia, Música y Documentos a un clic; «Más ⌄» (Ctrl+B) despliega Diseño (Estilos, Transiciones, Shaders, Overlays), Salidas (Pantallas, Tiles, Red, Captura) y En vivo (Avisos, Pads)."); color: Theme.text-primary; font-size: 12px; wrap: word-wrap; }
+                                        Text { text: @tr("• Isla de secciones (arriba): Biblioteca, Canciones, Biblia, Multimedia, Música y Documentos a un clic; «Más» (Ctrl+B) despliega Diseño (Estilos, Transiciones, Shaders, Overlays), Salidas (Pantallas, Tiles, Red, Captura) y En vivo (Avisos, Pads)."); color: Theme.text-primary; font-size: 12px; wrap: word-wrap; }
                                         Text { text: @tr("• Menús (Archivo, Editar, Ver, Proyección, Red, Herramientas, Ayuda): todas las acciones con su atajo de teclado al lado."); color: Theme.text-primary; font-size: 12px; wrap: word-wrap; }
                                         Text { text: @tr("• Barra En Vivo (abajo): Anterior/Siguiente, Quitar texto, fondo u overlay, Congelar y Borrar todo, siempre visibles."); color: Theme.text-primary; font-size: 12px; wrap: word-wrap; }
-                                        Text { text: @tr("• Vista en vivo: se despliega desde la Barra En Vivo (Ctrl+L). Con el botón ⇱ del monitor la fijas en la columna derecha."); color: Theme.text-primary; font-size: 12px; wrap: word-wrap; }
+                                        Text { text: @tr("• Vista en vivo: se despliega desde la Barra En Vivo (Ctrl+L). Con el botón de anclar (chincheta) del monitor la fijas en la columna derecha."); color: Theme.text-primary; font-size: 12px; wrap: word-wrap; }
                                         Text { text: @tr("• Barra superior derecha: abre/cierra Público, Stage y LAN; escalado/FSR, Ko-fi y Ajustes."); color: Theme.text-primary; font-size: 12px; wrap: word-wrap; }
                                         Text { text: @tr("• Atajos: F1 texto · F2 fondo · F3 overlay · F4 congelar · F5 borrar todo · Ctrl+1…9 secciones. Cámbialos en Herramientas › Atajos de teclado."); color: Theme.text-primary; font-size: 12px; wrap: word-wrap; }
-                                        Text { text: @tr("• Freeze (❄): congela la ventana secundaria (texto, vídeo, fondos y alertas) mientras preparas lo siguiente."); color: Theme.text-primary; font-size: 12px; wrap: word-wrap; }
+                                        Text { text: @tr("• Freeze: congela la ventana secundaria (texto, vídeo, fondos y alertas) mientras preparas lo siguiente."); color: Theme.text-primary; font-size: 12px; wrap: word-wrap; }
                                         Text { text: @tr("• Escanear bibliotecas (Archivo › Escanear, Ctrl+R): úsalo cuando agregues archivos a mano a tus carpetas."); color: Theme.text-primary; font-size: 12px; wrap: word-wrap; }
                                         Text { text: @tr("• Red: Video LAN (8080), Smart TV DLNA, Chat LAN (8082) y Celular (8090) funcionan de forma independiente."); color: Theme.text-primary; font-size: 12px; wrap: word-wrap; }
                                     }
@@ -7607,15 +7608,15 @@ export component MainWindow inherits Window {
                                                     // subir z
                                                     Rectangle { width: 16px; height: 16px; border-radius: 3px; y: (parent.height - self.height)/2;
                                                         background: zu-ta.has-hover ? Theme.bg-surface-hover : transparent;
-                                                        Text { text: "▲"; font-size: 7px; color: Theme.text-secondary; horizontal-alignment: center; vertical-alignment: center; }
+                                                        Image { source: @image-url("icons/chevron-up.svg"); colorize: Theme.text-secondary; width: 10.5px; height: 10.5px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
                                                         zu-ta := TouchArea { mouse-cursor: pointer; clicked => { root.ov-canvas-move-element-z(ei, -1); } } }
                                                     Rectangle { width: 16px; height: 16px; border-radius: 3px; y: (parent.height - self.height)/2;
                                                         background: zd-ta.has-hover ? Theme.bg-surface-hover : transparent;
-                                                        Text { text: "▼"; font-size: 7px; color: Theme.text-secondary; horizontal-alignment: center; vertical-alignment: center; }
+                                                        Image { source: @image-url("icons/chevron-down.svg"); colorize: Theme.text-secondary; width: 10.5px; height: 10.5px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
                                                         zd-ta := TouchArea { mouse-cursor: pointer; clicked => { root.ov-canvas-move-element-z(ei, 1); } } }
                                                     Rectangle { width: 16px; height: 16px; border-radius: 3px; y: (parent.height - self.height)/2;
                                                         background: xd-ta.has-hover ? #ef444438 : transparent;
-                                                        Text { text: "✕"; font-size: 8px; color: xd-ta.has-hover ? #f87171 : Theme.text-secondary; horizontal-alignment: center; vertical-alignment: center; }
+                                                        Image { source: @image-url("icons/x.svg"); colorize: xd-ta.has-hover ? #f87171 : Theme.text-secondary; width: 9px; height: 9px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
                                                         xd-ta := TouchArea { mouse-cursor: pointer; clicked => { root.ov-canvas-delete-element(ei); } } }
                                                 }
                                                 el-ta := TouchArea { mouse-cursor: pointer; clicked => { root.ov-canvas-select-element(ei); } }
@@ -8192,7 +8193,7 @@ export component MainWindow inherits Window {
                                                     HorizontalLayout {
                                                         spacing: 5px;
                                                         GlassButton {
-                                                            label: scr.show-clock ? (scr.clock-text + "  ✕") : "Tiempo / Reloj";
+                                                            label: scr.show-clock ? (scr.clock-text + "  ×") : "Tiempo / Reloj";
                                                             icon: @image-url("icons/clock.svg");
                                                             has-icon: true;
                                                             compact: true;
@@ -8201,7 +8202,7 @@ export component MainWindow inherits Window {
                                                             clicked => { root.screen-toggle-layer(scr.id, "clock"); }
                                                         }
                                                         GlassButton {
-                                                            label: scr.live-text != "" ? "Letras  ✕" : "Letras";
+                                                            label: scr.live-text != "" ? "Letras  ×" : "Letras";
                                                             icon: @image-url("icons/file_text.svg");
                                                             has-icon: true;
                                                             compact: true;
@@ -8214,7 +8215,7 @@ export component MainWindow inherits Window {
                                                     HorizontalLayout {
                                                         spacing: 5px;
                                                         GlassButton {
-                                                            label: scr.bg-name != "Sin fondo" ? (scr.bg-name + "  ✕") : "Fondo";
+                                                            label: scr.bg-name != "Sin fondo" ? (scr.bg-name + "  ×") : "Fondo";
                                                             icon: @image-url("icons/film.svg");
                                                             has-icon: true;
                                                             compact: true;
@@ -8223,7 +8224,7 @@ export component MainWindow inherits Window {
                                                             clicked => { root.screen-toggle-layer(scr.id, "bg"); }
                                                         }
                                                         GlassButton {
-                                                            label: scr.alert-text != "" ? "Aviso  ✕" : "Aviso";
+                                                            label: scr.alert-text != "" ? "Aviso  ×" : "Aviso";
                                                             icon: @image-url("icons/bell.svg");
                                                             has-icon: true;
                                                             compact: true;
@@ -9110,7 +9111,7 @@ export component MainWindow inherits Window {
                                                 HorizontalLayout {
                                                     padding-left: 6px; padding-right: 6px;
                                                     Text {
-                                                        text: tgt.active ? ("✓ " + tgt.label) : tgt.label;
+                                                        text: tgt.active ? ("• " + tgt.label) : tgt.label;
                                                         color: tgt.active
                                                             ? (tgt.screen-id == 0 ? Theme.accent-fg : #ffffff)
                                                             : Theme.text-secondary;
@@ -9266,12 +9267,13 @@ export component MainWindow inherits Window {
                         background: root.live-pinned ? Theme.accent-soft : (pv-pin.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1);
                         border-width: 1px;
                         border-color: root.live-pinned ? Theme.accent-strong.transparentize(0.4) : Theme.border-subtle;
-                        Text {
-                            text: root.live-pinned ? "⇲" : "⇱";
-                            color: root.live-pinned ? Theme.accent-strong : Theme.text-secondary;
-                            font-size: 12px;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
+                        Image {
+                            source: @image-url("icons/pin.svg");
+                            colorize: root.live-pinned ? Theme.accent-strong : Theme.text-secondary;
+                            width: 14px;
+                            height: 14px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
                         }
                         pv-pin := TouchArea {
                             mouse-cursor: pointer;
@@ -9489,7 +9491,7 @@ export component MainWindow inherits Window {
                         x: parent.width - root.alert-ticker-pos * (parent.width + self.preferred-width);
                         y: 0px;
                         height: parent.height;
-                        text: "   ★   " + root.active-public-alert + "   ★   ";
+                        text: "   •   " + root.active-public-alert + "   •   ";
                         color: #ffffff;
                         font-size: 27px * live-mon.k;
                         font-weight: 800;
@@ -9663,7 +9665,7 @@ export component MainWindow inherits Window {
 
                     HorizontalLayout {
                         alignment: space-between;
-                        Text { text: "▶ " + root.live-bg-name; color: Theme.text-secondary; font-size: 10px; font-weight: 700; overflow: elide; horizontal-stretch: 1; }
+                        Text { text: root.live-bg-name; color: Theme.text-secondary; font-size: 10px; font-weight: 700; overflow: elide; horizontal-stretch: 1; }
                         Text { text: root.media-time-label; color: Theme.text-muted; font-size: 9.5px; }
                     }
 
@@ -9989,13 +9991,7 @@ export component MainWindow inherits Window {
                                             width: 100%;
                                             height: 100%;
                                             background: #000000;
-                                            Text {
-                                                text: "♫";
-                                                color: lyr.accent;
-                                                font-size: 13px;
-                                                horizontal-alignment: center;
-                                                vertical-alignment: center;
-                                            }
+                                            Image { source: @image-url("icons/music.svg"); colorize: lyr.accent; width: 15px; height: 15px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
                                         }
                                     }
 
@@ -10041,8 +10037,7 @@ export component MainWindow inherits Window {
                                             background: lyr.can-move-up ? (up-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-2) : transparent;
                                             border-width: lyr.can-move-up ? 1px : 0px;
                                             border-color: up-ta.has-hover ? Theme.border-medium : Theme.border-subtle;
-                                            Text { text: "▲"; font-size: 8px; color: lyr.can-move-up ? Theme.text-secondary : Theme.text-muted.transparentize(0.6);
-                                                horizontal-alignment: center; vertical-alignment: center; }
+                                            Image { source: @image-url("icons/chevron-up.svg"); colorize: lyr.can-move-up ? Theme.text-secondary : Theme.text-muted.transparentize(0.6); width: 12px; height: 12px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
                                             up-ta := TouchArea { mouse-cursor: lyr.can-move-up ? pointer : default;
                                                 clicked => { if (lyr.can-move-up) { root.move-active-layer(lyr.id, -1); } } }
                                         }
@@ -10051,8 +10046,7 @@ export component MainWindow inherits Window {
                                             background: lyr.can-move-down ? (dn-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-2) : transparent;
                                             border-width: lyr.can-move-down ? 1px : 0px;
                                             border-color: dn-ta.has-hover ? Theme.border-medium : Theme.border-subtle;
-                                            Text { text: "▼"; font-size: 8px; color: lyr.can-move-down ? Theme.text-secondary : Theme.text-muted.transparentize(0.6);
-                                                horizontal-alignment: center; vertical-alignment: center; }
+                                            Image { source: @image-url("icons/chevron-down.svg"); colorize: lyr.can-move-down ? Theme.text-secondary : Theme.text-muted.transparentize(0.6); width: 12px; height: 12px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
                                             dn-ta := TouchArea { mouse-cursor: lyr.can-move-down ? pointer : default;
                                                 clicked => { if (lyr.can-move-down) { root.move-active-layer(lyr.id, 1); } } }
                                         }
@@ -10067,14 +10061,7 @@ export component MainWindow inherits Window {
                                         background: del-lyr-ta.has-hover ? #ef444438 : Theme.bg-surface-2;
                                         border-width: 1px;
                                         border-color: del-lyr-ta.has-hover ? #ef4444 : Theme.border-subtle;
-                                        Text {
-                                            text: "✕";
-                                            color: del-lyr-ta.has-hover ? #f87171 : Theme.text-secondary;
-                                            font-size: 10.5px;
-                                            font-weight: 800;
-                                            horizontal-alignment: center;
-                                            vertical-alignment: center;
-                                        }
+                                        Image { source: @image-url("icons/x.svg"); colorize: del-lyr-ta.has-hover ? #f87171 : Theme.text-secondary; width: 12px; height: 12px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
                                         del-lyr-ta := TouchArea {
                                             mouse-cursor: pointer;
                                             clicked => { root.remove-active-layer(lyr.id); }
@@ -11105,7 +11092,7 @@ export component MainWindow inherits Window {
                 HorizontalLayout {
                     alignment: space-between;
                     Text { text: "Escalado, Resolución, FPS y Super-Res"; color: Theme.text-primary; font-size: 13px; font-weight: 700; vertical-alignment: center; }
-                    GlassButton { label: "✕"; compact: true; clicked => { root.scale-menu-open = false; } }
+                    IconButton { icon: @image-url("icons/x.svg"); width: 28px; height: 28px; clicked => { root.scale-menu-open = false; } }
                 }
 
                 GlassButton {
@@ -11350,7 +11337,7 @@ export component MainWindow inherits Window {
                         width: 26px;
                         border-radius: 6px;
                         background: note-close-ta.has-hover ? #00000018 : transparent;
-                        Text { text: "✕"; color: #713f12; font-size: 13px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                        Image { source: @image-url("icons/x.svg"); colorize: #713f12; width: 15px; height: 15px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
                         note-close-ta := TouchArea { mouse-cursor: pointer; clicked => { root.bible-note-open = false; } }
                     }
                 }
@@ -11441,9 +11428,7 @@ export component MainWindow inherits Window {
                         font-weight: 700;
                         vertical-alignment: center;
                     }
-                    GlassButton {
-                        label: "✕";
-                        clicked => { root.bible-version-menu-open = false; }
+                    IconButton { icon: @image-url("icons/x.svg"); width: 28px; height: 28px; clicked => { root.bible-version-menu-open = false; }
                     }
                 }
 
@@ -11484,13 +11469,7 @@ export component MainWindow inherits Window {
                                     vertical-alignment: center;
                                     overflow: elide;
                                 }
-                                if vidx == root.selected-bible-version-idx : Text {
-                                    text: "✓";
-                                    color: Theme.accent-fg;
-                                    font-size: 12px;
-                                    font-weight: 800;
-                                    vertical-alignment: center;
-                                }
+                                if vidx == root.selected-bible-version-idx : Image { source: @image-url("icons/check.svg"); colorize: Theme.accent-fg; width: 14.5px; height: 14.5px; }
                             }
 
                             bv-ta := TouchArea {
@@ -11542,7 +11521,7 @@ export component MainWindow inherits Window {
                         font-weight: 700;
                         vertical-alignment: center;
                     }
-                    GlassButton { label: "✕"; compact: true; clicked => { root.font-picker-open = false; } }
+                    IconButton { icon: @image-url("icons/x.svg"); width: 28px; height: 28px; clicked => { root.font-picker-open = false; } }
                 }
 
                 LineEdit {
@@ -11691,10 +11670,7 @@ export component MainWindow inherits Window {
                             overflow: elide;
                         }
                     }
-                    GlassButton {
-                        label: "✕";
-                        compact: true;
-                        clicked => { root.item-modal-open = false; }
+                    IconButton { icon: @image-url("icons/x.svg"); width: 28px; height: 28px; clicked => { root.item-modal-open = false; }
                     }
                 }
 
@@ -11956,10 +11932,7 @@ export component MainWindow inherits Window {
                             wrap: word-wrap;
                         }
                     }
-                    GlassButton {
-                        label: "✕";
-                        compact: true;
-                        clicked => { root.qr-modal-open = false; }
+                    IconButton { icon: @image-url("icons/x.svg"); width: 28px; height: 28px; clicked => { root.qr-modal-open = false; }
                     }
                 }
 
@@ -12104,10 +12077,7 @@ export component MainWindow inherits Window {
                             }
                         }
                     }
-                    GlassButton {
-                        label: "✕";
-                        compact: true;
-                        clicked => {
+                    IconButton { icon: @image-url("icons/x.svg"); width: 28px; height: 28px; clicked => {
                             root.show-tutorial-on-start = !root.tutorial-dont-show-again;
                             root.tutorial-modal-open = false;
                             root.tutorial-preference-changed(root.show-tutorial-on-start);
@@ -12226,14 +12196,7 @@ export component MainWindow inherits Window {
                                 background: root.tutorial-dont-show-again ? Theme.accent : Theme.bg-input;
                                 border-width: 1.5px;
                                 border-color: root.tutorial-dont-show-again ? Theme.accent : Theme.border-medium;
-                                if root.tutorial-dont-show-again : Text {
-                                    text: "✓";
-                                    color: Theme.accent-fg;
-                                    font-size: 11px;
-                                    font-weight: 800;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
+                                if root.tutorial-dont-show-again : Image { source: @image-url("icons/check.svg"); colorize: Theme.accent-fg; width: 13px; height: 13px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
                             }
                             Text {
                                 text: @tr("No volver a mostrar");

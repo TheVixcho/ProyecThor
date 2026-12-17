@@ -835,7 +835,7 @@ component ThemePreviewCard inherits Rectangle {
                         padding-left: 6px;
                         padding-right: 6px;
                         Text {
-                            text: root.active ? "✓ Activo" : "Probar";
+                            text: root.active ? "Activo" : "Probar";
                             color: root.active ? (root.meta.is-light ? #ffffff : #09090b) : #ffffff;
                             font-size: 9px;
                             font-weight: 800;
@@ -1073,7 +1073,7 @@ export component AppleSettingsView inherits Rectangle {
         { idx: 11, name: "Midnight Blue",   tag: "Oscuro • Zafiro",    is-light: false, c-root: #050811, c-s0: #0a0f1f, c-s1: #10172e, c-s2: #18223f, c-acc: #38bdf8, c-acc2: #7dd3fc, c-txt: #e0f2fe, c-muted: #738aa6 },
         { idx: 12, name: "Amethyst Violet", tag: "Oscuro • Amatista",  is-light: false, c-root: #0a0512, c-s0: #11091f, c-s1: #1b0f2e, c-s2: #261640, c-acc: #a855f7, c-acc2: #c084fc, c-txt: #f3e8ff, c-muted: #9376a8 },
         { idx: 13, name: "Titanium Silver", tag: "Oscuro • Titanio",   is-light: false, c-root: #0e0f12, c-s0: #14161a, c-s1: #1b1e24, c-s2: #23272f, c-acc: #9eaec2, c-acc2: #d1dbe6, c-txt: #f1f5f9, c-muted: #808fa3 },
-        { idx: 14, name: "Navideño",        tag: "Festivo • Nieve ❄",  is-light: false, c-root: #051c0f, c-s0: #09210e, c-s1: #0d2c13, c-s2: #12391f, c-acc: #dc3236, c-acc2: #f3ca63, c-txt: #f6f7f4, c-muted: #9eb8a7 },
+        { idx: 14, name: "Navideño",        tag: "Festivo • Nieve",  is-light: false, c-root: #051c0f, c-s0: #09210e, c-s1: #0d2c13, c-s2: #12391f, c-acc: #dc3236, c-acc2: #f3ca63, c-txt: #f6f7f4, c-muted: #9eb8a7 },
         { idx: 15, name: "DarkShift",        tag: "Animado • Verde",    is-light: false, c-root: #070807, c-s0: #0e100e, c-s1: #151815, c-s2: #1d201d, c-acc: #1db954, c-acc2: #4ee781, c-txt: #f1f7f2, c-muted: #95a699 },
         { idx: 16, name: "AuroraShift",      tag: "Animado • Aurora",   is-light: false, c-root: #070811, c-s0: #0d0e1c, c-s1: #131528, c-s2: #1b1d36, c-acc: #666ef5, c-acc2: #8bcafa, c-txt: #eef1fe, c-muted: #959dbc },
     ];
@@ -2220,7 +2220,7 @@ export component AppleSettingsView inherits Rectangle {
                                     padding: 4px;
                                     spacing: 4px;
                                     for mon[midx] in root.monitor-items : AppleSegmentOption {
-                                        label: mon.label + (mon.is-primary ? " ★" : "");
+                                        label: mon.label + (mon.is-primary ? @tr(" (principal)") : "");
                                         sublabel: mon.detail;
                                         horizontal-stretch: 1;
                                         active: root.projection-monitor-idx == midx;
@@ -2292,7 +2292,7 @@ export component AppleSettingsView inherits Rectangle {
                                     padding: 4px;
                                     spacing: 4px;
                                     for mon[midx] in root.monitor-items : AppleSegmentOption {
-                                        label: mon.label + (mon.is-primary ? " ★" : "");
+                                        label: mon.label + (mon.is-primary ? @tr(" (principal)") : "");
                                         sublabel: mon.detail;
                                         horizontal-stretch: 1;
                                         active: root.stage-monitor-idx == midx;
@@ -3459,13 +3459,7 @@ export component AppleSettingsView inherits Rectangle {
                                             border-radius: 6px;
                                             opacity: sc.keys != "" ? 1.0 : 0.3;
                                             background: clr-ta.has-hover && sc.keys != "" ? Theme.danger-soft : transparent;
-                                            Text {
-                                                text: "✕";
-                                                color: clr-ta.has-hover && sc.keys != "" ? Theme.danger : Theme.text-muted;
-                                                font-size: 11px;
-                                                horizontal-alignment: center;
-                                                vertical-alignment: center;
-                                            }
+                                            Image { source: @image-url("icons/x.svg"); colorize: clr-ta.has-hover && sc.keys != "" ? Theme.danger : Theme.text-muted; width: 12.5px; height: 12.5px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
                                             clr-ta := TouchArea {
                                                 enabled: sc.keys != "";
                                                 mouse-cursor: pointer;

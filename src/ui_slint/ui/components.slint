@@ -911,7 +911,7 @@ export component StyleGalleryCard inherits Rectangle {
                         padding-left: 7px;
                         padding-right: 7px;
                         Text {
-                            text: tgt.active ? ("✓ " + tgt.label) : tgt.label;
+                            text: tgt.active ? ("• " + tgt.label) : tgt.label;
                             color: tgt.active
                                 ? (tgt.screen-id == 0 ? Theme.accent-fg : #ffffff)
                                 : Theme.text-secondary;

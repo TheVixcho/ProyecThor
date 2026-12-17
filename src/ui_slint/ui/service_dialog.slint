@@ -3,7 +3,7 @@
 // la reabre más tarde o la usa como plantilla para preparar cultos nuevos.
 import { ScrollView, LineEdit } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { GlassButton } from "components.slint";
+import { GlassButton, IconButton } from "components.slint";
 
 export struct ServiceFileItem {
     name: string,
@@ -124,7 +124,7 @@ export component ServiceDialog inherits Rectangle {
                         wrap: word-wrap;
                     }
                 }
-                GlassButton { label: "✕"; compact: true; clicked => { root.close(); } }
+                IconButton { icon: @image-url("icons/x.svg"); width: 28px; height: 28px; clicked => { root.close(); } }
             }
 
             Rectangle { height: 1px; background: Theme.border-subtle; }

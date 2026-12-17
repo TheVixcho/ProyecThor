@@ -403,13 +403,16 @@ component MenuRow inherits Rectangle {
             padding-left: 8px;
             padding-right: 10px;
             spacing: 8px;
-            Text {
+            Rectangle {
                 width: 14px;
-                text: root.entry.checked ? "✓" : "";
-                color: Theme.accent-strong;
-                font-size: 12px;
-                font-weight: 800;
-                vertical-alignment: center;
+                if root.entry.checked : Image {
+                    source: @image-url("icons/check.svg");
+                    colorize: Theme.accent-strong;
+                    width: 13px;
+                    height: 13px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
             }
             Text {
                 text: root.entry.label;

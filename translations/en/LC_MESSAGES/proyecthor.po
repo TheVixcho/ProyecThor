@@ -1618,8 +1618,8 @@ msgstr "Chat…"
 msgid "Citas del sermón"
 msgstr "Sermon quotes"
 
-msgid "Clic: proyectar · Mayús/Ctrl+clic o Mayús+↑↓: varios · lápiz: corregir · ★ favorito"
-msgstr "Click: project · Shift/Ctrl+click or Shift+↑↓: several · pencil: correct · ★ favorite"
+msgid "Clic: proyectar · Mayús/Ctrl+clic o Mayús+↑↓: varios · lápiz: corregir · estrella: favorito"
+msgstr "Click: project · Shift/Ctrl+click or Shift+↑↓: several · pencil: correct · star: favorite"
 
 msgid "Clásica"
 msgstr "Classic"
@@ -2305,8 +2305,8 @@ msgstr "If you pick a combination already used by another action, it is removed 
 msgid "Sin asignar"
 msgstr "Unassigned"
 
-msgid "Sin favoritos aún. Pasa el ratón por un versículo y pulsa ★."
-msgstr "No favorites yet. Hover a verse and press ★."
+msgid "Sin favoritos aún. Pasa el ratón por un versículo y pulsa la estrella."
+msgstr "No favorites yet. Hover a verse and press the star."
 
 msgid "Sin notas publicadas para esta versión."
 msgstr "No notes published for this version."
@@ -2497,11 +2497,11 @@ msgstr "• Top bar, right: opens/closes Audience, Stage and LAN; scaling/FSR, K
 msgid "• Escanear bibliotecas (Archivo › Escanear, Ctrl+R): úsalo cuando agregues archivos a mano a tus carpetas."
 msgstr "• Scan libraries (File › Scan, Ctrl+R): use it when you add files to your folders by hand."
 
-msgid "• Freeze (❄): congela la ventana secundaria (texto, vídeo, fondos y alertas) mientras preparas lo siguiente."
-msgstr "• Freeze (❄): freezes the secondary window (text, video, backgrounds and alerts) while you prepare what's next."
+msgid "• Freeze: congela la ventana secundaria (texto, vídeo, fondos y alertas) mientras preparas lo siguiente."
+msgstr "• Freeze: freezes the secondary window (text, video, backgrounds and alerts) while you prepare what's next."
 
-msgid "• Isla de secciones (arriba): Biblioteca, Canciones, Biblia, Multimedia, Música y Documentos a un clic; «Más ⌄» (Ctrl+B) despliega Diseño (Estilos, Transiciones, Shaders, Overlays), Salidas (Pantallas, Tiles, Red, Captura) y En vivo (Avisos, Pads)."
-msgstr "• Section island (top): Library, Songs, Bible, Media, Music and Documents one click away; “More ⌄” (Ctrl+B) unfolds Design (Styles, Transitions, Shaders, Overlays), Outputs (Screens, Tiles, Network, Capture) and Live (Alerts, Pads)."
+msgid "• Isla de secciones (arriba): Biblioteca, Canciones, Biblia, Multimedia, Música y Documentos a un clic; «Más» (Ctrl+B) despliega Diseño (Estilos, Transiciones, Shaders, Overlays), Salidas (Pantallas, Tiles, Red, Captura) y En vivo (Avisos, Pads)."
+msgstr "• Section island (top): Library, Songs, Bible, Media, Music and Documents one click away; “More” (Ctrl+B) unfolds Design (Styles, Transitions, Shaders, Overlays), Outputs (Screens, Tiles, Network, Capture) and Live (Alerts, Pads)."
 
 msgid "• Menús (Archivo, Editar, Ver, Proyección, Red, Herramientas, Ayuda): todas las acciones con su atajo de teclado al lado."
 msgstr "• Menus (File, Edit, View, Projection, Network, Tools, Help): all actions with their keyboard shortcut next to them."
@@ -2509,8 +2509,8 @@ msgstr "• Menus (File, Edit, View, Projection, Network, Tools, Help): all acti
 msgid "• Red: Video LAN (8080), Smart TV DLNA, Chat LAN (8082) y Celular (8090) funcionan de forma independiente."
 msgstr "• Network: LAN Video (8080), DLNA Smart TV, LAN Chat (8082) and Phone (8090) work independently."
 
-msgid "• Vista en vivo: se despliega desde la Barra En Vivo (Ctrl+L). Con el botón ⇱ del monitor la fijas en la columna derecha."
-msgstr "• Live view: unfolds from the Live Bar (Ctrl+L). With the monitor's ⇱ button you pin it to the right column."
+msgid "• Vista en vivo: se despliega desde la Barra En Vivo (Ctrl+L). Con el botón de anclar (chincheta) del monitor la fijas en la columna derecha."
+msgstr "• Live view: unfolds from the Live Bar (Ctrl+L). With the monitor's pin button you pin it to the right column."
 
 msgid "● En Público"
 msgstr "● On Audience"
@@ -2521,5 +2521,8 @@ msgstr "● On Stage"
 msgid "● WEB EN VIVO"
 msgstr "● LIVE WEB"
 
-msgid "⬆ Actualización"
-msgstr "⬆ Update"
+msgid "Actualización"
+msgstr "Update"
+
+msgid " (principal)"
+msgstr " (primary)"
