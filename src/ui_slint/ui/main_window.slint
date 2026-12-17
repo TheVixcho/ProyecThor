@@ -7,6 +7,7 @@ import { BibleSearchField, BibleSuggestionList, Segmented, ChapterGrid, VerseRow
 import { StyledTextBlock, CustomOverlayView, OverlayCanvasView, OverlayElementItem } from "projector_window.slint";
 import { AppleSettingsView, MonitorDisplayItem } from "settings_view.slint";
 import { ToolbarConfig } from "toolbar_types.slint";
+import { WelcomeWizard } from "welcome_wizard.slint";
 import { ServiceDialog, ServiceFileItem } from "service_dialog.slint";
 export { Theme } from "theme.slint";
 export { BibleSuggestion, BibleWordHitItem } from "bible_components.slint";
@@ -1305,6 +1306,9 @@ export component MainWindow inherits Window {
     in property <string> whatsnew-version: "";
     in property <string> whatsnew-badge: "";
     in property <string> whatsnew-text: "";
+    // Primer arranque (sin settings guardados): pantalla de bienvenida + configuración básica.
+    in-out property <bool> welcome-open: false;
+    callback welcome-finished();
     callback start-update();
     callback cancel-update();
     callback open-update-page();
@@ -12606,5 +12610,27 @@ export component MainWindow inherits Window {
                 }
             }
         }
+    }
+    // ── Bienvenida y configuración inicial (solo el primer arranque) ──
+    if root.welcome-open : WelcomeWizard {
+        logo-image: root.logo-image;
+        has-logo: root.has-logo;
+        app-version: root.app-version;
+        monitor-items: root.monitor-items;
+        ui-language <=> root.ui-language;
+        projection-monitor-idx <=> root.projection-monitor-idx;
+        output-res-preset <=> root.output-res-preset;
+        target-fps <=> root.target-fps;
+        performance-mode <=> root.performance-mode;
+        active-theme-idx <=> root.active-theme-idx;
+        enable-animations <=> root.enable-animations;
+        language-changed(c) => { root.language-changed(c); }
+        projection-monitor-changed(i) => { root.projection-monitor-changed(i); }
+        output-res-changed(p) => { root.output-res-changed(p); }
+        target-fps-changed(f) => { root.target-fps-changed(f); }
+        performance-mode-changed(v) => { root.performance-mode-changed(v); }
+        theme-selected(i) => { root.theme-selected(i); }
+        visual-effects-changed => { root.visual-effects-changed(); }
+        finished => { root.welcome-open = false; root.welcome-finished(); }
     }
 }

@@ -2568,3 +2568,66 @@ msgstr "Undo"
 
 msgid "Limpiar y formatear"
 msgstr "Clean and format"
+
+msgid "Te damos la bienvenida a ProyecThor"
+msgstr "Welcome to ProyecThor"
+
+msgid "Proyección de letras, Biblia, vídeo y más, en vivo y sin complicaciones."
+msgstr "Lyrics, Bible, video and more projection, live and hassle-free."
+
+msgid "Configuración rápida"
+msgstr "Quick setup"
+
+msgid "Omitir"
+msgstr "Skip"
+
+msgid "Atrás"
+msgstr "Back"
+
+msgid "Empezar"
+msgstr "Get started"
+
+msgid "Paso {} de {}"
+msgstr "Step {} of {}"
+
+msgid "Pantalla de proyección"
+msgstr "Projection screen"
+
+msgid "Calidad de salida"
+msgstr "Output quality"
+
+msgid "Apariencia"
+msgstr "Appearance"
+
+msgid "Elige el idioma de la interfaz. Se aplica al instante y puedes cambiarlo luego en Ajustes."
+msgstr "Choose the interface language. It applies instantly and you can change it later in Settings."
+
+msgid "Elige en qué pantalla se mostrará la salida pública (proyector, TV o pantalla de la sala)."
+msgstr "Choose which screen shows the public output (projector, TV or room display)."
+
+msgid "Solo se detectó una pantalla. Conecta el proyector y podrás elegirlo luego en Ajustes > Pantallas."
+msgstr "Only one screen was detected. Connect the projector and you can pick it later in Settings > Screens."
+
+msgid "Resolución de salida"
+msgstr "Output resolution"
+
+msgid "Fluidez (FPS)"
+msgstr "Smoothness (FPS)"
+
+msgid "Ahorra CPU"
+msgstr "Saves CPU"
+
+msgid "Recomendado"
+msgstr "Recommended"
+
+msgid "Ultra fluido"
+msgstr "Ultra smooth"
+
+msgid "Menos efectos y vista previa ligera. Ideal para equipos modestos."
+msgstr "Fewer effects and a lighter preview. Ideal for modest hardware."
+
+msgid "Elige el tema de la aplicación. Se aplica al instante."
+msgstr "Choose the application theme. It applies instantly."
+
+msgid "Transiciones de menús y paneles. Desactívalas en equipos modestos."
+msgstr "Menu and panel transitions. Turn them off on modest hardware."

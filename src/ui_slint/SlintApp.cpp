@@ -1040,6 +1040,7 @@ void SlintApp::FinishSplash() {
 
 void SlintApp::MaybeShowWhatsNew() {
     if (!m_WhatsNewPending) return;
+    if (m_Main->get_welcome_open()) return;   // no se apilan sobre la bienvenida inicial
     // En plena proyección no se molesta: queda pendiente para la próxima apertura.
     if (m_ProjectorVisible || m_StageVisible) return;
     const auto& reg = ProyecThor::UI::GetPatchNotesRegistry();
@@ -2560,6 +2561,13 @@ void SlintApp::BindCallbacks() {
     // Idioma de la interfaz: aplica la traducción empaquetada en vivo y la
     // persiste. slint::select_bundled_translation re-traduce todas las
     // cadenas @tr(...) visibles sin reiniciar la app.
+    // Fin (o salto) de la bienvenida del primer arranque: guarda la configuración
+    // para que el archivo exista y no vuelva a aparecer.
+    m_Main->on_welcome_finished([this]() {
+        m_Main->set_welcome_open(false);
+        m_WhatsNewPending = false;   // instalación nueva: las novedades no tienen sentido
+        SavePersistedState();
+    });
     m_Main->on_language_changed([this](slint::SharedString code) {
         ApplyUiLanguage(std::string(code));
         SavePersistedState();
@@ -5758,6 +5766,9 @@ void SlintApp::LoadPersistedState() {
         if (IsLowEndHardware()) {
             ApplyLowSpecPreset();
         }
+        // Primer arranque real (no existe settings_slint.json): bienvenida +
+        // configuración básica. Se persiste al terminar u omitir.
+        m_Main->set_welcome_open(true);
         return;
     }
 
@@ -5929,6 +5940,8 @@ void SlintApp::LoadPersistedState() {
         }
         m_Main->set_preview_max_fps(j.value("previewMaxFps", defaultPerf ? 15 : 0));
         m_Main->set_prioritize_output(j.value("prioritizeOutput", false));
+        // Si se cerró la app a mitad de la bienvenida, vuelve a mostrarse.
+        m_Main->set_welcome_open(j.value("welcomePending", false));
 
         // Idioma de la interfaz (i18n). Por defecto español.
         ApplyUiLanguage(j.value("uiLanguage", std::string("es")));
@@ -6195,6 +6208,7 @@ void SlintApp::SavePersistedState() {
     j["songCleanBullets"]        = m_SongClean.removeBullets;
     j["songCleanLinesPerSlide"]  = m_SongClean.linesPerSlide;
     j["songCleanOnImport"]       = m_SongCleanOnImport;
+    if (m_Main->get_welcome_open()) j["welcomePending"] = true;
     j["themeIdx"]        = m_ActiveThemeIdx;
     j["enableGlassTranslucency"] = m_EnableGlassTranslucency;
     j["enableGlassSheen"]        = m_EnableGlassSheen;
