@@ -2526,3 +2526,33 @@ msgstr "Update"
 
 msgid " (principal)"
 msgstr " (primary)"
+
+msgid "Quitar:"
+msgstr "Remove:"
+
+msgid "Paréntesis ( )"
+msgstr "Parentheses ( )"
+
+msgid "Corchetes [ ]"
+msgstr "Brackets [ ]"
+
+msgid "Marcas // || x2"
+msgstr "Marks // || x2"
+
+msgid "Viñetas y números"
+msgstr "Bullets and numbers"
+
+msgid "Etiquetas (Coro…)"
+msgstr "Labels (Chorus…)"
+
+msgid "Líneas por diapositiva:"
+msgstr "Lines per slide:"
+
+msgid "Aplicar al importar .txt"
+msgstr "Apply when importing .txt"
+
+msgid "Deshacer"
+msgstr "Undo"
+
+msgid "Limpiar y formatear"
+msgstr "Clean and format"
