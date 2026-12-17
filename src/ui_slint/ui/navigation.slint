@@ -97,17 +97,78 @@ component NavPill inherits Rectangle {
     }
 }
 
+// Botón de la isla estilo ProPresenter: icono sobre etiqueta, resalte al estar activo.
+component NavTile inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> active;
+    in property <bool> badge;
+    in property <bool> show-label: true;
+    in property <color> accent: Theme.accent-strong;
+    callback clicked();
+
+    height: 40px;
+    width: Math.max(root.show-label ? 56px : 40px, tl.preferred-width + 14px);
+    border-radius: 9px;
+    background: root.active ? root.accent.transparentize(0.82)
+        : ta.pressed ? Theme.bg-surface-2
+        : ta.has-hover ? Theme.bg-surface-hover : transparent;
+    border-width: 1px;
+    border-color: root.active ? root.accent.transparentize(0.4)
+        : ta.has-hover ? Theme.border-subtle : transparent;
+    animate background   { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+    animate border-color { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+
+    tl := VerticalLayout {
+        alignment: center;
+        spacing: 3px;
+        padding-top: 3px;
+        padding-bottom: 3px;
+        HorizontalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 18px;
+                height: 18px;
+                colorize: (root.active || ta.has-hover) ? root.accent : Theme.text-secondary;
+                animate colorize { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+            }
+        }
+        if root.show-label : Text {
+            text: root.label;
+            color: (root.active || ta.has-hover) ? Theme.text-primary : Theme.text-secondary;
+            font-size: 10.5px;
+            font-weight: root.active ? 700 : 500;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+    if root.badge : Rectangle {
+        x: parent.width - 12px;
+        y: 5px;
+        width: 6px;
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.live-green;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 // Elemento de una fila de la isla: respeta "hidden" (Ajustes › Toolbar)
 component NavSlot inherits HorizontalLayout {
     in property <NavEntry> entry;
+    in property <bool> show-label: true;
     callback clicked();
-    if !root.entry.hidden : NavPill {
+    if !root.entry.hidden : NavTile {
         icon: root.entry.icon;
         label: root.entry.label;
         active: root.entry.active;
         badge: root.entry.badge;
-        compact: true;
-        active-label: false;
+        show-label: root.show-label;
         clicked => { root.clicked(); }
     }
 }
@@ -211,17 +272,25 @@ export component NavIsland inherits Rectangle {
     callback next-slide();
     callback action(string);
 
-    out property <length> collapsed-h: 36px;
+    // Ancho disponible en la barra (hueco entre menús y salidas); 0 = sin límite.
+    in property <length> max-w: 0px;
+    out property <length> collapsed-h: 46px;
     property <length> expanded-h: root.collapsed-h + cols.preferred-height + 12px;
+    // Con poco hueco se ocultan las etiquetas; si aún no cabe, la isla se escala.
+    property <length> labeled-need: (root.primary.length + 2) * 64px + (root.show-slides ? 150px : 0px)
+        + (root.extra-active-label != "" ? 70px : 0px) + 20px;
+    property <bool> labels: root.max-w <= 0px || root.max-w >= root.labeled-need * 0.74;
+    property <length> natural-w: Math.max(row1.preferred-width, root.expanded ? cols.min-width : 0px) + 14px;
+    out property <float> fit: root.max-w <= 0px ? 1.0 : Math.min(1.0, Math.max(0.6, root.max-w / root.natural-w));
 
     // Colapsada solo ocupa lo que miden los iconos; al desplegar se ensancha para las 3 columnas.
-    width: root.hidden ? 150px : (root.expanded ? Math.max(row1.preferred-width, cols.min-width) : row1.preferred-width) + 14px;
+    width: root.hidden ? 150px : root.natural-w * root.fit;
     animate width { duration: Theme.animations ? 200ms : 0ms; easing: ease-out; }
-    height: root.hidden ? 32px : (root.expanded ? root.expanded-h : root.collapsed-h);
+    height: root.hidden ? 32px : (root.expanded ? root.expanded-h : root.collapsed-h) * root.fit;
     animate height { duration: Theme.animations ? 240ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
     // Colapsada: sin marco ni sombra, integrada en la barra superior. Solo al desplegarse
     // toma aspecto de panel flotante.
-    border-radius: root.expanded ? 20px : 15px;
+    border-radius: root.expanded ? 20px : 11px;
     background: root.expanded ? Theme.bg-surface-0 : transparent;
     border-width: root.expanded ? 1px : 0px;
     border-color: Theme.border-medium;
@@ -282,97 +351,109 @@ export component NavIsland inherits Rectangle {
         }
     }
 
-    VerticalLayout {
+    // Contenido a tamaño natural; se reduce (transform-scale) si la barra no da más ancho.
+    inner := Rectangle {
         visible: !root.hidden;
-        padding: 3px;
-        padding-top: 3px;
-        spacing: 6px;
-        alignment: start;
+        x: 0px;
+        y: 0px;
+        width: root.width / root.fit;
+        height: root.height / root.fit;
+        transform-scale: root.fit;
+        transform-origin: { x: 0px, y: 0px };
+        VerticalLayout {
+            padding: 3px;
+            padding-top: 3px;
+            spacing: 6px;
+            alignment: start;
 
-        row1 := HorizontalLayout {
-            height: 30px;
-            spacing: 2px;
-            alignment: center;
-            // Recargar biblioteca (siempre a mano)
-            NavPill {
-                icon: @image-url("icons/refresh.svg");
-                label: @tr("Recargar biblioteca");
-                compact: true;
-                active: root.reloading;
-                clicked => { root.reload-library(); }
+            row1 := HorizontalLayout {
+                height: 44px;
+                spacing: 3px;
+                alignment: center;
+                // Recargar biblioteca (siempre a mano)
+                NavTile {
+                    icon: @image-url("icons/refresh.svg");
+                    label: @tr("Recargar");
+                    show-label: root.labels;
+                    active: root.reloading;
+                    clicked => { root.reload-library(); }
+                }
+                if root.show-slides : Rectangle { width: 1px; height: 24px; y: (parent.height - self.height) / 2; background: Theme.border-subtle; }
+                if root.show-slides : NavTile {
+                    icon: @image-url("icons/chevron-left.svg");
+                    label: @tr("Anterior");
+                    show-label: root.labels;
+                    clicked => { root.prev-slide(); }
+                }
+                if root.show-slides : Text {
+                    text: root.slide-label;
+                    color: Theme.text-primary;
+                    font-size: 12px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                    min-width: 46px;
+                }
+                if root.show-slides : NavTile {
+                    icon: @image-url("icons/chevron-right.svg");
+                    label: @tr("Siguiente");
+                    show-label: root.labels;
+                    clicked => { root.next-slide(); }
+                }
+                if root.show-slides : Rectangle { width: 1px; height: 24px; y: (parent.height - self.height) / 2; background: Theme.border-subtle; }
+                for e in root.primary : NavSlot {
+                    entry: e;
+                    show-label: root.labels;
+                    clicked => { root.expanded = false; root.action(e.action); }
+                }
+                Rectangle { width: 1px; height: 24px; y: (parent.height - self.height) / 2; background: Theme.border-subtle; }
+                // Sección activa que vive dentro del panel
+                if root.extra-active-label != "" : NavTile {
+                    icon: root.extra-active-icon;
+                    label: root.extra-active-label;
+                    show-label: root.labels;
+                    active: true;
+                    clicked => { root.expanded = !root.expanded; }
+                }
+                // Todas las secciones: abre/cierra el panel completo
+                NavTile {
+                    icon: @image-url("icons/grid.svg");
+                    label: @tr("Más");
+                    show-label: root.labels;
+                    active: root.expanded;
+                    clicked => { root.expanded = !root.expanded; }
+                }
             }
-            if root.show-slides : Rectangle { width: 1px; height: 16px; y: (parent.height - self.height) / 2; background: Theme.border-subtle; }
-            if root.show-slides : NavPill {
-                icon: @image-url("icons/chevron-left.svg");
-                label: @tr("Anterior");
-                compact: true;
-                clicked => { root.prev-slide(); }
-            }
-            if root.show-slides : Text {
-                text: root.slide-label;
-                color: Theme.text-primary;
-                font-size: 12px;
-                font-weight: 700;
-                vertical-alignment: center;
-                horizontal-alignment: center;
-                min-width: 46px;
-            }
-            if root.show-slides : NavPill {
-                icon: @image-url("icons/chevron-right.svg");
-                label: @tr("Siguiente");
-                compact: true;
-                clicked => { root.next-slide(); }
-            }
-            for e in root.primary : NavSlot {
-                entry: e;
-                clicked => { root.expanded = false; root.action(e.action); }
-            }
-            Rectangle { width: 1px; height: 18px; y: (parent.height - self.height) / 2; background: Theme.border-subtle; }
-            // Todas las secciones: icono de cuadrícula (abre/cierra el panel completo)
-            NavPill {
-                icon: @image-url("icons/grid.svg");
-                label: @tr("Todas las secciones");
-                compact: true;
-                active: root.expanded;
-                clicked => { root.expanded = !root.expanded; }
-            }
-            // Sección activa que vive dentro del panel
-            if root.extra-active-label != "" : NavPill {
-                icon: root.extra-active-icon;
-                label: root.extra-active-label;
-                active: true;
-                clicked => { root.expanded = !root.expanded; }
-            }
-        }
 
-        Rectangle {
-            height: 1px;
-            opacity: root.expanded ? 1.0 : 0.0;
-            background: Theme.border-subtle;
-        }
+            Rectangle {
+                height: 1px;
+                opacity: root.expanded ? 1.0 : 0.0;
+                background: Theme.border-subtle;
+            }
 
-        cols := HorizontalLayout {
-            padding-left: 6px;
-            padding-right: 6px;
-            spacing: 14px;
-            opacity: root.expanded ? 1.0 : 0.0;
-            animate opacity { duration: Theme.animations ? 200ms : 0ms; easing: ease-out; }
-            NavColumn {
-                title: root.col-a-title;
-                entries: root.col-a;
-                action(id) => { root.expanded = false; root.action(id); }
-            }
-            Rectangle { width: 1px; background: Theme.border-subtle; }
-            NavColumn {
-                title: root.col-b-title;
-                entries: root.col-b;
-                action(id) => { root.expanded = false; root.action(id); }
-            }
-            Rectangle { width: 1px; background: Theme.border-subtle; }
-            NavColumn {
-                title: root.col-c-title;
-                entries: root.col-c;
-                action(id) => { root.expanded = false; root.action(id); }
+            cols := HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 6px;
+                spacing: 14px;
+                opacity: root.expanded ? 1.0 : 0.0;
+                animate opacity { duration: Theme.animations ? 200ms : 0ms; easing: ease-out; }
+                NavColumn {
+                    title: root.col-a-title;
+                    entries: root.col-a;
+                    action(id) => { root.expanded = false; root.action(id); }
+                }
+                Rectangle { width: 1px; background: Theme.border-subtle; }
+                NavColumn {
+                    title: root.col-b-title;
+                    entries: root.col-b;
+                    action(id) => { root.expanded = false; root.action(id); }
+                }
+                Rectangle { width: 1px; background: Theme.border-subtle; }
+                NavColumn {
+                    title: root.col-c-title;
+                    entries: root.col-c;
+                    action(id) => { root.expanded = false; root.action(id); }
+                }
             }
         }
     }

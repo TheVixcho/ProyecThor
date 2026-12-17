@@ -39,6 +39,8 @@ export component TopBar inherits Rectangle {
 
     height: 52px;
     background: Theme.bg-glass;
+    // Barra estrecha: los botones secundarios pierden la etiqueta y quedan solo con icono.
+    property <bool> tight: root.width < 1500px;
 
     Rectangle {
         y: parent.height - 1px;
@@ -134,7 +136,7 @@ export component TopBar inherits Rectangle {
             if root.toolbar-config.show-scale : BarButton {
                 y: (parent.height - self.height) / 2;
                 icon: @image-url("icons/maximize.svg");
-                label: @tr("Escala");
+                label: root.tight ? "" : @tr("Escala");
                 tooltip: root.bg-scale-mode == 1 ? @tr("Escalado: Estirar (FSR)")
                        : root.bg-scale-mode == 2 ? @tr("Escalado: Original (FSR)")
                        : @tr("Escalado: Recortar / Llenar (FSR)");
@@ -149,7 +151,7 @@ export component TopBar inherits Rectangle {
             BarButton {
                 y: (parent.height - self.height) / 2;
                 icon: @image-url("icons/file_text.svg");
-                label: @tr("Novedades");
+                label: root.tight ? "" : @tr("Novedades");
                 tooltip: @tr("Novedades de la versión");
                 clicked => { root.menu-open = -1; root.open-news(); }
                 hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }

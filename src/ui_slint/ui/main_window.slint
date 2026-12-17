@@ -11289,9 +11289,13 @@ export component MainWindow inherits Window {
     }
 
     nav-island := NavIsland {
-        // Dentro de la barra superior, centrada respecto al ancho total de la ventana.
-        x: (parent.width - self.width) / 2;
-        y: (topbar.height - self.collapsed-h) / 2;
+        // Dentro de la barra superior: centrada en la ventana si cabe; si no, dentro del
+        // hueco libre entre los menús y los botones de salida (nunca los solapa).
+        max-w: topbar.center-w - 16px;
+        x: root.nav-expanded || root.nav-island-hidden
+            ? Math.max(4px, Math.min((parent.width - self.width) / 2, parent.width - self.width - 4px))
+            : Math.max(topbar.center-x + 8px, Math.min((parent.width - self.width) / 2, topbar.center-x + topbar.center-w - self.width - 8px));
+        y: (topbar.height - self.collapsed-h * self.fit) / 2;
         primary: root.nav-primary;
         col-a-title: @tr("DISEÑO");
         col-a: root.nav-col-design;
