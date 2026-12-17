@@ -8276,6 +8276,60 @@ int CompareSemVer(const SemVer& a, const SemVer& b) {
 }
 } // namespace
 
+namespace {
+// Markdown de las notas de un release → texto plano legible en la UI.
+std::string ReleaseNotesToPlain(const std::string& md) {
+    std::istringstream in(md);
+    std::string line, out;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        size_t h = 0;
+        while (h < line.size() && line[h] == '#') ++h;
+        if (h > 0) { while (h < line.size() && line[h] == ' ') ++h; line = line.substr(h); }
+        for (const char* tok : {"**", "`"}) {
+            const std::string t = tok;
+            for (size_t pos; (pos = line.find(t)) != std::string::npos;) line.erase(pos, t.size());
+        }
+        if (line.rfind("- ", 0) == 0 || line.rfind("* ", 0) == 0) line = "• " + line.substr(2);
+        out += line + "\n";
+    }
+    while (!out.empty() && (out.back() == '\n' || out.back() == ' ')) out.pop_back();
+    if (out.size() > 4000) { out.resize(4000); out += "…"; }
+    return out;
+}
+
+// Respaldo si el release no trae notas: primera línea de cada commit entre dos versiones.
+std::string CommitsBetweenTags(const std::string& repo, const std::string& fromTag, const std::string& toTag) {
+    const std::string api = "https://api.github.com/repos/" + repo + "/compare/" + fromTag + "..." + toTag;
+#ifdef _WIN32
+    const std::string cmd = "curl -fsSL --max-time 15 -H \"User-Agent: ProyecThor\" \"" + api + "\" 2>nul";
+#else
+    const std::string cmd = "curl -fsSL --max-time 15 -H \"User-Agent: ProyecThor\" \"" + api + "\" 2>/dev/null";
+#endif
+    const std::string resp = RunCommandCapture(cmd);
+    if (resp.empty()) return {};
+    std::string out;
+    try {
+        const auto j = nlohmann::json::parse(resp);
+        int n = 0;
+        for (const auto& c : j.value("commits", nlohmann::json::array())) {
+            if (c.value("parents", nlohmann::json::array()).size() > 1) continue;   // merges
+            std::string msg = c["commit"].value("message", "");
+            msg = msg.substr(0, msg.find('\n'));
+            for (const char* tag : {" [skip release]", " [no release]"}) {
+                const std::string t = tag;
+                if (size_t pos = msg.find(t); pos != std::string::npos) msg.erase(pos, t.size());
+            }
+            if (msg.empty()) continue;
+            out += "• " + msg + "\n";
+            if (++n >= 40) break;
+        }
+    } catch (...) { return {}; }
+    while (!out.empty() && out.back() == '\n') out.pop_back();
+    return out;
+}
+} // namespace
+
 void SlintApp::CheckGitHubUpdatesAsync() {
     m_Main->set_update_status(slint::SharedString(
         std::string("Consultando GitHub Releases (") + kGitHubRepo + ")..."));
@@ -8300,7 +8354,7 @@ void SlintApp::CheckGitHubUpdatesAsync() {
 
         std::string msg;
         bool newer = false;
-        std::string newTag, pageUrl;
+        std::string newTag, pageUrl, notes;
         ProyecThor::Update::Asset asset;
         if (resp.empty()) {
             msg = "No se pudo conectar con github.com/" + repo + " (sin internet o límite de la API).";
@@ -8331,6 +8385,9 @@ void SlintApp::CheckGitHubUpdatesAsync() {
                               name + " — " + url;
                         newTag  = tag;
                         pageUrl = url;
+                        notes   = ReleaseNotesToPlain(best->value("body", ""));
+                        if (notes.empty() && current.ok)
+                            notes = CommitsBetweenTags(repo, "v" + std::string(PROYECTHOR_VERSION_STRING), tag);
                         for (const auto& a : best->value("assets", nlohmann::json::array())) {
                             const std::string file = a.value("name", "");
                             if (!ProyecThor::Update::IsAssetForThisPlatform(file)) continue;
@@ -8353,7 +8410,7 @@ void SlintApp::CheckGitHubUpdatesAsync() {
             }
         }
 
-        slint::invoke_from_event_loop([this, alive, weakMain, msg, newer, newTag, pageUrl, asset]() {
+        slint::invoke_from_event_loop([this, alive, weakMain, msg, newer, newTag, pageUrl, asset, notes]() {
             if (alive && !alive->load(std::memory_order_acquire)) return;
             auto locked = weakMain.lock();
             if (!locked) return;
@@ -8366,6 +8423,7 @@ void SlintApp::CheckGitHubUpdatesAsync() {
             m_UpdateAsset   = asset;
             const bool automatic = !asset.url.empty() && ProyecThor::Update::CanSelfInstall();
             (*locked)->set_update_version(slint::SharedString(newTag));
+            (*locked)->set_update_notes(slint::SharedString(notes));
             (*locked)->set_update_automatic(automatic);
             (*locked)->set_update_stage(0);
             (*locked)->set_update_detail(slint::SharedString(automatic

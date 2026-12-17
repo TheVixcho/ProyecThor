@@ -34,6 +34,7 @@ export component TopBar inherits Rectangle {
     // Hay una versión más nueva en GitHub Releases (comprobación automática al iniciar)
     in property <bool> update-available: false;
     callback open-update();
+    callback open-news();
 
     height: 44px;
     background: Theme.bg-glass;
@@ -158,6 +159,17 @@ export component TopBar inherits Rectangle {
                     mouse-cursor: pointer;
                     clicked => { root.menu-open = -1; root.open-update(); }
                 }
+            }
+            CircleIslandButton {
+                y: (parent.height - self.height) / 2;
+                width: 30px;
+                height: 30px;
+                icon: @image-url("icons/file_text.svg");
+                tooltip: root.update-available ? @tr("Novedades — hay una versión nueva") : @tr("Novedades de la versión");
+                accent-color: #4ade80;
+                active: root.update-available;
+                clicked => { root.menu-open = -1; root.open-news(); }
+                hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
             }
             if root.toolbar-config.show-kofi : CircleIslandButton {
                 y: (parent.height - self.height) / 2;

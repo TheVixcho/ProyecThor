@@ -1287,6 +1287,9 @@ export component MainWindow inherits Window {
     in property <string> update-version: "";
     in property <string> update-detail: "";
     in property <bool> update-automatic: false;
+    // Novedades: notas de la versión nueva (release de GitHub o, si no hay, sus commits).
+    in-out property <bool> news-modal-open: false;
+    in property <string> update-notes: "";
     callback start-update();
     callback cancel-update();
     callback open-update-page();
@@ -1932,6 +1935,7 @@ export component MainWindow inherits Window {
             open-update => {
                 if (root.update-version != "") { root.update-modal-open = true; } else { root.go-tab(7); }
             }
+            open-news => { root.news-modal-open = true; }
         }
 
         // Área de trabajo. Arriba deja sitio a la isla de secciones (flota bajo la
@@ -12250,6 +12254,100 @@ export component MainWindow inherits Window {
                                 root.show-tutorial-on-start = !root.tutorial-dont-show-again;
                                 root.tutorial-modal-open = false;
                                 root.tutorial-preference-changed(root.show-tutorial-on-start);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ── Novedades: lo nuevo de la versión nueva (si hay) y de la versión instalada ──
+    if root.news-modal-open : Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #000000b0;
+        TouchArea { clicked => { root.news-modal-open = false; } }
+
+        Rectangle {
+            width: min(560px, parent.width - 40px);
+            height: min(600px, parent.height - 60px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 14px;
+            background: Theme.bg-surface-1;
+            border-width: 1px;
+            border-color: Theme.border-medium;
+            TouchArea {}
+
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: @tr("Novedades");
+                        color: Theme.text-primary;
+                        font-size: 16px;
+                        font-weight: 800;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    GlassButton { label: @tr("Cerrar"); compact: true; clicked => { root.news-modal-open = false; } }
+                }
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        spacing: 12px;
+                        padding-right: 10px;
+                        if root.update-version != "" : Rectangle {
+                            border-radius: Theme.radius-md;
+                            background: #22c55e1a;
+                            border-width: 1px;
+                            border-color: #22c55e66;
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 6px;
+                                Text {
+                                    text: @tr("Nueva versión") + " " + root.update-version;
+                                    color: #4ade80;
+                                    font-size: 13.5px;
+                                    font-weight: 700;
+                                }
+                                Text {
+                                    text: root.update-notes != "" ? root.update-notes : @tr("Sin notas publicadas para esta versión.");
+                                    color: Theme.text-primary;
+                                    font-size: 12px;
+                                    wrap: word-wrap;
+                                }
+                                GlassButton {
+                                    label: @tr("Actualizar…");
+                                    compact: true;
+                                    primary: true;
+                                    clicked => { root.news-modal-open = false; root.update-modal-open = true; }
+                                }
+                            }
+                        }
+                        Rectangle {
+                            border-radius: Theme.radius-md;
+                            background: Theme.bg-surface-0;
+                            border-width: 1px;
+                            border-color: Theme.border-subtle;
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 6px;
+                                Text {
+                                    text: @tr("En tu versión instalada");
+                                    color: Theme.accent-strong;
+                                    font-size: 13.5px;
+                                    font-weight: 700;
+                                }
+                                Text {
+                                    text: root.changelog-text;
+                                    color: Theme.text-primary;
+                                    font-size: 12px;
+                                    wrap: word-wrap;
+                                }
                             }
                         }
                     }
