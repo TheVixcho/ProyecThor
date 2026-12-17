@@ -1,6 +1,6 @@
 import { ScrollView, ListView, LineEdit, TextEdit, Slider } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { GlassCard, GlassButton, IconButton, IslandIconButton, ItemRowActionBtn, ItemMoreBtn, SlideTile, SwitchRow, PadTile, ThemeSwatchButton, StyleGalleryCard, StyleScreenTarget, ScrubBar, SupportLinkCard, Toast, EmptyState, FilterChip, PanelHeader, SectionLabel, CountBadge, SegmentBar, SegmentTab, SearchField, ListRow, EqBand, FxSlider } from "components.slint";
+import { GlassCard, GlassButton, IconButton, IslandIconButton, ItemRowActionBtn, ItemMoreBtn, SlideTile, SwitchRow, PadTile, ThemeSwatchButton, StyleGalleryCard, StyleScreenTarget, ScrubBar, SupportLinkCard, Toast, EmptyState, FilterChip, PanelHeader, SectionLabel, CountBadge, SegmentBar, SegmentTab, SearchField, ListRow, EqBand, FxSlider , PanelFrame, PanelGrip, PanelSplitter} from "components.slint";
 import { TopBar } from "topbar.slint";
 import { NavIsland, MenuDropdown, LiveKeyButton, MenuEntry, NavEntry, ShortcutItem } from "navigation.slint";
 import { BibleSearchField, BibleSuggestionList, Segmented, ChapterGrid, VerseRow, WordHitRow, BibleSuggestion, BibleWordHitItem } from "bible_components.slint";
@@ -778,7 +778,48 @@ export component MainWindow inherits Window {
     // todo el ancho a la lectura.
     // Disposición de paneles (Ajustes › Estilos): 0 clásica · 1 espejo · 2 Contenido al medio.
     in-out property <int> panel-layout: 0;
-    property <int> eff-layout: root.content-dock-bottom ? 0 : root.panel-layout;
+    // ── Paneles acoplables ──
+    // Posición (0..3, de izquierda a derecha) y ancho de cada panel; se guardan en la configuración.
+    // Paneles: Biblioteca+Cola, Centro, Contenido y Vista previa (esta última solo con la vista fija).
+    in-out property <int> pos-lib: 0;
+    in-out property <int> pos-center: 1;
+    in-out property <int> pos-content: 2;
+    in-out property <int> pos-preview: 3;
+    in-out property <length> w-lib: 306px;
+    in-out property <length> w-content: 320px;
+    in-out property <length> w-preview: 364px;
+    out property <bool> side-vis: !root.is-style-editor-active && root.active-tab != 7;
+    out property <bool> vis-lib: root.side-vis && !root.content-dock-bottom;
+    out property <bool> vis-content: root.side-vis;
+    out property <bool> vis-preview: root.side-vis && root.live-pinned;
+    property <length> grid-pad-left: root.content-dock-bottom ? 0px : (root.active-tab == 7 ? 6px : 10px);
+    property <length> grid-pad-right: root.active-tab == 7 ? 6px : 10px;
+    // Ancho que queda para el panel central (cada panel fijo aporta un divisor de 10px).
+    out property <length> w-center: Math.max(200px, ui-scaled.width - root.grid-pad-left - root.grid-pad-right
+        - (root.vis-lib ? root.w-lib + 10px : 0px) - (root.vis-content ? root.w-content + 10px : 0px)
+        - (root.vis-preview ? root.w-preview + 10px : 0px));
+    // Posición X de la Vista previa fija (la tarjeta real flota fuera de la rejilla).
+    property <length> preview-x: root.grid-pad-left
+        + ((root.vis-lib && root.pos-lib < root.pos-preview) ? root.w-lib + 10px : 0px)
+        + ((root.vis-content && root.pos-content < root.pos-preview) ? root.w-content + 10px : 0px)
+        + (root.pos-center < root.pos-preview ? root.w-center + 10px : 0px);
+    callback panel-drag-step(int, length);   // (panel, desplazamiento): C++ intercambia con el vecino
+    callback panels-changed();               // persiste orden y anchos
+    // Preset aplicado por última vez; C++ lo iguala a `panel-layout` al cargar para que el
+    // orden guardado por el usuario no se pise con el preset al arrancar.
+    in-out property <int> panel-layout-applied: 0;
+    changed panel-layout => {
+        if (root.panel-layout == root.panel-layout-applied) { return; }
+        root.panel-layout-applied = root.panel-layout;
+        if (root.panel-layout == 1) {
+            root.pos-preview = 0; root.pos-content = 1; root.pos-center = 2; root.pos-lib = 3;
+        } else if (root.panel-layout == 2) {
+            root.pos-lib = 0; root.pos-preview = 1; root.pos-content = 2; root.pos-center = 3;
+        } else {
+            root.pos-lib = 0; root.pos-center = 1; root.pos-content = 2; root.pos-preview = 3;
+        }
+        root.panels-changed();
+    }
     property <bool> content-dock-bottom: root.active-tab == 1;
     // Isla de secciones colapsada a una pestaña mínima: libera el espacio de arriba.
     in-out property <bool> nav-island-hidden: false;
@@ -974,8 +1015,6 @@ export component MainWindow inherits Window {
     // Panel de contenido: acciones secundarias desplegadas bajo el título (botón «⋯»).
     in-out property <bool> item-more-open: false;
     // Contenido y Vista previa en columnas separadas (solo con sitio de sobra).
-    property <length> content-col-w: 320px;
-    property <bool> col3-split: root.live-pinned;
     // Tamaño de referencia del maquetado y factor de escala resultante (1 = sin reducir).
     // Con la Vista en vivo fija hay una columna más (Contenido + Vista previa): se maqueta más ancho
     // y, en ventanas estrechas, la escala lo reduce todo en vez de apilar o cortar paneles.
@@ -2000,21 +2039,26 @@ export component MainWindow inherits Window {
             // Con el panel abajo la columna 0 queda vacía y el espaciado ya deja 10px:
             // se quita el padding izquierdo para no duplicar el margen.
             padding-left: root.content-dock-bottom ? 0px : (root.active-tab == 7 ? 6px : 10px);
-            spacing-horizontal: (root.active-tab == 7) ? 0px : 10px;
+            spacing-horizontal: 0px;   // los divisores entre paneles son celdas propias de 10px
             spacing-vertical: 10px;
             vertical-stretch: 1;
 
             // ═════════════════════════════════════════════════════════════════
             //  COLUMN 1: LIBRARY SIDEBAR + COLA DE SERVICIO
             // ═════════════════════════════════════════════════════════════════
-            if !root.is-style-editor-active && root.active-tab != 7 : VerticalLayout {
+            if root.side-vis : PanelFrame {
                 row: root.content-dock-bottom ? 1 : 0;
-                col: root.content-dock-bottom ? 1 : (root.eff-layout == 1 ? 2 : 0);
-                min-width: root.content-dock-bottom ? 0px : 306px;
-                max-width: root.content-dock-bottom ? 100000px : 306px;
+                col: root.content-dock-bottom ? 2 * root.pos-center : 2 * root.pos-lib;
+                min-width: root.content-dock-bottom ? 0px : root.w-lib;
+                max-width: root.content-dock-bottom ? 100000px : root.w-lib;
                 min-height: root.content-dock-bottom ? 210px : 0px;
                 max-height: root.content-dock-bottom ? 210px : 100000px;
-                spacing: 10px;
+                ref-w: 306px;
+                grip-visible: !root.content-dock-bottom;
+                drag-step(d) => { root.panel-drag-step(0, d); }
+                drag-end => { root.panels-changed(); }
+                VerticalLayout {
+                    spacing: 10px;
 
                 // ── Tab 13: Panel de COLECCIONES (Dashboard Opción A) ──
                 if root.active-tab == 13 : GlassCard {
@@ -2685,16 +2729,22 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
+                            }
             }
 
             // ═════════════════════════════════════════════════════════════════
             //  COLUMN 2: CENTER WORKSPACE + BOTTOM BACKGROUNDS DOCK
             // ═════════════════════════════════════════════════════════════════
-            VerticalLayout {
+            PanelFrame {
                 row: 0;
-                col: root.eff-layout == 2 ? 2 : 1;
+                col: 2 * root.pos-center;
                 horizontal-stretch: 1;
-                spacing: 10px;
+                ref-w: 520px;
+                grip-visible: root.side-vis;
+                drag-step(d) => { root.panel-drag-step(1, d); }
+                drag-end => { root.panels-changed(); }
+                VerticalLayout {
+                    spacing: 10px;
 
                 GlassCard {
                     vertical-stretch: 1;
@@ -8625,41 +8675,40 @@ export component MainWindow inherits Window {
                     }
                 }
                 }
+                            }
             }
 
             // ═════════════════════════════════════════════════════════════════
             //  COLUMN 3: VISTA EN VIVO (fija) + PANEL DE CONTENIDO (Fondos, Overlays, Estilos)
             // ═════════════════════════════════════════════════════════════════
-            if !root.is-style-editor-active && root.active-tab != 7 : GridLayout {
+            // Vista previa fija: aquí solo se reserva el hueco; la tarjeta real (live-card) flota
+            // fuera de la rejilla para poder mostrarse también como panel desplegable.
+            if root.vis-preview : PanelFrame {
                 row: 0;
-                col: root.eff-layout == 1 ? 0 : (root.eff-layout == 2 ? 1 : 2);
                 rowspan: root.content-dock-bottom ? 2 : 1;
-                // En pantallas anchas con la Vista en vivo fija: Contenido a toda la altura junto a
-                // la vista previa (que deja libre el espacio de debajo). En las estrechas, apilado.
-                width: root.col3-split ? (root.content-col-w + 10px + 364px) : 364px;
-                spacing-horizontal: 10px;
-                spacing-vertical: root.live-pinned ? 10px : 0px;
-
-                // Hueco donde se ancla la Vista en vivo cuando está fijada (Ver › Vista en
-                // vivo fija). La tarjeta real vive fuera del layout (live-card) para poder
-                // mostrarse también como panel desplegable sobre la Barra En Vivo.
-                if root.live-pinned : VerticalLayout {
-                    row: 0;
-                    col: (root.col3-split && root.eff-layout == 0) ? 1 : 0;
-                    width: 364px;
-                    Rectangle {
-                        height: live-card.preferred-height;
-                    }
-                    // Espacio libre bajo la vista previa (para capas y otras herramientas).
-                    if root.col3-split : Rectangle {
-                        vertical-stretch: 1;
-                    }
+                col: 2 * root.pos-preview;
+                min-width: root.w-preview;
+                max-width: root.w-preview;
+                ref-w: 364px;
+                grip-visible: false;
+                VerticalLayout {
+                    Rectangle { height: live-card.preferred-height; }
+                    Rectangle { vertical-stretch: 1; }
                 }
+            }
 
-                // ── Card CONTENIDO (Fondos en Bucle | Overlays PNG | Estilos Rápidos) ──
+            // ── Panel CONTENIDO (Fondos en Bucle | Overlays PNG | Estilos Rápidos) ──
+            if root.vis-content : PanelFrame {
+                row: 0;
+                rowspan: root.content-dock-bottom ? 2 : 1;
+                col: 2 * root.pos-content;
+                min-width: root.w-content;
+                max-width: root.w-content;
+                ref-w: 320px;
+                drag-step(d) => { root.panel-drag-step(2, d); }
+                drag-end => { root.panels-changed(); }
+                VerticalLayout {
                 GlassCard {
-                    row: (root.col3-split || !root.live-pinned) ? 0 : 1;
-                    col: root.col3-split ? (root.eff-layout == 0 ? 0 : 1) : 0;
                     vertical-stretch: 1;
 
                     VerticalLayout {
@@ -9361,6 +9410,33 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
+            
+                }
+            }
+
+            // ── Divisores: cada panel de ancho fijo tiene el suyo, en el borde que mira al centro ──
+            if root.vis-lib : PanelSplitter {
+                row: 0;
+                col: root.pos-lib < root.pos-center ? 2 * root.pos-lib + 1 : 2 * root.pos-lib - 1;
+                dir: root.pos-lib < root.pos-center ? 1 : -1;
+                resize(d) => { root.w-lib = Math.max(200px, Math.min(520px, root.w-lib + d)); }
+                finished => { root.panels-changed(); }
+            }
+            if root.vis-content : PanelSplitter {
+                row: 0;
+                rowspan: root.content-dock-bottom ? 2 : 1;
+                col: root.pos-content < root.pos-center ? 2 * root.pos-content + 1 : 2 * root.pos-content - 1;
+                dir: root.pos-content < root.pos-center ? 1 : -1;
+                resize(d) => { root.w-content = Math.max(220px, Math.min(640px, root.w-content + d)); }
+                finished => { root.panels-changed(); }
+            }
+            if root.vis-preview : PanelSplitter {
+                row: 0;
+                rowspan: root.content-dock-bottom ? 2 : 1;
+                col: root.pos-preview < root.pos-center ? 2 * root.pos-preview + 1 : 2 * root.pos-preview - 1;
+                dir: root.pos-preview < root.pos-center ? 1 : -1;
+                resize(d) => { root.w-preview = Math.max(364px, Math.min(640px, root.w-preview + d)); }
+                finished => { root.panels-changed(); }
             }
         } // GridLayout
         } // HorizontalLayout (área de trabajo)
@@ -9379,10 +9455,9 @@ export component MainWindow inherits Window {
         property <length> pop-offset: self.show ? 0px : 16px;
         animate pop-offset { duration: (Theme.animations && !self.docked) ? 220ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
 
-        width: self.docked ? 364px : Math.min(560px, ui-scaled.width - 40px);
+        width: self.docked ? root.w-preview : Math.min(560px, ui-scaled.width - 40px);
         height: self.preferred-height;
-        x: self.docked ? (root.eff-layout == 1 ? 10px : (root.eff-layout == 2 ? 10px + 306px + 10px : ui-scaled.width - 10px - self.width))
-            : (ui-scaled.width - self.width) / 2;
+        x: self.docked ? root.preview-x : (ui-scaled.width - self.width) / 2;
         y: self.docked ? topbar.height
             : ctx-island-wrap.y - self.height - 10px + self.pop-offset;
         opacity: self.show ? 1.0 : 0.0;
@@ -9392,6 +9467,14 @@ export component MainWindow inherits Window {
         TouchArea {}
 
         vertical-stretch: 0;
+        // Asa para mover el panel cuando está fijado en la columna
+        if root.live-pinned : PanelGrip {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            step(d) => { root.panel-drag-step(3, d); }
+            finished => { root.panels-changed(); }
+        }
         VerticalLayout {
             padding: 11px;
             spacing: 9px;

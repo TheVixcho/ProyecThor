@@ -2568,6 +2568,33 @@ void SlintApp::BindCallbacks() {
         m_WhatsNewPending = false;   // instalación nueva: las novedades no tienen sentido
         SavePersistedState();
     });
+    // Paneles acoplables: al arrastrar el asa de un panel, cuando el puntero pasa de la
+    // mitad del vecino visible se intercambian de sitio (el orden se guarda al soltar).
+    m_Main->on_panel_drag_step([this](int p, float delta) {
+        if (p < 0 || p > 3) return;
+        int   pos[4] = { m_Main->get_pos_lib(), m_Main->get_pos_center(), m_Main->get_pos_content(), m_Main->get_pos_preview() };
+        bool  vis[4] = { m_Main->get_vis_lib(), true, m_Main->get_vis_content(), m_Main->get_vis_preview() };
+        float w[4]   = { m_Main->get_w_lib(), m_Main->get_w_center(), m_Main->get_w_content(), m_Main->get_w_preview() };
+        if (!vis[p]) return;
+        std::vector<int> order;                       // paneles visibles de izquierda a derecha
+        for (int k = 0; k < 4; ++k)
+            for (int q = 0; q < 4; ++q)
+                if (pos[q] == k && vis[q]) order.push_back(q);
+        auto it = std::find(order.begin(), order.end(), p);
+        if (it == order.end()) return;
+        const int idx = static_cast<int>(it - order.begin());
+        const int nb  = delta > 0 ? idx + 1 : idx - 1;
+        if (nb < 0 || nb >= static_cast<int>(order.size())) return;
+        const int q = order[nb];
+        if (std::fabs(delta) < w[q] * 0.5f + 14.f) return;   // histéresis: evita ir y volver
+        std::swap(pos[p], pos[q]);
+        m_Main->set_pos_lib(pos[0]);     m_Main->set_pos_center(pos[1]);
+        m_Main->set_pos_content(pos[2]); m_Main->set_pos_preview(pos[3]);
+    });
+    m_Main->on_panels_changed([this]() {
+        m_PanelLayout = m_Main->get_panel_layout();
+        SavePersistedState();
+    });
     m_Main->on_language_changed([this](slint::SharedString code) {
         ApplyUiLanguage(std::string(code));
         SavePersistedState();
@@ -5987,6 +6014,23 @@ void SlintApp::LoadPersistedState() {
         m_Main->set_music_ambient_lights(m_EnableMusicLights);
         m_PanelLayout = std::clamp(j.value("panelLayout", 0), 0, 2);
         m_Main->set_panel_layout(m_PanelLayout);
+        m_Main->set_panel_layout_applied(m_PanelLayout);
+        // Orden y anchos guardados de los paneles (tras el preset, que reasigna el orden).
+        if (j.contains("panelPos") && j["panelPos"].is_array() && j["panelPos"].size() == 4) {
+            int pp[4]; bool ok = true; unsigned seen = 0;
+            for (int k = 0; k < 4; ++k) {
+                pp[k] = j["panelPos"][k].is_number_integer() ? j["panelPos"][k].get<int>() : -1;
+                if (pp[k] < 0 || pp[k] > 3 || (seen & (1u << pp[k]))) { ok = false; break; }
+                seen |= 1u << pp[k];
+            }
+            if (ok) {
+                m_Main->set_pos_lib(pp[0]);     m_Main->set_pos_center(pp[1]);
+                m_Main->set_pos_content(pp[2]); m_Main->set_pos_preview(pp[3]);
+            }
+        }
+        m_Main->set_w_lib(std::clamp(j.value("panelWLib", 306.f), 200.f, 520.f));
+        m_Main->set_w_content(std::clamp(j.value("panelWContent", 320.f), 220.f, 640.f));
+        m_Main->set_w_preview(std::clamp(j.value("panelWPreview", 364.f), 364.f, 640.f));
         m_Main->set_enable_glass_translucency(m_EnableGlassTranslucency);
         m_Main->set_enable_glass_sheen(m_EnableGlassSheen);
         m_Main->set_enable_ambient_bg(m_EnableAmbientBg);
@@ -6217,6 +6261,10 @@ void SlintApp::SavePersistedState() {
     j["enableAmbientBg"]         = m_EnableAmbientBg;
     j["musicAmbientLights"]      = m_EnableMusicLights;
     j["panelLayout"]             = m_PanelLayout;
+    j["panelPos"]                = { m_Main->get_pos_lib(), m_Main->get_pos_center(), m_Main->get_pos_content(), m_Main->get_pos_preview() };
+    j["panelWLib"]               = m_Main->get_w_lib();
+    j["panelWContent"]           = m_Main->get_w_content();
+    j["panelWPreview"]           = m_Main->get_w_preview();
     j["musicScanFolders"] = m_MusicScanFolders;
     j["songScanFolders"]  = m_SongScanFolders;
     j["mediaScanFolders"] = m_MediaScanFolders;

@@ -1520,3 +1520,83 @@ export component FxSlider inherits Rectangle {
         Text { text: Math.round(root.value) + " %"; width: 38px; color: root.value > 0 ? Theme.accent-strong : Theme.text-muted; font-size: 10.5px; font-weight: 700; horizontal-alignment: right; vertical-alignment: center; }
     }
 }
+
+// ── Paneles acoplables: movibles por arrastre y redimensionables ───────────────
+// Asa de arrastre en el borde superior de un panel. Informa del desplazamiento
+// horizontal relativo; quien lo recibe decide cuándo intercambiar de sitio.
+export component PanelGrip inherits Rectangle {
+    callback step(length);
+    callback finished();
+    height: 12px;
+
+    grip-ta := TouchArea {
+        mouse-cursor: MouseCursor.move;
+        moved => { root.step(self.mouse-x - self.pressed-x); }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { root.finished(); }
+        }
+    }
+    Rectangle {
+        width: grip-ta.pressed ? 56px : (grip-ta.has-hover ? 46px : 34px);
+        height: 4px;
+        x: (parent.width - self.width) / 2;
+        y: 4px;
+        border-radius: 2px;
+        background: (grip-ta.pressed || grip-ta.has-hover) ? Theme.accent-strong : Theme.border-medium.transparentize(0.35);
+        animate width { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+    }
+}
+
+// Divisor vertical entre columnas. `dir` = +1 si el divisor está en el borde derecho del
+// panel que redimensiona, −1 si está en el izquierdo. Emite incrementos ya con signo.
+export component PanelSplitter inherits Rectangle {
+    in property <int> dir: 1;
+    callback resize(length);
+    callback finished();
+    width: 10px;
+
+    sp-ta := TouchArea {
+        mouse-cursor: MouseCursor.col-resize;
+        moved => { root.resize(root.dir * (self.mouse-x - self.pressed-x)); }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { root.finished(); }
+        }
+    }
+    Rectangle {
+        width: (sp-ta.pressed || sp-ta.has-hover) ? 4px : 2px;
+        height: (sp-ta.pressed || sp-ta.has-hover) ? 64px : 36px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 2px;
+        background: (sp-ta.pressed || sp-ta.has-hover) ? Theme.accent-strong : Theme.border-medium.transparentize(0.5);
+        animate width  { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+        animate height { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+    }
+}
+
+// Marco de un panel: su contenido se maqueta con un ancho de referencia y se reduce en
+// proporción si el panel es más estrecho (nunca se corta). Lleva el asa para moverlo.
+export component PanelFrame inherits Rectangle {
+    in property <length> ref-w: 300px;
+    in property <bool> grip-visible: true;
+    callback drag-step(length);
+    callback drag-end();
+    property <float> s: Math.min(1.0, Math.max(0.5, self.width / root.ref-w));
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width / root.s;
+        height: parent.height / root.s;
+        transform-scale: root.s;
+        transform-origin: { x: 0px, y: 0px };
+        @children
+    }
+    if root.grip-visible : PanelGrip {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        step(d) => { root.drag-step(d); }
+        finished => { root.drag-end(); }
+    }
+}
