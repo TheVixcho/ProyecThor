@@ -40,7 +40,7 @@ export component TopBar inherits Rectangle {
     height: 52px;
     background: Theme.bg-glass;
     // Barra estrecha: los botones secundarios pierden la etiqueta y quedan solo con icono.
-    property <bool> tight: root.width < 1500px;
+    property <bool> tight: root.width < 1560px;
 
     Rectangle {
         y: parent.height - 1px;
@@ -103,7 +103,7 @@ export component TopBar inherits Rectangle {
             // Salidas (clic = abrir/cerrar la pantalla). Punto verde = en directo.
             OutputToggle {
                 y: (parent.height - self.height) / 2;
-                label: @tr("Público");
+                label: root.tight ? "" : @tr("Público");
                 icon: @image-url("icons/tv.svg");
                 on: root.audience-live;
                 tooltip: root.audience-live ? @tr("Salida Público EN VIVO — clic para cerrarla") : @tr("Abrir la salida Público (proyector)");
@@ -112,7 +112,7 @@ export component TopBar inherits Rectangle {
             }
             if root.toolbar-config.show-stage : OutputToggle {
                 y: (parent.height - self.height) / 2;
-                label: @tr("Stage");
+                label: root.tight ? "" : @tr("Stage");
                 icon: @image-url("icons/monitor.svg");
                 on: root.stage-live;
                 on-color: Theme.stage-amber;
@@ -122,7 +122,7 @@ export component TopBar inherits Rectangle {
             }
             OutputToggle {
                 y: (parent.height - self.height) / 2;
-                label: @tr("LAN");
+                label: root.tight ? "" : @tr("LAN");
                 icon: @image-url("icons/wifi.svg");
                 on: root.lan-running;
                 on-color: #38bdf8;
@@ -159,7 +159,7 @@ export component TopBar inherits Rectangle {
             if root.update-available : BarButton {
                 y: (parent.height - self.height) / 2;
                 icon: @image-url("icons/arrow-up-circle.svg");
-                label: @tr("Actualización");
+                label: root.tight ? "" : @tr("Actualización");
                 tooltip: @tr("Hay una versión nueva — clic para actualizar");
                 primary: true;
                 accent-color: #4ade80;

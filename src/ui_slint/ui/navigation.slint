@@ -598,9 +598,9 @@ export component OutputToggle inherits Rectangle {
     animate background, border-color { duration: Theme.animations ? 140ms : 0ms; easing: ease-out; }
 
     lay := HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 11px;
-        spacing: 7px;
+        padding-left: root.label == "" ? 9px : 10px;
+        padding-right: root.label == "" ? 9px : 11px;
+        spacing: root.label == "" ? 6px : 7px;
         Image {
             source: root.icon;
             width: 16px;
@@ -608,7 +608,7 @@ export component OutputToggle inherits Rectangle {
             y: (parent.height - self.height) / 2;
             colorize: root.on ? root.on-color : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
         }
-        Text {
+        if root.label != "" : Text {
             text: root.label;
             color: root.on ? Theme.text-primary : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
             font-size: 12px;
