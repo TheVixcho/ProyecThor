@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 const RELEASES_API = 'https://api.github.com/repos/TheVixcho/ProyecThor/releases?per_page=10'
-const CACHE_KEY = 'proyecthor_latest_downloads_v2'
+const CACHE_KEY = 'proyecthor_latest_downloads_v3'
 const CACHE_TTL_MS = 5 * 60 * 1000
 
 export const FALLBACK_DOWNLOADS = {
@@ -23,6 +23,12 @@ export const FALLBACK_DOWNLOADS = {
     sizeLabel: '',
     isPrerelease: false,
   },
+  'linux-flatpak': {
+    url: 'https://github.com/TheVixcho/ProyecThor/releases',
+    tag: '',
+    sizeLabel: '',
+    isPrerelease: false,
+  },
   mac: {
     url: 'https://github.com/TheVixcho/ProyecThor/releases',
     tag: '',
@@ -36,6 +42,7 @@ const ASSET_MATCHERS = {
   'win-x64': (name) => /^ProyecThor_Setup.*\.exe$/i.test(name) && !/arm64/i.test(name),
   'win-arm64': (name) => /_arm64\.exe$/i.test(name),
   linux: (name) => /\.AppImage$/i.test(name),
+  'linux-flatpak': (name) => /\.flatpak$/i.test(name),
   mac: (name) => /\.dmg$/i.test(name),
 }
 

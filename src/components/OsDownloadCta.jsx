@@ -59,7 +59,7 @@ function DownloadMenu({ entries, onClose, className = 'left-0' }) {
 
 export default function OsDownloadCta({ variant = 'buttons', label = 'Windows, Linux, Mac', className = '', menuClassName = 'right-0' }) {
   const downloads = useLatestDownloads()
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(null)
   const [isWinArm64, setIsWinArm64] = useState(false)
   const wrapRef = useRef(null)
 
@@ -68,6 +68,21 @@ export default function OsDownloadCta({ variant = 'buttons', label = 'Windows, L
   const orderedItems = useMemo(() => {
     return [...OS_ITEMS].sort((a, b) => (a.id === detectedOS ? -1 : b.id === detectedOS ? 1 : 0))
   }, [detectedOS])
+
+  const linuxOptions = [
+    {
+      key: 'linux',
+      title: 'Linux (.AppImage)',
+      meta: buildMetaLine(downloads.linux) || 'x86_64 Portable',
+      url: downloads.linux.url,
+    },
+    {
+      key: 'linux-flatpak',
+      title: 'Linux (Flatpak)',
+      meta: buildMetaLine(downloads['linux-flatpak']) || 'Flatpak bundle',
+      url: downloads['linux-flatpak'].url,
+    },
+  ]
 
   const winOptions = useMemo(() => {
     const x64 = {
@@ -103,11 +118,11 @@ export default function OsDownloadCta({ variant = 'buttons', label = 'Windows, L
     if (!menuOpen) return undefined
     const onPointerDown = (e) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target)) {
-        setMenuOpen(false)
+        setMenuOpen(null)
       }
     }
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') setMenuOpen(false)
+      if (e.key === 'Escape') setMenuOpen(null)
     }
     document.addEventListener('mousedown', onPointerDown)
     document.addEventListener('keydown', onKeyDown)
@@ -129,13 +144,7 @@ export default function OsDownloadCta({ variant = 'buttons', label = 'Windows, L
         }))
       }
       if (id === 'linux') {
-        return [{
-          key: 'linux',
-          title: 'Linux (.AppImage)',
-          meta: buildMetaLine(downloads.linux) || 'x86_64 Portable',
-          url: downloads.linux.url,
-          Icon,
-        }]
+        return linuxOptions.map((opt) => ({ ...opt, Icon }))
       }
       return [{
         key: 'mac',
@@ -151,20 +160,20 @@ export default function OsDownloadCta({ variant = 'buttons', label = 'Windows, L
         <button
           type="button"
           className="btn btn-primary gap-2.5 px-[15px] py-2.5 flex-1"
-          aria-expanded={menuOpen}
+          aria-expanded={menuOpen === 'compact'}
           aria-label={label}
           title={orderedItems.map((i) => i.label).join(' • ')}
-          onClick={() => setMenuOpen((v) => !v)}
+          onClick={() => setMenuOpen((v) => (v === 'compact' ? null : 'compact'))}
         >
           {orderedItems.map(({ id, Icon }) => (
             <Icon key={id} width={16} height={16} />
           ))}
         </button>
 
-        {menuOpen && (
+        {menuOpen === 'compact' && (
           <DownloadMenu
             entries={quickEntries}
-            onClose={() => setMenuOpen(false)}
+            onClose={() => setMenuOpen(null)}
             className={menuClassName}
           />
         )}
@@ -187,17 +196,17 @@ export default function OsDownloadCta({ variant = 'buttons', label = 'Windows, L
                 <button
                   type="button"
                   className={`${btnClass} phone:w-full`}
-                  aria-expanded={menuOpen}
+                  aria-expanded={menuOpen === 'windows'}
                   aria-label="Windows (x64 / ARM64)"
                   title="Windows x64 / ARM64"
-                  onClick={() => setMenuOpen((v) => !v)}
+                  onClick={() => setMenuOpen((v) => (v === 'windows' ? null : 'windows'))}
                 >
                   <Icon width={19} height={19} />
                   <span>{osLabel}</span>
                   <span className="ml-0.5 text-xs opacity-85" aria-hidden="true">▾</span>
                 </button>
 
-                {menuOpen && (
+                {menuOpen === 'windows' && (
                   <DownloadMenu
                     entries={winOptions.map((opt) => ({
                       key: opt.key,
@@ -207,7 +216,34 @@ export default function OsDownloadCta({ variant = 'buttons', label = 'Windows, L
                       Icon: IconWindows,
                       recommended: opt.recommended,
                     }))}
-                    onClose={() => setMenuOpen(false)}
+                    onClose={() => setMenuOpen(null)}
+                    className="left-0 phone:right-0 phone:w-full phone:min-w-0"
+                  />
+                )}
+              </div>
+            )
+          }
+
+          if (id === 'linux') {
+            return (
+              <div key={id} className="relative inline-flex phone:static phone:w-full">
+                <button
+                  type="button"
+                  className={`${btnClass} phone:w-full`}
+                  aria-expanded={menuOpen === 'linux'}
+                  aria-label="Linux (AppImage / Flatpak)"
+                  title="Linux AppImage / Flatpak"
+                  onClick={() => setMenuOpen((v) => (v === 'linux' ? null : 'linux'))}
+                >
+                  <Icon width={19} height={19} />
+                  <span>{osLabel}</span>
+                  <span className="ml-0.5 text-xs opacity-85" aria-hidden="true">▾</span>
+                </button>
+
+                {menuOpen === 'linux' && (
+                  <DownloadMenu
+                    entries={linuxOptions.map((opt) => ({ ...opt, Icon: IconLinux, recommended: opt.key === 'linux' }))}
+                    onClose={() => setMenuOpen(null)}
                     className="left-0 phone:right-0 phone:w-full phone:min-w-0"
                   />
                 )}
