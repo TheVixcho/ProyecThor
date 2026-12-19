@@ -37,7 +37,6 @@ export default function Navbar({ strings, language, setLanguage, labels }) {
   }, [])
 
   const links = strings.nav.links
-  const docsActive = typeof window !== 'undefined' && window.location.hash.startsWith('#/docs')
 
   const mobileLink = 'py-2.5 text-[15px] text-dim'
 
@@ -50,30 +49,22 @@ export default function Navbar({ strings, language, setLanguage, labels }) {
       }`}
     >
       <div className="page-container flex h-[68px] items-center justify-between">
-        <div className="flex items-center gap-9 tablet:gap-0">
-          <a href="#home" className="flex items-center gap-2.5 text-[17px] font-bold tracking-[-0.01em]">
-            <img src={logo} alt="ProyecThor logo" className="size-[30px] rounded-sm object-cover" />
-            <span>ProyecThor</span>
-          </a>
+        <a href="#home" className="flex items-center gap-2.5 text-[17px] font-bold tracking-[-0.01em]">
+          <img src={logo} alt="ProyecThor logo" className="size-[30px] rounded-sm object-cover" />
+          <span>ProyecThor</span>
+        </a>
 
-          <nav className="flex items-center gap-7 tablet:hidden">
-            {links.map((l) => {
-              const isDocs = l.href.startsWith('#/docs')
-              const active = isDocs && docsActive
-              return (
-                <a
-                  key={l.href}
-                  href={l.href}
-                  className={`text-[14.5px] font-medium transition-colors duration-150 hover:text-ink ${
-                    active ? 'font-semibold text-blue' : 'text-dim'
-                  }`}
-                >
-                  {l.label}
-                </a>
-              )
-            })}
-          </nav>
-        </div>
+        <nav className="flex items-center gap-8 tablet:hidden">
+          {links.map((l) => (
+            <a
+              key={l.href}
+              href={l.href}
+              className="text-[14.5px] font-medium text-dim transition-colors duration-150 hover:text-ink"
+            >
+              {l.label}
+            </a>
+          ))}
+        </nav>
 
         <div className="flex items-center gap-2.5 tablet:hidden">
           <label htmlFor="language-select" className="sr-only">
