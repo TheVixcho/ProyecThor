@@ -9890,6 +9890,253 @@ export component MainWindow inherits Window {
                     }
                 }
 
+                // ── Controles en vivo (antes en la isla inferior), orden tipo ProPresenter ──
+                Rectangle {
+                    vertical-stretch: 0;
+                    border-radius: 5px;
+                    background: Theme.bg-surface-0;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+                    VerticalLayout {
+                        padding: 7px;
+                        spacing: 5px;
+                        // Diapositiva anterior / contador / siguiente
+                        HorizontalLayout {
+                            spacing: 5px;
+                            LiveTile {
+                                icon: @image-url("icons/prev.svg");
+                                label: @tr("Anterior");
+                                clicked => { root.run-action("live.prev"); }
+                            }
+                            Text {
+                                min-width: 58px;
+                                text: ((root.active-tab == 0 || root.active-tab == 1) && root.slides.length > 0)
+                                        ? ((root.active-slide-index >= 0 ? (root.active-slide-index + 1) : 0) + " / " + root.slides.length)
+                                    : (root.active-tab == 10 && root.doc-subtab == 0 && root.doc-pages.length > 0)
+                                        ? ((root.active-doc-page-idx >= 0 ? (root.active-doc-page-idx + 1) : 0) + " / " + root.doc-pages.length)
+                                    : "—";
+                                color: Theme.text-primary;
+                                font-size: 13px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            LiveTile {
+                                icon: @image-url("icons/next.svg");
+                                label: @tr("Siguiente");
+                                clicked => { root.run-action("live.next"); }
+                            }
+                        }
+                        Text {
+                            text: @tr("Eliminar:");
+                            color: Theme.text-secondary;
+                            font-size: 11px;
+                            font-weight: 700;
+                        }
+                        // Quitar capas
+                        HorizontalLayout {
+                            spacing: 5px;
+                            LiveTile {
+                                icon: @image-url("icons/file_text.svg");
+                                label: @tr("Texto");
+                                clicked => { root.run-action("live.clear-text"); }
+                            }
+                            LiveTile {
+                                icon: @image-url("icons/film.svg");
+                                label: @tr("Fondo");
+                                clicked => { root.run-action("live.clear-bg"); }
+                            }
+                            LiveTile {
+                                icon: @image-url("icons/layers.svg");
+                                label: @tr("Overlay");
+                                clicked => { root.run-action("live.clear-overlay"); }
+                            }
+                            LiveTile {
+                                icon: @image-url("icons/trash.svg");
+                                label: @tr("Todo");
+                                danger: true;
+                                enabled: !root.output-locked;
+                                clicked => { root.run-action("live.clear-all"); }
+                            }
+                        }
+                        // Estado de la salida
+                        HorizontalLayout {
+                            spacing: 5px;
+                            LiveTile {
+                                icon: @image-url("icons/snowflake.svg");
+                                label: root.audience-frozen ? @tr("Congelado") : @tr("Congelar");
+                                active: root.audience-frozen;
+                                accent: #38bdf8;
+                                clicked => { root.run-action("live.freeze"); }
+                            }
+                            LiveTile {
+                                icon: root.output-locked ? @image-url("icons/lock.svg") : @image-url("icons/lock-open.svg");
+                                label: root.output-locked ? @tr("Bloqueado") : @tr("Bloquear");
+                                active: root.output-locked;
+                                accent: #f59e0b;
+                                clicked => { root.run-action("live.lock"); }
+                            }
+                            LiveTile {
+                                icon: @image-url("icons/bell.svg");
+                                label: (root.active-public-alert != "" || root.active-stage-alert != "") ? @tr("Quitar aviso") : @tr("Aviso");
+                                active: root.active-public-alert != "" || root.active-stage-alert != "";
+                                accent: Theme.stage-amber;
+                                clicked => {
+                                    if (root.active-public-alert != "" || root.active-stage-alert != "") { root.run-action("live.clear-alerts"); }
+                                    else { root.run-action("nav.alerts"); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ── Reproductor de música (antes en la isla inferior) ──
+                if root.music-playing : Rectangle {
+                    vertical-stretch: 0;
+                    border-radius: 5px;
+                    background: Theme.bg-surface-0;
+                    border-width: 1px;
+                    border-color: root.music-dynamic-eq ? Theme.accent-strong : Theme.border-subtle;
+                    VerticalLayout {
+                        padding: 7px;
+                        spacing: 5px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle {
+                                width: 32px;
+                                height: 32px;
+                                border-radius: 6px;
+                                background: Theme.bg-surface-2;
+                                clip: true;
+                                if root.has-music-now-cover : Image {
+                                    width: 100%;
+                                    height: 100%;
+                                    source: root.music-now-cover;
+                                    image-fit: cover;
+                                }
+                                if !root.has-music-now-cover : Image {
+                                    source: @image-url("icons/music.svg");
+                                    width: 15px;
+                                    height: 15px;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    colorize: Theme.accent-strong;
+                                }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 2px;
+                                Text {
+                                    text: root.music-now-playing;
+                                    color: Theme.text-primary;
+                                    font-size: 11.5px;
+                                    font-weight: 700;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: root.music-time-label;
+                                    color: Theme.text-muted;
+                                    font-size: 9.5px;
+                                }
+                            }
+                        }
+                        ScrubBar {
+                            value <=> root.music-position;
+                            seeked(v) => { root.music-seek-changed(v); }
+                            changed dragging => { root.music-seeking = self.dragging; }
+                        }
+                        HorizontalLayout {
+                            spacing: 5px;
+                            LiveTile {
+                                icon: @image-url("icons/prev.svg");
+                                clicked => { root.music-prev(); }
+                            }
+                            LiveTile {
+                                icon: (root.music-paused || !root.music-playing) ? @image-url("icons/play.svg") : @image-url("icons/pause.svg");
+                                active: root.music-playing && !root.music-paused;
+                                clicked => { root.music-toggle-pause(); }
+                            }
+                            LiveTile {
+                                icon: @image-url("icons/stop.svg");
+                                danger: true;
+                                clicked => { root.music-stop(); }
+                            }
+                            LiveTile {
+                                icon: @image-url("icons/next.svg");
+                                clicked => { root.music-next(); }
+                            }
+                            LiveTile {
+                                icon: @image-url("icons/repeat.svg");
+                                active: root.music-loop;
+                                clicked => { root.music-toggle-loop(); }
+                            }
+                            LiveTile {
+                                icon: @image-url("icons/sliders.svg");
+                                active: root.music-eq-enabled || root.music-dynamic-eq || root.island-expanded;
+                                clicked => { root.island-expanded = !root.island-expanded; }
+                            }
+                        }
+                    }
+                }
+
+                // ── Pads de escena (acceso rápido bajo el Preview) ──
+                // Pad con escena: clic = lanzar. Pad vacío: clic = guardar aquí la escena actual.
+                Rectangle {
+                    vertical-stretch: 0;
+                    border-radius: 5px;
+                    background: Theme.bg-surface-0;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+                    VerticalLayout {
+                        padding: 7px;
+                        spacing: 5px;
+                        HorizontalLayout {
+                            spacing: 5px;
+                            Image {
+                                source: @image-url("icons/grid.svg");
+                                width: 13px;
+                                height: 13px;
+                                y: (parent.height - self.height) / 2;
+                                colorize: Theme.accent-strong;
+                            }
+                            Text {
+                                text: @tr("Pads de escena");
+                                color: Theme.text-primary;
+                                font-size: 11px;
+                                font-weight: 800;
+                                vertical-alignment: center;
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 5px;
+                            for idx in [0, 1, 2, 3] : PadChip {
+                                horizontal-stretch: 1;
+                                number: idx + 1;
+                                pad-color: [#ef4444, #f97316, #eab308, #22c55e, #14b8a6, #3b82f6, #8b5cf6, #ec4899][idx];
+                                name: root.pads[idx].name;
+                                summary: root.pads[idx].summary;
+                                assigned: root.pads[idx].assigned;
+                                trigger => { root.pad-triggered(idx); }
+                                save-here => { root.pad-saved(idx); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 5px;
+                            for idx in [4, 5, 6, 7] : PadChip {
+                                horizontal-stretch: 1;
+                                number: idx + 1;
+                                pad-color: [#ef4444, #f97316, #eab308, #22c55e, #14b8a6, #3b82f6, #8b5cf6, #ec4899][idx];
+                                name: root.pads[idx].name;
+                                summary: root.pads[idx].summary;
+                                assigned: root.pads[idx].assigned;
+                                trigger => { root.pad-triggered(idx); }
+                                save-here => { root.pad-saved(idx); }
+                            }
+                        }
+                    }
+                }
+
                 // ── PHOTOSHOP-STYLE REAL ACTIVE LAYERS STACK (Capas en Vivo con Preview y '✕') ──
                 Rectangle {
                     vertical-stretch: 0;
@@ -10228,253 +10475,6 @@ export component MainWindow inherits Window {
                                         }
                                     }
                                 }
-                            }
-                        }
-                    }
-                }
-
-                // ── Controles en vivo (antes en la isla inferior), orden tipo ProPresenter ──
-                Rectangle {
-                    vertical-stretch: 0;
-                    border-radius: 5px;
-                    background: Theme.bg-surface-0;
-                    border-width: 1px;
-                    border-color: Theme.border-subtle;
-                    VerticalLayout {
-                        padding: 7px;
-                        spacing: 5px;
-                        // Diapositiva anterior / contador / siguiente
-                        HorizontalLayout {
-                            spacing: 5px;
-                            LiveTile {
-                                icon: @image-url("icons/prev.svg");
-                                label: @tr("Anterior");
-                                clicked => { root.run-action("live.prev"); }
-                            }
-                            Text {
-                                min-width: 58px;
-                                text: ((root.active-tab == 0 || root.active-tab == 1) && root.slides.length > 0)
-                                        ? ((root.active-slide-index >= 0 ? (root.active-slide-index + 1) : 0) + " / " + root.slides.length)
-                                    : (root.active-tab == 10 && root.doc-subtab == 0 && root.doc-pages.length > 0)
-                                        ? ((root.active-doc-page-idx >= 0 ? (root.active-doc-page-idx + 1) : 0) + " / " + root.doc-pages.length)
-                                    : "—";
-                                color: Theme.text-primary;
-                                font-size: 13px;
-                                font-weight: 800;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
-                            LiveTile {
-                                icon: @image-url("icons/next.svg");
-                                label: @tr("Siguiente");
-                                clicked => { root.run-action("live.next"); }
-                            }
-                        }
-                        Text {
-                            text: @tr("Eliminar:");
-                            color: Theme.text-secondary;
-                            font-size: 11px;
-                            font-weight: 700;
-                        }
-                        // Quitar capas
-                        HorizontalLayout {
-                            spacing: 5px;
-                            LiveTile {
-                                icon: @image-url("icons/file_text.svg");
-                                label: @tr("Texto");
-                                clicked => { root.run-action("live.clear-text"); }
-                            }
-                            LiveTile {
-                                icon: @image-url("icons/film.svg");
-                                label: @tr("Fondo");
-                                clicked => { root.run-action("live.clear-bg"); }
-                            }
-                            LiveTile {
-                                icon: @image-url("icons/layers.svg");
-                                label: @tr("Overlay");
-                                clicked => { root.run-action("live.clear-overlay"); }
-                            }
-                            LiveTile {
-                                icon: @image-url("icons/trash.svg");
-                                label: @tr("Todo");
-                                danger: true;
-                                enabled: !root.output-locked;
-                                clicked => { root.run-action("live.clear-all"); }
-                            }
-                        }
-                        // Estado de la salida
-                        HorizontalLayout {
-                            spacing: 5px;
-                            LiveTile {
-                                icon: @image-url("icons/snowflake.svg");
-                                label: root.audience-frozen ? @tr("Congelado") : @tr("Congelar");
-                                active: root.audience-frozen;
-                                accent: #38bdf8;
-                                clicked => { root.run-action("live.freeze"); }
-                            }
-                            LiveTile {
-                                icon: root.output-locked ? @image-url("icons/lock.svg") : @image-url("icons/lock-open.svg");
-                                label: root.output-locked ? @tr("Bloqueado") : @tr("Bloquear");
-                                active: root.output-locked;
-                                accent: #f59e0b;
-                                clicked => { root.run-action("live.lock"); }
-                            }
-                            LiveTile {
-                                icon: @image-url("icons/bell.svg");
-                                label: (root.active-public-alert != "" || root.active-stage-alert != "") ? @tr("Quitar aviso") : @tr("Aviso");
-                                active: root.active-public-alert != "" || root.active-stage-alert != "";
-                                accent: Theme.stage-amber;
-                                clicked => {
-                                    if (root.active-public-alert != "" || root.active-stage-alert != "") { root.run-action("live.clear-alerts"); }
-                                    else { root.run-action("nav.alerts"); }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // ── Reproductor de música (antes en la isla inferior) ──
-                if root.music-playing : Rectangle {
-                    vertical-stretch: 0;
-                    border-radius: 5px;
-                    background: Theme.bg-surface-0;
-                    border-width: 1px;
-                    border-color: root.music-dynamic-eq ? Theme.accent-strong : Theme.border-subtle;
-                    VerticalLayout {
-                        padding: 7px;
-                        spacing: 5px;
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Rectangle {
-                                width: 32px;
-                                height: 32px;
-                                border-radius: 6px;
-                                background: Theme.bg-surface-2;
-                                clip: true;
-                                if root.has-music-now-cover : Image {
-                                    width: 100%;
-                                    height: 100%;
-                                    source: root.music-now-cover;
-                                    image-fit: cover;
-                                }
-                                if !root.has-music-now-cover : Image {
-                                    source: @image-url("icons/music.svg");
-                                    width: 15px;
-                                    height: 15px;
-                                    x: (parent.width - self.width) / 2;
-                                    y: (parent.height - self.height) / 2;
-                                    colorize: Theme.accent-strong;
-                                }
-                            }
-                            VerticalLayout {
-                                horizontal-stretch: 1;
-                                alignment: center;
-                                spacing: 2px;
-                                Text {
-                                    text: root.music-now-playing;
-                                    color: Theme.text-primary;
-                                    font-size: 11.5px;
-                                    font-weight: 700;
-                                    overflow: elide;
-                                }
-                                Text {
-                                    text: root.music-time-label;
-                                    color: Theme.text-muted;
-                                    font-size: 9.5px;
-                                }
-                            }
-                        }
-                        ScrubBar {
-                            value <=> root.music-position;
-                            seeked(v) => { root.music-seek-changed(v); }
-                            changed dragging => { root.music-seeking = self.dragging; }
-                        }
-                        HorizontalLayout {
-                            spacing: 5px;
-                            LiveTile {
-                                icon: @image-url("icons/prev.svg");
-                                clicked => { root.music-prev(); }
-                            }
-                            LiveTile {
-                                icon: (root.music-paused || !root.music-playing) ? @image-url("icons/play.svg") : @image-url("icons/pause.svg");
-                                active: root.music-playing && !root.music-paused;
-                                clicked => { root.music-toggle-pause(); }
-                            }
-                            LiveTile {
-                                icon: @image-url("icons/stop.svg");
-                                danger: true;
-                                clicked => { root.music-stop(); }
-                            }
-                            LiveTile {
-                                icon: @image-url("icons/next.svg");
-                                clicked => { root.music-next(); }
-                            }
-                            LiveTile {
-                                icon: @image-url("icons/repeat.svg");
-                                active: root.music-loop;
-                                clicked => { root.music-toggle-loop(); }
-                            }
-                            LiveTile {
-                                icon: @image-url("icons/sliders.svg");
-                                active: root.music-eq-enabled || root.music-dynamic-eq || root.island-expanded;
-                                clicked => { root.island-expanded = !root.island-expanded; }
-                            }
-                        }
-                    }
-                }
-
-                // ── Pads de escena (acceso rápido bajo el Preview) ──
-                // Pad con escena: clic = lanzar. Pad vacío: clic = guardar aquí la escena actual.
-                Rectangle {
-                    vertical-stretch: 0;
-                    border-radius: 5px;
-                    background: Theme.bg-surface-0;
-                    border-width: 1px;
-                    border-color: Theme.border-subtle;
-                    VerticalLayout {
-                        padding: 7px;
-                        spacing: 5px;
-                        HorizontalLayout {
-                            spacing: 5px;
-                            Image {
-                                source: @image-url("icons/grid.svg");
-                                width: 13px;
-                                height: 13px;
-                                y: (parent.height - self.height) / 2;
-                                colorize: Theme.accent-strong;
-                            }
-                            Text {
-                                text: @tr("Pads de escena");
-                                color: Theme.text-primary;
-                                font-size: 11px;
-                                font-weight: 800;
-                                vertical-alignment: center;
-                            }
-                        }
-                        HorizontalLayout {
-                            spacing: 5px;
-                            for idx in [0, 1, 2, 3] : PadChip {
-                                horizontal-stretch: 1;
-                                number: idx + 1;
-                                pad-color: [#ef4444, #f97316, #eab308, #22c55e, #14b8a6, #3b82f6, #8b5cf6, #ec4899][idx];
-                                name: root.pads[idx].name;
-                                summary: root.pads[idx].summary;
-                                assigned: root.pads[idx].assigned;
-                                trigger => { root.pad-triggered(idx); }
-                                save-here => { root.pad-saved(idx); }
-                            }
-                        }
-                        HorizontalLayout {
-                            spacing: 5px;
-                            for idx in [4, 5, 6, 7] : PadChip {
-                                horizontal-stretch: 1;
-                                number: idx + 1;
-                                pad-color: [#ef4444, #f97316, #eab308, #22c55e, #14b8a6, #3b82f6, #8b5cf6, #ec4899][idx];
-                                name: root.pads[idx].name;
-                                summary: root.pads[idx].summary;
-                                assigned: root.pads[idx].assigned;
-                                trigger => { root.pad-triggered(idx); }
-                                save-here => { root.pad-saved(idx); }
                             }
                         }
                     }
