@@ -21,8 +21,10 @@ export component TopBar inherits Rectangle {
     // Menú abierto (-1 = ninguno) y su posición horizontal en la ventana
     in-out property <int> menu-open: -1;
     out property <length> menu-anchor-x: 0px;
-    out property <length> center-x: center-area.absolute-position.x - root.absolute-position.x;
-    out property <length> center-w: center-area.width;
+    // Hueco libre entre menús y botones de salida, calculado con los anchos preferidos de
+    // ambos grupos (no depende de posiciones absolutas, que no se actualizan solas).
+    out property <length> center-x: left-lay.preferred-width;
+    out property <length> center-w: Math.max(0px, root.width - left-lay.preferred-width - right-lay.preferred-width);
 
     // Texto de ayuda del botón bajo el puntero (lo dibuja main_window bajo la barra).
     out property <string> hover-tip: "";
@@ -49,9 +51,12 @@ export component TopBar inherits Rectangle {
         background: Theme.border-subtle;
     }
 
-    HorizontalLayout {
+    left-lay := HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: self.preferred-width;
+        height: parent.height;
         padding-left: 10px;
-        padding-right: 12px;
         spacing: 2px;
 
         if root.has-logo : Image {
@@ -87,103 +92,98 @@ export component TopBar inherits Rectangle {
             }
         }
 
-        // ── Centro: hueco libre donde flota la isla de secciones (la dibuja main_window) ──
-        center-area := Rectangle {
-            horizontal-stretch: 1;
-            min-width: 0px;
+    }
+
+    right-lay := HorizontalLayout {
+        x: parent.width - self.width - 12px;
+        y: 0px;
+        width: self.preferred-width;
+        height: parent.height;
+        spacing: 6px;
+
+        // Salidas (clic = abrir/cerrar la pantalla). Punto verde = en directo.
+        OutputToggle {
+            y: (parent.height - self.height) / 2;
+            label: root.tight ? "" : @tr("Público");
+            icon: @image-url("icons/tv.svg");
+            on: root.audience-live;
+            tooltip: root.audience-live ? @tr("Salida Público EN VIVO — clic para cerrarla") : @tr("Abrir la salida Público (proyector)");
+            clicked => { root.toggle-audience(); }
+            hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
         }
-        // Geometría del hueco para que la isla se centre dentro de la barra
-        // (sin títulos dinámicos: el nombre de la sección ya lo marca la isla).
+        if root.toolbar-config.show-stage : OutputToggle {
+            y: (parent.height - self.height) / 2;
+            label: root.tight ? "" : @tr("Stage");
+            icon: @image-url("icons/monitor.svg");
+            on: root.stage-live;
+            on-color: Theme.stage-amber;
+            tooltip: root.stage-live ? @tr("Stage Display activo — clic para cerrarlo") : @tr("Abrir el Stage Display (monitor del escenario)");
+            clicked => { root.toggle-stage(); }
+            hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
+        }
+        OutputToggle {
+            y: (parent.height - self.height) / 2;
+            label: root.tight ? "" : @tr("LAN");
+            icon: @image-url("icons/wifi.svg");
+            on: root.lan-running;
+            on-color: #38bdf8;
+            tooltip: root.lan-running ? @tr("Transmisión LAN activa — clic para detenerla") : @tr("Iniciar la transmisión LAN");
+            clicked => { root.toggle-lan(); }
+            hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
+        }
 
-        // ── Derecha: salidas · vista · novedades/actualización · apoyo y ajustes ──
-        HorizontalLayout {
-            spacing: 6px;
-            alignment: end;
+        Rectangle { width: 1px; height: 22px; y: (parent.height - self.height) / 2; background: Theme.border-subtle; }
 
-            // Salidas (clic = abrir/cerrar la pantalla). Punto verde = en directo.
-            OutputToggle {
-                y: (parent.height - self.height) / 2;
-                label: root.tight ? "" : @tr("Público");
-                icon: @image-url("icons/tv.svg");
-                on: root.audience-live;
-                tooltip: root.audience-live ? @tr("Salida Público EN VIVO — clic para cerrarla") : @tr("Abrir la salida Público (proyector)");
-                clicked => { root.toggle-audience(); }
-                hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
-            }
-            if root.toolbar-config.show-stage : OutputToggle {
-                y: (parent.height - self.height) / 2;
-                label: root.tight ? "" : @tr("Stage");
-                icon: @image-url("icons/monitor.svg");
-                on: root.stage-live;
-                on-color: Theme.stage-amber;
-                tooltip: root.stage-live ? @tr("Stage Display activo — clic para cerrarlo") : @tr("Abrir el Stage Display (monitor del escenario)");
-                clicked => { root.toggle-stage(); }
-                hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
-            }
-            OutputToggle {
-                y: (parent.height - self.height) / 2;
-                label: root.tight ? "" : @tr("LAN");
-                icon: @image-url("icons/wifi.svg");
-                on: root.lan-running;
-                on-color: #38bdf8;
-                tooltip: root.lan-running ? @tr("Transmisión LAN activa — clic para detenerla") : @tr("Iniciar la transmisión LAN");
-                clicked => { root.toggle-lan(); }
-                hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
-            }
+        if root.toolbar-config.show-scale : BarButton {
+            y: (parent.height - self.height) / 2;
+            icon: @image-url("icons/maximize.svg");
+            label: root.tight ? "" : @tr("Escala");
+            tooltip: root.bg-scale-mode == 1 ? @tr("Escalado: Estirar (FSR)")
+                   : root.bg-scale-mode == 2 ? @tr("Escalado: Original (FSR)")
+                   : @tr("Escalado: Recortar / Llenar (FSR)");
+            accent-color: #c084fc;
+            active: root.scale-menu-open || root.bg-scale-mode != 0;
+            clicked => { root.menu-open = -1; root.scale-menu-open = !root.scale-menu-open; }
+            hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
+        }
 
-            Rectangle { width: 1px; height: 22px; y: (parent.height - self.height) / 2; background: Theme.border-subtle; }
+        Rectangle { width: 1px; height: 22px; y: (parent.height - self.height) / 2; background: Theme.border-subtle; }
 
-            if root.toolbar-config.show-scale : BarButton {
-                y: (parent.height - self.height) / 2;
-                icon: @image-url("icons/maximize.svg");
-                label: root.tight ? "" : @tr("Escala");
-                tooltip: root.bg-scale-mode == 1 ? @tr("Escalado: Estirar (FSR)")
-                       : root.bg-scale-mode == 2 ? @tr("Escalado: Original (FSR)")
-                       : @tr("Escalado: Recortar / Llenar (FSR)");
-                accent-color: #c084fc;
-                active: root.scale-menu-open || root.bg-scale-mode != 0;
-                clicked => { root.menu-open = -1; root.scale-menu-open = !root.scale-menu-open; }
-                hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
-            }
+        BarButton {
+            y: (parent.height - self.height) / 2;
+            icon: @image-url("icons/file_text.svg");
+            label: root.tight ? "" : @tr("Novedades");
+            tooltip: @tr("Novedades de la versión");
+            clicked => { root.menu-open = -1; root.open-news(); }
+            hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
+        }
+        if root.update-available : BarButton {
+            y: (parent.height - self.height) / 2;
+            icon: @image-url("icons/arrow-up-circle.svg");
+            label: root.tight ? "" : @tr("Actualización");
+            tooltip: @tr("Hay una versión nueva — clic para actualizar");
+            primary: true;
+            accent-color: #4ade80;
+            clicked => { root.menu-open = -1; root.open-update(); }
+            hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
+        }
 
-            Rectangle { width: 1px; height: 22px; y: (parent.height - self.height) / 2; background: Theme.border-subtle; }
+        Rectangle { width: 1px; height: 22px; y: (parent.height - self.height) / 2; background: Theme.border-subtle; }
 
-            BarButton {
-                y: (parent.height - self.height) / 2;
-                icon: @image-url("icons/file_text.svg");
-                label: root.tight ? "" : @tr("Novedades");
-                tooltip: @tr("Novedades de la versión");
-                clicked => { root.menu-open = -1; root.open-news(); }
-                hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
-            }
-            if root.update-available : BarButton {
-                y: (parent.height - self.height) / 2;
-                icon: @image-url("icons/arrow-up-circle.svg");
-                label: root.tight ? "" : @tr("Actualización");
-                tooltip: @tr("Hay una versión nueva — clic para actualizar");
-                primary: true;
-                accent-color: #4ade80;
-                clicked => { root.menu-open = -1; root.open-update(); }
-                hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
-            }
-
-            Rectangle { width: 1px; height: 22px; y: (parent.height - self.height) / 2; background: Theme.border-subtle; }
-
-            if root.toolbar-config.show-kofi : BarButton {
-                y: (parent.height - self.height) / 2;
-                icon: @image-url("icons/coffee.svg");
-                tooltip: @tr("Apoyar el proyecto en Ko-fi (ko-fi.com/vixcho)");
-                accent-color: #ff5e5b;
-                clicked => { root.menu-open = -1; root.open-kofi-donations(); }
-                hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
-            }
-            BarButton {
-                y: (parent.height - self.height) / 2;
-                icon: @image-url("icons/settings.svg");
-                tooltip: @tr("Ajustes y Temas");
-                clicked => { root.menu-open = -1; root.open-settings(); }
-                hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
-            }
+        if root.toolbar-config.show-kofi : BarButton {
+            y: (parent.height - self.height) / 2;
+            icon: @image-url("icons/coffee.svg");
+            tooltip: @tr("Apoyar el proyecto en Ko-fi (ko-fi.com/vixcho)");
+            accent-color: #ff5e5b;
+            clicked => { root.menu-open = -1; root.open-kofi-donations(); }
+            hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
+        }
+        BarButton {
+            y: (parent.height - self.height) / 2;
+            icon: @image-url("icons/settings.svg");
+            tooltip: @tr("Ajustes y Temas");
+            clicked => { root.menu-open = -1; root.open-settings(); }
+            hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
         }
     }
 }
