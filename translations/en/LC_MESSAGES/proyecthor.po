@@ -2679,3 +2679,12 @@ msgstr "Left"
 
 msgid "Der."
 msgstr "Right"
+
+msgid "Secciones"
+msgstr "Sections"
+
+msgid "Más secciones"
+msgstr "More sections"
+
+msgid "Menos secciones"
+msgstr "Fewer sections"

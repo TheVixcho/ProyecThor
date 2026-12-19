@@ -107,8 +107,6 @@ const std::vector<ShortcutAction>& ShortcutMap::Actions() {
         { "live.target-lan",      "Enviar solo a LAN",                "En vivo", "" },
         { "live.target-stage",    "Enviar solo a Stage",              "En vivo", "" },
         // Ver
-        { "view.live-monitor",    "Mostrar / ocultar Vista en vivo",  "Ver", "Ctrl+L" },
-        { "view.pin-live",        "Fijar Vista en vivo en la columna","Ver", "" },
         { "view.sidebar",         "Desplegar / plegar las secciones", "Ver", "Ctrl+B" },
         { "view.island",          "Minimizar la Barra En Vivo",       "Ver", "" },
         // Navegación
