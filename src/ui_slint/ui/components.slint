@@ -1727,3 +1727,57 @@ export component PadChip inherits Rectangle {
         clicked => { if (root.assigned) { root.trigger(); } else { root.save-here(); } }
     }
 }
+
+// Botón de control en vivo (bajo el Preview): icono sobre etiqueta, estilo ProPresenter.
+export component LiveTile inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    in property <color> accent: root.danger ? Theme.danger : Theme.accent-strong;
+    callback clicked();
+
+    height: 46px;
+    horizontal-stretch: 1;
+    border-radius: 9px;
+    opacity: root.enabled ? 1.0 : 0.45;
+    background: root.active ? root.accent.transparentize(0.8)
+        : lt-ta.pressed ? root.accent.transparentize(0.75)
+        : lt-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1;
+    border-width: 1px;
+    border-color: root.active ? root.accent.transparentize(0.35)
+        : lt-ta.has-hover ? (root.danger ? Theme.danger.transparentize(0.4) : Theme.border-medium) : Theme.border-subtle;
+    animate background   { duration: Theme.animations ? 110ms : 0ms; easing: ease-out; }
+    animate border-color { duration: Theme.animations ? 110ms : 0ms; easing: ease-out; }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 3px;
+        padding-left: 3px;
+        padding-right: 3px;
+        HorizontalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 17px;
+                height: 17px;
+                colorize: (root.active || lt-ta.has-hover || root.danger) ? root.accent : Theme.text-secondary;
+            }
+        }
+        if root.label != "" : Text {
+            text: root.label;
+            color: root.active ? Theme.text-primary : Theme.text-secondary;
+            font-size: 10px;
+            font-weight: root.active ? 700 : 600;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+    lt-ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+

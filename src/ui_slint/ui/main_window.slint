@@ -1,6 +1,6 @@
 import { ScrollView, ListView, LineEdit, TextEdit, Slider } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { GlassCard, GlassButton, IconButton, IslandIconButton, ItemRowActionBtn, ItemMoreBtn, SlideTile, SwitchRow, PadTile, PadChip, ThemeSwatchButton, StyleGalleryCard, StyleScreenTarget, ScrubBar, SupportLinkCard, Toast, EmptyState, FilterChip, PanelHeader, SectionLabel, CountBadge, SegmentBar, SegmentTab, SearchField, ListRow, EqBand, FxSlider , PanelFrame, PanelGrip, PanelSplitter, BarButton} from "components.slint";
+import { GlassCard, GlassButton, IconButton, IslandIconButton, ItemRowActionBtn, ItemMoreBtn, SlideTile, SwitchRow, PadTile, PadChip, ThemeSwatchButton, StyleGalleryCard, StyleScreenTarget, ScrubBar, SupportLinkCard, Toast, EmptyState, FilterChip, PanelHeader, SectionLabel, CountBadge, SegmentBar, SegmentTab, SearchField, ListRow, EqBand, FxSlider , PanelFrame, PanelGrip, PanelSplitter, BarButton, LiveTile} from "components.slint";
 import { TopBar } from "topbar.slint";
 import { NavIsland, MenuDropdown, LiveKeyButton, OutputToggle, MenuEntry, NavEntry, ShortcutItem } from "navigation.slint";
 import { BibleSearchField, BibleSuggestionList, Segmented, ChapterGrid, VerseRow, WordHitRow, BibleSuggestion, BibleWordHitItem } from "bible_components.slint";
@@ -277,7 +277,7 @@ export component MainWindow inherits Window {
     in-out property <bool> nav-expanded: false;     // isla de secciones desplegada ("Más")
     in-out property <int> menu-open: -1;            // índice en menu-titles; -1 = cerrado
     // Vista en vivo: desplegable desde la isla (por defecto) o fija en la columna derecha
-    in-out property <bool> live-pinned: false;
+    in-out property <bool> live-pinned: true;   // siempre fijo: los controles en vivo viven bajo el Preview
     in-out property <bool> live-monitor-open: false;
     out property <bool> live-monitor-visible: root.live-pinned || root.live-monitor-open;
     // Atajos configurables (C++ es la fuente de verdad, ver Shortcuts.h)
@@ -404,8 +404,6 @@ export component MainWindow inherits Window {
         { label: @tr("Nuevo overlay en lienzo…"), action: "edit.new-canvas", shortcut: root.sc("edit.new-canvas") },
     ];
     property <[MenuEntry]> menu-view: [
-        { label: @tr("Vista en vivo"), action: "view.live-monitor", shortcut: root.sc("view.live-monitor"), checked: root.live-monitor-visible },
-        { label: @tr("Vista en vivo fija en la columna derecha"), action: "view.pin-live", shortcut: root.sc("view.pin-live"), checked: root.live-pinned },
         { label: @tr("Desplegar todas las secciones"), action: "view.sidebar", shortcut: root.sc("view.sidebar"), checked: root.nav-expanded },
         { label: @tr("Minimizar la Barra En Vivo"), action: "view.island", shortcut: root.sc("view.island"), checked: root.island-hidden },
         { separator: true },
@@ -563,11 +561,6 @@ export component MainWindow inherits Window {
         else if (id == "live.target-lan") { root.select-output-target(2); }
         else if (id == "live.target-stage") { root.select-output-target(3); }
         // Ver
-        else if (id == "view.live-monitor") {
-            if (root.live-pinned) { root.live-pinned = false; root.live-monitor-open = false; root.ui-layout-changed(); }
-            else { root.live-monitor-open = !root.live-monitor-open; }
-        }
-        else if (id == "view.pin-live") { root.live-pinned = !root.live-pinned; root.live-monitor-open = false; root.ui-layout-changed(); }
         else if (id == "view.island") { root.island-hidden = !root.island-hidden; }
         else if (id == "view.scale-menu") { root.scale-menu-open = true; }
         // Archivo
@@ -8678,7 +8671,7 @@ export component MainWindow inherits Window {
                 ref-w: 364px;
                 grip-visible: false;
                 VerticalLayout {
-                    Rectangle { height: live-card.preferred-height; }
+                    Rectangle { height: live-card.height; }
                     Rectangle { vertical-stretch: 1; }
                 }
             }
@@ -9326,7 +9319,7 @@ export component MainWindow inherits Window {
         animate pop-offset { duration: (Theme.animations && !self.docked) ? 220ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
 
         width: self.docked ? root.w-preview : Math.min(560px, ui-scaled.width - 40px);
-        height: self.preferred-height;
+        height: self.docked ? Math.min(lc-vl.preferred-height, ui-scaled.height - topbar.height - 6px) : lc-vl.preferred-height;
         x: self.docked ? root.preview-x : (ui-scaled.width - self.width) / 2;
         y: self.docked ? topbar.height
             : ctx-island-wrap.y - self.height - 10px + self.pop-offset;
@@ -9345,951 +9338,1121 @@ export component MainWindow inherits Window {
             step(d) => { root.panel-drag-step(3, d); }
             finished => { root.panels-changed(); }
         }
-        VerticalLayout {
-            padding: 11px;
-            spacing: 9px;
+        // El contenido se desplaza si no cabe en la altura de la ventana.
+        ScrollView {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            lc-vl := VerticalLayout {
+                padding: 11px;
+                spacing: 9px;
 
-            // Single Clean Broadcast Header (Status + Segmented Monitor Switcher + Salas)
-            HorizontalLayout {
-                alignment: space-between;
-                spacing: 6px;
-
+                // Single Clean Broadcast Header (Status + Segmented Monitor Switcher + Salas)
                 HorizontalLayout {
-                    spacing: 7px;
-                    Rectangle {
-                        width: 7px;
-                        height: 7px;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: 3.5px;
-                        background: root.audience-frozen ? #38bdf8 : (root.audience-live ? Theme.live-green : Theme.text-muted);
-                        animate background { duration: Theme.animations ? 180ms : 0ms; easing: ease-out; }
-                    }
-                    Text {
-                        text: root.audience-frozen ? "Freeze" : (root.audience-live ? "En Vivo" : "");
-                        color: root.audience-frozen ? #38bdf8 : (root.audience-live ? Theme.text-primary : Theme.text-secondary);
-                        font-size: 12px;
-                        font-weight: 700;
-                        vertical-alignment: center;
-                    }
-                }
+                    alignment: space-between;
+                    spacing: 6px;
 
-                // Unified ProPresenter-style Segmented Screen Switcher (data-driven: incluye salas extra)
-                HorizontalLayout {
-                    spacing: 5px;
-                    // Selector de pantalla a previsualizar: desplegable (solo pantallas activas)
-                    Rectangle {
-                        height: 26px;
-                        width: Math.max(96px, sp-lay.preferred-width);
-                        border-radius: 8px;
-                        background: root.screen-pick-open ? Theme.accent-soft : (sp-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1);
-                        border-width: 1px;
-                        border-color: root.screen-pick-open ? Theme.accent-strong.transparentize(0.4) : (sp-ta.has-hover ? Theme.border-medium : Theme.border-subtle);
-                        animate background   { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
-                        animate border-color { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
-                        sp-lay := HorizontalLayout {
-                            padding-left: 8px;
-                            padding-right: 7px;
-                            spacing: 6px;
-                            Image {
-                                source: root.inspected-screen-idx == 0 ? @image-url("icons/tv.svg")
-                                    : (root.inspected-screen-idx == 1 ? @image-url("icons/wifi.svg") : @image-url("icons/monitor.svg"));
-                                width: 13px;
-                                height: 13px;
-                                y: (parent.height - self.height) / 2;
-                                colorize: Theme.accent-strong;
-                            }
-                            Text {
-                                text: root.inspected-screen-name;
-                                color: Theme.text-primary;
-                                font-size: 11px;
-                                font-weight: 700;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
-                            Image {
-                                source: @image-url("icons/chevron-down.svg");
-                                width: 12px;
-                                height: 12px;
-                                y: (parent.height - self.height) / 2;
-                                colorize: Theme.text-secondary;
-                            }
-                        }
-                        sp-ta := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.screen-pick-open = !root.screen-pick-open; }
-                        }
-                    }
-
-                    // Salas / Multi-Screen quick icon button
-                    Rectangle {
-                        width: 24px;
-                        height: 24px;
-                        border-radius: 6px;
-                        background: root.active-tab == 14 ? #38bdf828 : (pv-salas.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1);
-                        border-width: 1px;
-                        border-color: root.active-tab == 14 ? #38bdf888 : Theme.border-subtle;
-                        animate background   { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
-                        animate border-color { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
-                        Image {
-                            source: @image-url("icons/layers.svg");
-                            width: 12px;
-                            height: 12px;
-                            x: (parent.width - self.width) / 2;
+                    HorizontalLayout {
+                        spacing: 7px;
+                        Rectangle {
+                            width: 7px;
+                            height: 7px;
                             y: (parent.height - self.height) / 2;
-                            colorize: root.active-tab == 14 ? #38bdf8 : Theme.text-secondary;
+                            border-radius: 3.5px;
+                            background: root.audience-frozen ? #38bdf8 : (root.audience-live ? Theme.live-green : Theme.text-muted);
+                            animate background { duration: Theme.animations ? 180ms : 0ms; easing: ease-out; }
                         }
-                        pv-salas := TouchArea { mouse-cursor: pointer; clicked => { root.active-tab = 14; } }
-                    }
-
-                    // Escala del fondo/medios en la salida (antes en la barra superior)
-                    if root.toolbar-config.show-scale : Rectangle {
-                        width: 24px;
-                        height: 24px;
-                        border-radius: 6px;
-                        background: (root.scale-menu-open || root.bg-scale-mode != 0) ? #c084fc2e : (pv-scale.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1);
-                        border-width: 1px;
-                        border-color: (root.scale-menu-open || root.bg-scale-mode != 0) ? #c084fc88 : Theme.border-subtle;
-                        animate background   { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
-                        animate border-color { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
-                        Image {
-                            source: @image-url("icons/maximize.svg");
-                            width: 13px;
-                            height: 13px;
-                            x: (parent.width - self.width) / 2;
-                            y: (parent.height - self.height) / 2;
-                            colorize: (root.scale-menu-open || root.bg-scale-mode != 0) ? #c084fc : Theme.text-secondary;
-                        }
-                        pv-scale := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.menu-open = -1; root.scale-menu-open = !root.scale-menu-open; }
+                        Text {
+                            text: root.audience-frozen ? "Freeze" : (root.audience-live ? "En Vivo" : "");
+                            color: root.audience-frozen ? #38bdf8 : (root.audience-live ? Theme.text-primary : Theme.text-secondary);
+                            font-size: 12px;
+                            font-weight: 700;
+                            vertical-alignment: center;
                         }
                     }
 
-                    // Fijar la Vista en vivo en la columna derecha / volver a la isla
-                    Rectangle {
-                        width: 24px;
-                        height: 24px;
-                        border-radius: 6px;
-                        background: root.live-pinned ? Theme.accent-soft : (pv-pin.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1);
-                        border-width: 1px;
-                        border-color: root.live-pinned ? Theme.accent-strong.transparentize(0.4) : Theme.border-subtle;
-                        Image {
-                            source: @image-url("icons/pin.svg");
-                            colorize: root.live-pinned ? Theme.accent-strong : Theme.text-secondary;
-                            width: 14px;
-                            height: 14px;
-                            x: (parent.width - self.width) / 2;
-                            y: (parent.height - self.height) / 2;
-                        }
-                        pv-pin := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.run-action("view.pin-live"); }
-                        }
-                    }
-                }
-            }
-
-            // Salidas: abrir/cerrar Público, Stage y LAN (antes vivían en la barra superior).
-            HorizontalLayout {
-                spacing: 6px;
-                OutputToggle {
-                    horizontal-stretch: 1;
-                    label: @tr("Público");
-                    icon: @image-url("icons/tv.svg");
-                    on: root.audience-live;
-                    tooltip: root.audience-live ? @tr("Salida Público EN VIVO — clic para cerrarla") : @tr("Abrir la salida Público (proyector)");
-                    clicked => { root.toggle-audience(); }
-                }
-                if root.toolbar-config.show-stage : OutputToggle {
-                    horizontal-stretch: 1;
-                    label: @tr("Stage");
-                    icon: @image-url("icons/monitor.svg");
-                    on: root.stage-live;
-                    on-color: Theme.stage-amber;
-                    tooltip: root.stage-live ? @tr("Stage Display activo — clic para cerrarlo") : @tr("Abrir el Stage Display (monitor del escenario)");
-                    clicked => { root.toggle-stage(); }
-                }
-                OutputToggle {
-                    horizontal-stretch: 1;
-                    label: @tr("LAN");
-                    icon: @image-url("icons/wifi.svg");
-                    on: root.lan-running;
-                    on-color: #38bdf8;
-                    tooltip: root.lan-running ? @tr("Transmisión LAN activa — clic para detenerla") : @tr("Iniciar la transmisión LAN");
-                    clicked => { root.toggle-lan-stream(); }
-                }
-            }
-
-            // ── Pure 16:9 Broadcast Program Monitor (unobstructed cinematic frame, ProPresenter style) ──
-            live-mon := Rectangle {
-                // Escala proyector → monitor y proporción real de la salida (16:9, 4:3, 16:10…)
-                property <float> k: self.width / Math.max(1px, root.live-output-width);
-                height: (live-card.width - 22px) * Math.clamp(root.live-output-height / Math.max(1px, root.live-output-width), 0.25, 1.0);
-                border-radius: 6px;
-                background: root.live-bg-solid-color;
-                border-width: 1px;
-                border-color: root.output-locked ? #f59e0bcc
-                            : root.inspected-screen-idx == 1 ? #38bdf880
-                            : root.inspected-screen-idx == 2 ? #fbbf2480
-                            : (root.audience-frozen ? #38bdf880 : (root.audience-live ? Theme.live-green.transparentize(0.45) : Theme.border-medium));
-                clip: true;
-                animate border-color { duration: Theme.animations ? 180ms : 0ms; easing: ease-out; }
-
-                if root.has-live-preview-image : Image {
-                    x: 0px;
-                    y: 0px;
-                    width: 100%;
-                    height: 100%;
-                    source: root.live-preview-image;
-                    image-fit: root.bg-scale-mode == 1 ? fill : (root.bg-scale-mode == 2 ? contain : cover);
-                }
-
-                if root.bg-is-static-image && root.shader-preset != 0 : Rectangle {
-                    background: root.shader-preset == 1 ? #f9731628
-                              : root.shader-preset == 2 ? #0284c72b
-                              : root.shader-preset == 3 ? #09090b78
-                              : root.shader-preset == 4 ? #92400e44
-                              : #00000038;
-                }
-                if root.bg-is-static-image && root.shader-brightness < -1.0 : Rectangle {
-                    background: #000000;
-                    opacity: Math.clamp(-root.shader-brightness / 65.0, 0.0, 0.78);
-                }
-                if root.bg-is-static-image && root.shader-brightness > 1.0 : Rectangle {
-                    background: #ffffff;
-                    opacity: Math.clamp(root.shader-brightness / 95.0, 0.0, 0.55);
-                }
-
-                if root.has-live-overlay-image : Image {
-                    x: 0px;
-                    y: 0px;
-                    width: 100%;
-                    height: 100%;
-                    source: root.live-overlay-image;
-                    image-fit: contain;
-                }
-
-                // Modo dividido (solo Público): misma composición que ProjectorWindow, a escala.
-                property <bool> show-tiles: root.tiles-enabled && root.inspected-screen-idx == 0;
-                if live-mon.show-tiles && root.tiles-layout == 0 : HorizontalLayout {
-                    padding: 36px * live-mon.k;
-                    spacing: 20px * live-mon.k;
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        alignment: center;
-                        if root.live-text != "" : StyledTextBlock {
-                            text-body: root.live-text; text-size: root.preview-text-size * 0.78 * live-mon.k; px-scale: live-mon.k;
-                            text-align: root.preview-text-align; text-color: root.preview-text-color;
-                            font-family-name: root.preview-font-family-name; font-weight-val: root.preview-font-weight-val;
-                            text-shadow: root.preview-text-shadow; text-outline: root.preview-text-outline; text-glow: root.preview-text-glow;
-                            text-box-bg: root.preview-text-box-bg; box-padding: 16px * live-mon.k;
-                        }
-                    }
-                    if root.tiles-divider : Rectangle { width: Math.max(1px, 2px * live-mon.k); background: #ffffff35; }
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        alignment: center;
-                        if root.live-tile2-text != "" : StyledTextBlock {
-                            text-body: root.live-tile2-text; text-size: root.preview-text-size * 0.72 * live-mon.k; px-scale: live-mon.k;
-                            text-align: root.preview-text-align; text-color: #d4d4d8;
-                            font-family-name: root.preview-font-family-name; font-weight-val: root.preview-font-weight-val;
-                            text-shadow: root.preview-text-shadow; text-outline: root.preview-text-outline;
-                            text-box-bg: root.preview-text-box-bg; box-padding: 16px * live-mon.k;
-                        }
-                    }
-                }
-                if live-mon.show-tiles && root.tiles-layout == 1 : VerticalLayout {
-                    padding: 36px * live-mon.k;
-                    spacing: 16px * live-mon.k;
-                    VerticalLayout {
-                        vertical-stretch: 1;
-                        alignment: center;
-                        if root.live-text != "" : StyledTextBlock {
-                            text-body: root.live-text; text-size: root.preview-text-size * 0.80 * live-mon.k; px-scale: live-mon.k;
-                            text-align: root.preview-text-align; text-color: root.preview-text-color;
-                            font-family-name: root.preview-font-family-name; font-weight-val: root.preview-font-weight-val;
-                            text-shadow: root.preview-text-shadow; text-outline: root.preview-text-outline; text-glow: root.preview-text-glow;
-                            text-box-bg: root.preview-text-box-bg; box-padding: 16px * live-mon.k;
-                        }
-                    }
-                    if root.tiles-divider : Rectangle { height: Math.max(1px, 2px * live-mon.k); background: #ffffff35; }
-                    VerticalLayout {
-                        vertical-stretch: 1;
-                        alignment: center;
-                        if root.live-tile2-text != "" : StyledTextBlock {
-                            text-body: root.live-tile2-text; text-size: root.preview-text-size * 0.72 * live-mon.k; px-scale: live-mon.k;
-                            text-align: root.preview-text-align; text-color: #d4d4d8;
-                            font-family-name: root.preview-font-family-name; font-weight-val: root.preview-font-weight-val;
-                            text-shadow: root.preview-text-shadow; text-outline: root.preview-text-outline;
-                            text-box-bg: root.preview-text-box-bg; box-padding: 16px * live-mon.k;
-                        }
-                    }
-                }
-
-                // 1:1 Bounded Lyrics Box matching inspected screen's own text style
-                if root.live-text != "" && !live-mon.show-tiles : StyledTextBlock {
-                    width: Math.clamp(root.preview-lyrics-width, 0.15, 1.0) * parent.width;
-                    height: Math.clamp(root.preview-lyrics-height, 0.08, 1.0) * parent.height;
-                    x: Math.clamp(root.preview-lyrics-pos-x * parent.width - self.width / 2, 0px, Math.max(0px, parent.width - self.width));
-                    y: Math.clamp(root.preview-lyrics-pos-y * parent.height - self.height / 2, 0px, Math.max(0px, parent.height - self.height));
-                    text-body: root.live-text;
-                    text-size: root.preview-text-size * live-mon.k;
-                    text-fit-mode: root.preview-text-fit-mode;
-                    fit-box-height: Math.clamp(root.preview-lyrics-height, 0.08, 1.0) * parent.height;
-                    text-align: root.preview-text-align;
-                    text-valign: root.preview-text-valign;
-                    text-color: root.preview-text-color;
-                    font-family-name: root.preview-font-family-name;
-                    font-weight-val: root.preview-font-weight-val;
-                    text-shadow: root.preview-text-shadow;
-                    text-outline: root.preview-text-outline;
-                    text-glow: root.preview-text-glow;
-                    text-neon: root.preview-text-neon;
-                    text-3d: root.preview-text-3d;
-                    text-underline: root.preview-text-underline;
-                    text-box-bg: root.preview-text-box-bg;
-                    box-padding: 16px * live-mon.k;
-                    px-scale: live-mon.k;
-                }
-
-                if root.live-text == "" && !root.preview-show-clock && !root.has-live-preview-image : Text {
-                    text: "Sin señal en " + root.inspected-screen-name;
-                    color: Theme.text-muted.transparentize(0.25);
-                    font-size: 11px;
-                    font-weight: 500;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-
-                if root.preview-index-box-enabled && root.live-is-bible && root.live-ref != "" : StyledTextBlock {
-                    width: Math.clamp(root.preview-index-width, 0.12, 1.0) * parent.width;
-                    height: Math.clamp(root.preview-index-height, 0.06, 0.60) * parent.height;
-                    x: Math.clamp(root.preview-index-pos-x * parent.width - self.width / 2, 0px, Math.max(0px, parent.width - self.width));
-                    y: Math.clamp(root.preview-index-pos-y * parent.height - self.height / 2, 0px, Math.max(0px, parent.height - self.height));
-                    text-body: root.live-ref;
-                    text-size: root.preview-index-size * live-mon.k;
-                    text-align: root.preview-index-align;
-                    text-color: root.preview-index-color;
-                    font-family-name: root.preview-index-font-family-name;
-                    font-weight-val: root.preview-index-font-weight-val;
-                    text-shadow: root.preview-index-shadow;
-                    text-outline: root.preview-index-outline;
-                    text-glow: root.preview-index-glow;
-                    glow-color: root.preview-index-color;
-                    text-box-bg: root.preview-index-box-bg;
-                    box-padding: 10px * live-mon.k;
-                    px-scale: live-mon.k;
-                }
-
-                // Dynamic Custom Overlay (Clock / Countdown / Count-up / Lower-Third) rendered live inside Vista en Vivo
-                if root.preview-ov-active && ((root.preview-ov-show-clock && root.preview-ov-clock-text != "") || root.preview-ov-title != "" || root.preview-ov-sub != "") : CustomOverlayView {
-                    container-w: parent.width;
-                    container-h: parent.height;
-                    ui-scale: parent.width / 1920px;
-                    show-clock: root.preview-ov-show-clock;
-                    clock-text: root.preview-ov-clock-text;
-                    title-text: root.preview-ov-title;
-                    sub-text: root.preview-ov-sub;
-                    text-color: root.preview-ov-text-color;
-                    bg-color: root.preview-ov-bg-color;
-                    bg-opacity: root.preview-ov-bg-opacity;
-                    show-border: root.preview-ov-show-border;
-                    accent-border-color: root.preview-ov-border-color;
-                    font-size: root.preview-ov-font-size;
-                    radius-px: root.preview-ov-radius;
-                    box-padding: root.preview-ov-box-padding;
-                    min-box-width: root.preview-ov-min-width;
-                    pos-preset: root.preview-ov-pos-preset;
-                    norm-x: root.preview-ov-pos-x;
-                    norm-y: root.preview-ov-pos-y;
-                }
-
-                if root.active-public-alert != "" : Rectangle {
-                    y: root.alert-position == 1 ? 0px : parent.height - 68px * live-mon.k;
-                    width: 100%;
-                    height: 68px * live-mon.k;
-                    background: root.alert-theme == 1 ? #7f1d1df0
-                              : root.alert-theme == 2 ? #78350ff0
-                              : root.alert-theme == 3 ? #1e3a8af0
-                              : #0d0d10f0;
-                    opacity: root.alert-anim-mode == 3 ? root.alert-pulse-alpha : 1.0;
-                    clip: true;
-                    Rectangle {
-                        y: root.alert-position == 1 ? parent.height - 3px * live-mon.k : 0px;
-                        width: 100%;
-                        height: 3px * live-mon.k;
-                        background: root.alert-theme == 1 ? #ef4444
-                                  : root.alert-theme == 2 ? #f59e0b
-                                  : root.alert-theme == 3 ? #38bdf8
-                                  : Theme.accent-strong;
-                    }
-
-                    if root.alert-anim-mode == 1 : Text {
-                        x: parent.width - root.alert-ticker-pos * (parent.width + self.preferred-width);
-                        y: 0px;
-                        height: parent.height;
-                        text: "   •   " + root.active-public-alert + "   •   ";
-                        color: #ffffff;
-                        font-size: 27px * live-mon.k;
-                        font-weight: 800;
-                        vertical-alignment: center;
-                    }
-                    if root.alert-anim-mode != 1 : Text {
-                        x: 24px * live-mon.k;
-                        y: 0px;
-                        width: parent.width - 48px * live-mon.k;
-                        height: parent.height;
-                        text: root.active-public-alert;
-                        color: #ffffff;
-                        font-size: 26px * live-mon.k;
-                        font-weight: 800;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-                }
-
-                // Indicador de salida bloqueada (encima de todo) + aviso al intentar cambiarla
-                if root.output-locked : Rectangle {
-                    x: parent.width - self.width - 6px;
-                    y: 6px;
-                    height: 18px;
-                    width: lock-row.preferred-width + 12px;
-                    border-radius: 9px;
-                    background: #f59e0be6;
-                    lock-row := HorizontalLayout {
-                        padding-left: 6px; padding-right: 6px; spacing: 4px;
-                        Image { source: @image-url("icons/lock.svg"); width: 10px; height: 10px; y: (parent.height - self.height) / 2; colorize: #1c1917; }
-                        Text { text: @tr("BLOQUEADO"); color: #1c1917; font-size: 9px; font-weight: 800; vertical-alignment: center; }
-                    }
-                }
-                if root.output-lock-hint != "" : Rectangle {
-                    x: 8px;
-                    y: parent.height - self.height - 8px;
-                    width: parent.width - 16px;
-                    height: 24px;
-                    border-radius: 6px;
-                    background: #1c1917eb;
-                    border-width: 1px;
-                    border-color: #f59e0b;
-                    Text {
-                        text: root.output-lock-hint;
-                        color: #fbbf24;
-                        font-size: 10.5px;
-                        font-weight: 600;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-                }
-            }
-
-            // ── Destino de la señal: a qué salida se envía lo que proyectas ──
-            VerticalLayout {
-                spacing: 6px;
-                HorizontalLayout {
-                    spacing: 5px;
-                    Text {
-                        text: @tr("Enviando señal a:");
-                        color: Theme.text-secondary;
-                        font-size: 11px;
-                        font-weight: 700;
-                    }
-                    Text {
-                        text: root.output-target-mode == 0 ? @tr("Todas las pantallas") : root.screen-matrix-items[root.output-target-mode - 1].name;
-                        color: Theme.accent-strong;
-                        font-size: 11px;
-                        font-weight: 700;
-                        overflow: elide;
-                        horizontal-stretch: 1;
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 0px;
-                    alignment: start;
+                    // Unified ProPresenter-style Segmented Screen Switcher (data-driven: incluye salas extra)
                     HorizontalLayout {
-                        padding-right: 6px;
-                        BarButton {
-                            icon: @image-url("icons/layers.svg");
-                            label: @tr("Todas");
-                            active: root.output-target-mode == 0;
-                            accent-color: Theme.live-green;
-                            clicked => { root.select-output-target(0); }
+                        spacing: 5px;
+                        // Selector de pantalla a previsualizar: desplegable (solo pantallas activas)
+                        Rectangle {
+                            height: 26px;
+                            width: Math.max(96px, sp-lay.preferred-width);
+                            border-radius: 8px;
+                            background: root.screen-pick-open ? Theme.accent-soft : (sp-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1);
+                            border-width: 1px;
+                            border-color: root.screen-pick-open ? Theme.accent-strong.transparentize(0.4) : (sp-ta.has-hover ? Theme.border-medium : Theme.border-subtle);
+                            animate background   { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
+                            animate border-color { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
+                            sp-lay := HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 7px;
+                                spacing: 6px;
+                                Image {
+                                    source: root.inspected-screen-idx == 0 ? @image-url("icons/tv.svg")
+                                        : (root.inspected-screen-idx == 1 ? @image-url("icons/wifi.svg") : @image-url("icons/monitor.svg"));
+                                    width: 13px;
+                                    height: 13px;
+                                    y: (parent.height - self.height) / 2;
+                                    colorize: Theme.accent-strong;
+                                }
+                                Text {
+                                    text: root.inspected-screen-name;
+                                    color: Theme.text-primary;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Image {
+                                    source: @image-url("icons/chevron-down.svg");
+                                    width: 12px;
+                                    height: 12px;
+                                    y: (parent.height - self.height) / 2;
+                                    colorize: Theme.text-secondary;
+                                }
+                            }
+                            sp-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.screen-pick-open = !root.screen-pick-open; }
+                            }
                         }
-                    }
-                    for scr in root.screen-matrix-items : HorizontalLayout {
-                        // Sin hueco para las pantallas que no están activas (spacing 0 + padding condicional)
-                        padding-right: (scr.id == 0 || scr.is-live || root.output-target-mode == scr.id + 1) ? 6px : 0px;
-                        if scr.id == 0 || scr.is-live || root.output-target-mode == scr.id + 1 : BarButton {
-                            icon: scr.id == 0 ? @image-url("icons/tv.svg")
-                                : (scr.id == 1 ? @image-url("icons/wifi.svg") : @image-url("icons/monitor.svg"));
-                            active: root.output-target-mode == scr.id + 1;
-                            accent-color: scr.id == 1 ? #38bdf8 : (scr.id == 2 ? Theme.stage-amber : (scr.id >= 3 ? #a78bfa : Theme.accent-strong));
-                            clicked => { root.select-output-target(scr.id + 1); }
-                        }
-                    }
-                }
-            }
 
-            // Compact libmpv Media Transport (ONLY visible when a video background is playing — zero wasted space!)
-            if root.preview-has-video-bg : Rectangle {
-                vertical-stretch: 0;
-                border-radius: 3px;
-                background: Theme.bg-surface-1;
-                border-width: 1px;
-                border-color: Theme.border-subtle;
-
-                VerticalLayout {
-                    padding: 7px;
-                    spacing: 5px;
-
-                    HorizontalLayout {
-                        alignment: space-between;
-                        Text { text: root.live-bg-name; color: Theme.text-secondary; font-size: 10px; font-weight: 700; overflow: elide; horizontal-stretch: 1; }
-                        Text { text: root.media-time-label; color: Theme.text-muted; font-size: 9.5px; }
-                    }
-
-                    media-scrub := ScrubBar {
-                        value <=> root.media-position;
-                        seeked(v) => { root.seek-changed(v); }
-                        changed dragging => { root.media-seeking = self.dragging; }
-                    }
-
-                    HorizontalLayout {
-                        spacing: 4px;
-                        if root.video-queue-items.length > 0 : IconButton {
-                            icon: @image-url("icons/prev.svg");
-                            clicked => { root.prev-video-queue(); }
-                        }
-                        IconButton {
-                            icon: root.media-paused ? @image-url("icons/play.svg") : @image-url("icons/pause.svg");
-                            clicked => { root.toggle-pause(); }
-                        }
-                        IconButton {
-                            icon: @image-url("icons/stop.svg");
-                            clicked => { root.stop-media(); }
-                        }
-                        if root.video-queue-items.length > 0 : IconButton {
-                            icon: @image-url("icons/next.svg");
-                            clicked => { root.next-video-queue(); }
-                        }
-                        IconButton {
-                            icon: @image-url("icons/repeat.svg");
-                            active: root.media-loop;
-                            clicked => { root.toggle-loop(); }
-                        }
-                        IconButton {
-                            icon: root.media-muted ? @image-url("icons/volume_off.svg") : @image-url("icons/volume.svg");
-                            active: root.media-muted;
-                            clicked => { root.toggle-mute(); }
-                        }
-                        Slider {
-                            horizontal-stretch: 1;
-                            minimum: 0;
-                            maximum: 150;
-                            value <=> root.media-volume;
-                            changed(v) => { root.volume-changed(v); }
-                        }
-                        Text { text: Math.round(root.media-volume) + "%"; color: Theme.text-muted; font-size: 9.5px; vertical-alignment: center; width: 28px; }
-                    }
-                }
-            }
-
-            // ── PHOTOSHOP-STYLE REAL ACTIVE LAYERS STACK (Capas en Vivo con Preview y '✕') ──
-            Rectangle {
-                vertical-stretch: 0;
-                border-radius: 5px;
-                background: Theme.bg-surface-0;
-                border-width: 1px;
-                border-color: Theme.border-subtle;
-
-                VerticalLayout {
-                    padding: 7px;
-                    spacing: 5px;
-
-                    HorizontalLayout {
-                        alignment: space-between;
-                        spacing: 6px;
-                        HorizontalLayout {
-                            spacing: 5px;
+                        // Salas / Multi-Screen quick icon button
+                        Rectangle {
+                            width: 24px;
+                            height: 24px;
+                            border-radius: 6px;
+                            background: root.active-tab == 14 ? #38bdf828 : (pv-salas.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1);
+                            border-width: 1px;
+                            border-color: root.active-tab == 14 ? #38bdf888 : Theme.border-subtle;
+                            animate background   { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
+                            animate border-color { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
                             Image {
                                 source: @image-url("icons/layers.svg");
+                                width: 12px;
+                                height: 12px;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                colorize: root.active-tab == 14 ? #38bdf8 : Theme.text-secondary;
+                            }
+                            pv-salas := TouchArea { mouse-cursor: pointer; clicked => { root.active-tab = 14; } }
+                        }
+
+                        // Escala del fondo/medios en la salida (antes en la barra superior)
+                        if root.toolbar-config.show-scale : Rectangle {
+                            width: 24px;
+                            height: 24px;
+                            border-radius: 6px;
+                            background: (root.scale-menu-open || root.bg-scale-mode != 0) ? #c084fc2e : (pv-scale.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1);
+                            border-width: 1px;
+                            border-color: (root.scale-menu-open || root.bg-scale-mode != 0) ? #c084fc88 : Theme.border-subtle;
+                            animate background   { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
+                            animate border-color { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
+                            Image {
+                                source: @image-url("icons/maximize.svg");
                                 width: 13px;
                                 height: 13px;
+                                x: (parent.width - self.width) / 2;
                                 y: (parent.height - self.height) / 2;
-                                colorize: Theme.accent-strong;
+                                colorize: (root.scale-menu-open || root.bg-scale-mode != 0) ? #c084fc : Theme.text-secondary;
                             }
-                            Text {
-                                text: @tr("Capas Activas");
-                                color: Theme.text-primary;
-                                font-size: 11px;
-                                font-weight: 800;
-                                vertical-alignment: center;
+                            pv-scale := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.menu-open = -1; root.scale-menu-open = !root.scale-menu-open; }
                             }
+                        }
+
+                    }
+                }
+
+                // Salidas: abrir/cerrar Público, Stage y LAN (antes vivían en la barra superior).
+                HorizontalLayout {
+                    spacing: 6px;
+                    OutputToggle {
+                        horizontal-stretch: 1;
+                        label: @tr("Público");
+                        icon: @image-url("icons/tv.svg");
+                        on: root.audience-live;
+                        tooltip: root.audience-live ? @tr("Salida Público EN VIVO — clic para cerrarla") : @tr("Abrir la salida Público (proyector)");
+                        clicked => { root.toggle-audience(); }
+                    }
+                    if root.toolbar-config.show-stage : OutputToggle {
+                        horizontal-stretch: 1;
+                        label: @tr("Stage");
+                        icon: @image-url("icons/monitor.svg");
+                        on: root.stage-live;
+                        on-color: Theme.stage-amber;
+                        tooltip: root.stage-live ? @tr("Stage Display activo — clic para cerrarlo") : @tr("Abrir el Stage Display (monitor del escenario)");
+                        clicked => { root.toggle-stage(); }
+                    }
+                    OutputToggle {
+                        horizontal-stretch: 1;
+                        label: @tr("LAN");
+                        icon: @image-url("icons/wifi.svg");
+                        on: root.lan-running;
+                        on-color: #38bdf8;
+                        tooltip: root.lan-running ? @tr("Transmisión LAN activa — clic para detenerla") : @tr("Iniciar la transmisión LAN");
+                        clicked => { root.toggle-lan-stream(); }
+                    }
+                }
+
+                // ── Pure 16:9 Broadcast Program Monitor (unobstructed cinematic frame, ProPresenter style) ──
+                live-mon := Rectangle {
+                    // Escala proyector → monitor y proporción real de la salida (16:9, 4:3, 16:10…)
+                    property <float> k: self.width / Math.max(1px, root.live-output-width);
+                    height: (live-card.width - 22px) * Math.clamp(root.live-output-height / Math.max(1px, root.live-output-width), 0.25, 1.0);
+                    border-radius: 6px;
+                    background: root.live-bg-solid-color;
+                    border-width: 1px;
+                    border-color: root.output-locked ? #f59e0bcc
+                                : root.inspected-screen-idx == 1 ? #38bdf880
+                                : root.inspected-screen-idx == 2 ? #fbbf2480
+                                : (root.audience-frozen ? #38bdf880 : (root.audience-live ? Theme.live-green.transparentize(0.45) : Theme.border-medium));
+                    clip: true;
+                    animate border-color { duration: Theme.animations ? 180ms : 0ms; easing: ease-out; }
+
+                    if root.has-live-preview-image : Image {
+                        x: 0px;
+                        y: 0px;
+                        width: 100%;
+                        height: 100%;
+                        source: root.live-preview-image;
+                        image-fit: root.bg-scale-mode == 1 ? fill : (root.bg-scale-mode == 2 ? contain : cover);
+                    }
+
+                    if root.bg-is-static-image && root.shader-preset != 0 : Rectangle {
+                        background: root.shader-preset == 1 ? #f9731628
+                                  : root.shader-preset == 2 ? #0284c72b
+                                  : root.shader-preset == 3 ? #09090b78
+                                  : root.shader-preset == 4 ? #92400e44
+                                  : #00000038;
+                    }
+                    if root.bg-is-static-image && root.shader-brightness < -1.0 : Rectangle {
+                        background: #000000;
+                        opacity: Math.clamp(-root.shader-brightness / 65.0, 0.0, 0.78);
+                    }
+                    if root.bg-is-static-image && root.shader-brightness > 1.0 : Rectangle {
+                        background: #ffffff;
+                        opacity: Math.clamp(root.shader-brightness / 95.0, 0.0, 0.55);
+                    }
+
+                    if root.has-live-overlay-image : Image {
+                        x: 0px;
+                        y: 0px;
+                        width: 100%;
+                        height: 100%;
+                        source: root.live-overlay-image;
+                        image-fit: contain;
+                    }
+
+                    // Modo dividido (solo Público): misma composición que ProjectorWindow, a escala.
+                    property <bool> show-tiles: root.tiles-enabled && root.inspected-screen-idx == 0;
+                    if live-mon.show-tiles && root.tiles-layout == 0 : HorizontalLayout {
+                        padding: 36px * live-mon.k;
+                        spacing: 20px * live-mon.k;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            if root.live-text != "" : StyledTextBlock {
+                                text-body: root.live-text; text-size: root.preview-text-size * 0.78 * live-mon.k; px-scale: live-mon.k;
+                                text-align: root.preview-text-align; text-color: root.preview-text-color;
+                                font-family-name: root.preview-font-family-name; font-weight-val: root.preview-font-weight-val;
+                                text-shadow: root.preview-text-shadow; text-outline: root.preview-text-outline; text-glow: root.preview-text-glow;
+                                text-box-bg: root.preview-text-box-bg; box-padding: 16px * live-mon.k;
+                            }
+                        }
+                        if root.tiles-divider : Rectangle { width: Math.max(1px, 2px * live-mon.k); background: #ffffff35; }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            if root.live-tile2-text != "" : StyledTextBlock {
+                                text-body: root.live-tile2-text; text-size: root.preview-text-size * 0.72 * live-mon.k; px-scale: live-mon.k;
+                                text-align: root.preview-text-align; text-color: #d4d4d8;
+                                font-family-name: root.preview-font-family-name; font-weight-val: root.preview-font-weight-val;
+                                text-shadow: root.preview-text-shadow; text-outline: root.preview-text-outline;
+                                text-box-bg: root.preview-text-box-bg; box-padding: 16px * live-mon.k;
+                            }
+                        }
+                    }
+                    if live-mon.show-tiles && root.tiles-layout == 1 : VerticalLayout {
+                        padding: 36px * live-mon.k;
+                        spacing: 16px * live-mon.k;
+                        VerticalLayout {
+                            vertical-stretch: 1;
+                            alignment: center;
+                            if root.live-text != "" : StyledTextBlock {
+                                text-body: root.live-text; text-size: root.preview-text-size * 0.80 * live-mon.k; px-scale: live-mon.k;
+                                text-align: root.preview-text-align; text-color: root.preview-text-color;
+                                font-family-name: root.preview-font-family-name; font-weight-val: root.preview-font-weight-val;
+                                text-shadow: root.preview-text-shadow; text-outline: root.preview-text-outline; text-glow: root.preview-text-glow;
+                                text-box-bg: root.preview-text-box-bg; box-padding: 16px * live-mon.k;
+                            }
+                        }
+                        if root.tiles-divider : Rectangle { height: Math.max(1px, 2px * live-mon.k); background: #ffffff35; }
+                        VerticalLayout {
+                            vertical-stretch: 1;
+                            alignment: center;
+                            if root.live-tile2-text != "" : StyledTextBlock {
+                                text-body: root.live-tile2-text; text-size: root.preview-text-size * 0.72 * live-mon.k; px-scale: live-mon.k;
+                                text-align: root.preview-text-align; text-color: #d4d4d8;
+                                font-family-name: root.preview-font-family-name; font-weight-val: root.preview-font-weight-val;
+                                text-shadow: root.preview-text-shadow; text-outline: root.preview-text-outline;
+                                text-box-bg: root.preview-text-box-bg; box-padding: 16px * live-mon.k;
+                            }
+                        }
+                    }
+
+                    // 1:1 Bounded Lyrics Box matching inspected screen's own text style
+                    if root.live-text != "" && !live-mon.show-tiles : StyledTextBlock {
+                        width: Math.clamp(root.preview-lyrics-width, 0.15, 1.0) * parent.width;
+                        height: Math.clamp(root.preview-lyrics-height, 0.08, 1.0) * parent.height;
+                        x: Math.clamp(root.preview-lyrics-pos-x * parent.width - self.width / 2, 0px, Math.max(0px, parent.width - self.width));
+                        y: Math.clamp(root.preview-lyrics-pos-y * parent.height - self.height / 2, 0px, Math.max(0px, parent.height - self.height));
+                        text-body: root.live-text;
+                        text-size: root.preview-text-size * live-mon.k;
+                        text-fit-mode: root.preview-text-fit-mode;
+                        fit-box-height: Math.clamp(root.preview-lyrics-height, 0.08, 1.0) * parent.height;
+                        text-align: root.preview-text-align;
+                        text-valign: root.preview-text-valign;
+                        text-color: root.preview-text-color;
+                        font-family-name: root.preview-font-family-name;
+                        font-weight-val: root.preview-font-weight-val;
+                        text-shadow: root.preview-text-shadow;
+                        text-outline: root.preview-text-outline;
+                        text-glow: root.preview-text-glow;
+                        text-neon: root.preview-text-neon;
+                        text-3d: root.preview-text-3d;
+                        text-underline: root.preview-text-underline;
+                        text-box-bg: root.preview-text-box-bg;
+                        box-padding: 16px * live-mon.k;
+                        px-scale: live-mon.k;
+                    }
+
+                    if root.live-text == "" && !root.preview-show-clock && !root.has-live-preview-image : Text {
+                        text: "Sin señal en " + root.inspected-screen-name;
+                        color: Theme.text-muted.transparentize(0.25);
+                        font-size: 11px;
+                        font-weight: 500;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    if root.preview-index-box-enabled && root.live-is-bible && root.live-ref != "" : StyledTextBlock {
+                        width: Math.clamp(root.preview-index-width, 0.12, 1.0) * parent.width;
+                        height: Math.clamp(root.preview-index-height, 0.06, 0.60) * parent.height;
+                        x: Math.clamp(root.preview-index-pos-x * parent.width - self.width / 2, 0px, Math.max(0px, parent.width - self.width));
+                        y: Math.clamp(root.preview-index-pos-y * parent.height - self.height / 2, 0px, Math.max(0px, parent.height - self.height));
+                        text-body: root.live-ref;
+                        text-size: root.preview-index-size * live-mon.k;
+                        text-align: root.preview-index-align;
+                        text-color: root.preview-index-color;
+                        font-family-name: root.preview-index-font-family-name;
+                        font-weight-val: root.preview-index-font-weight-val;
+                        text-shadow: root.preview-index-shadow;
+                        text-outline: root.preview-index-outline;
+                        text-glow: root.preview-index-glow;
+                        glow-color: root.preview-index-color;
+                        text-box-bg: root.preview-index-box-bg;
+                        box-padding: 10px * live-mon.k;
+                        px-scale: live-mon.k;
+                    }
+
+                    // Dynamic Custom Overlay (Clock / Countdown / Count-up / Lower-Third) rendered live inside Vista en Vivo
+                    if root.preview-ov-active && ((root.preview-ov-show-clock && root.preview-ov-clock-text != "") || root.preview-ov-title != "" || root.preview-ov-sub != "") : CustomOverlayView {
+                        container-w: parent.width;
+                        container-h: parent.height;
+                        ui-scale: parent.width / 1920px;
+                        show-clock: root.preview-ov-show-clock;
+                        clock-text: root.preview-ov-clock-text;
+                        title-text: root.preview-ov-title;
+                        sub-text: root.preview-ov-sub;
+                        text-color: root.preview-ov-text-color;
+                        bg-color: root.preview-ov-bg-color;
+                        bg-opacity: root.preview-ov-bg-opacity;
+                        show-border: root.preview-ov-show-border;
+                        accent-border-color: root.preview-ov-border-color;
+                        font-size: root.preview-ov-font-size;
+                        radius-px: root.preview-ov-radius;
+                        box-padding: root.preview-ov-box-padding;
+                        min-box-width: root.preview-ov-min-width;
+                        pos-preset: root.preview-ov-pos-preset;
+                        norm-x: root.preview-ov-pos-x;
+                        norm-y: root.preview-ov-pos-y;
+                    }
+
+                    if root.active-public-alert != "" : Rectangle {
+                        y: root.alert-position == 1 ? 0px : parent.height - 68px * live-mon.k;
+                        width: 100%;
+                        height: 68px * live-mon.k;
+                        background: root.alert-theme == 1 ? #7f1d1df0
+                                  : root.alert-theme == 2 ? #78350ff0
+                                  : root.alert-theme == 3 ? #1e3a8af0
+                                  : #0d0d10f0;
+                        opacity: root.alert-anim-mode == 3 ? root.alert-pulse-alpha : 1.0;
+                        clip: true;
+                        Rectangle {
+                            y: root.alert-position == 1 ? parent.height - 3px * live-mon.k : 0px;
+                            width: 100%;
+                            height: 3px * live-mon.k;
+                            background: root.alert-theme == 1 ? #ef4444
+                                      : root.alert-theme == 2 ? #f59e0b
+                                      : root.alert-theme == 3 ? #38bdf8
+                                      : Theme.accent-strong;
+                        }
+
+                        if root.alert-anim-mode == 1 : Text {
+                            x: parent.width - root.alert-ticker-pos * (parent.width + self.preferred-width);
+                            y: 0px;
+                            height: parent.height;
+                            text: "   •   " + root.active-public-alert + "   •   ";
+                            color: #ffffff;
+                            font-size: 27px * live-mon.k;
+                            font-weight: 800;
+                            vertical-alignment: center;
+                        }
+                        if root.alert-anim-mode != 1 : Text {
+                            x: 24px * live-mon.k;
+                            y: 0px;
+                            width: parent.width - 48px * live-mon.k;
+                            height: parent.height;
+                            text: root.active-public-alert;
+                            color: #ffffff;
+                            font-size: 26px * live-mon.k;
+                            font-weight: 800;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+
+                    // Indicador de salida bloqueada (encima de todo) + aviso al intentar cambiarla
+                    if root.output-locked : Rectangle {
+                        x: parent.width - self.width - 6px;
+                        y: 6px;
+                        height: 18px;
+                        width: lock-row.preferred-width + 12px;
+                        border-radius: 9px;
+                        background: #f59e0be6;
+                        lock-row := HorizontalLayout {
+                            padding-left: 6px; padding-right: 6px; spacing: 4px;
+                            Image { source: @image-url("icons/lock.svg"); width: 10px; height: 10px; y: (parent.height - self.height) / 2; colorize: #1c1917; }
+                            Text { text: @tr("BLOQUEADO"); color: #1c1917; font-size: 9px; font-weight: 800; vertical-alignment: center; }
+                        }
+                    }
+                    if root.output-lock-hint != "" : Rectangle {
+                        x: 8px;
+                        y: parent.height - self.height - 8px;
+                        width: parent.width - 16px;
+                        height: 24px;
+                        border-radius: 6px;
+                        background: #1c1917eb;
+                        border-width: 1px;
+                        border-color: #f59e0b;
+                        Text {
+                            text: root.output-lock-hint;
+                            color: #fbbf24;
+                            font-size: 10.5px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+
+                // ── Destino de la señal: a qué salida se envía lo que proyectas ──
+                VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 5px;
+                        Text {
+                            text: @tr("Enviando señal a:");
+                            color: Theme.text-secondary;
+                            font-size: 11px;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: root.output-target-mode == 0 ? @tr("Todas las pantallas") : root.screen-matrix-items[root.output-target-mode - 1].name;
+                            color: Theme.accent-strong;
+                            font-size: 11px;
+                            font-weight: 700;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 0px;
+                        alignment: start;
+                        HorizontalLayout {
+                            padding-right: 6px;
+                            BarButton {
+                                icon: @image-url("icons/layers.svg");
+                                label: @tr("Todas");
+                                active: root.output-target-mode == 0;
+                                accent-color: Theme.live-green;
+                                clicked => { root.select-output-target(0); }
+                            }
+                        }
+                        for scr in root.screen-matrix-items : HorizontalLayout {
+                            // Sin hueco para las pantallas que no están activas (spacing 0 + padding condicional)
+                            padding-right: (scr.id == 0 || scr.is-live || root.output-target-mode == scr.id + 1) ? 6px : 0px;
+                            if scr.id == 0 || scr.is-live || root.output-target-mode == scr.id + 1 : BarButton {
+                                icon: scr.id == 0 ? @image-url("icons/tv.svg")
+                                    : (scr.id == 1 ? @image-url("icons/wifi.svg") : @image-url("icons/monitor.svg"));
+                                active: root.output-target-mode == scr.id + 1;
+                                accent-color: scr.id == 1 ? #38bdf8 : (scr.id == 2 ? Theme.stage-amber : (scr.id >= 3 ? #a78bfa : Theme.accent-strong));
+                                clicked => { root.select-output-target(scr.id + 1); }
+                            }
+                        }
+                    }
+                }
+
+                // Compact libmpv Media Transport (ONLY visible when a video background is playing — zero wasted space!)
+                if root.preview-has-video-bg : Rectangle {
+                    vertical-stretch: 0;
+                    border-radius: 3px;
+                    background: Theme.bg-surface-1;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+
+                    VerticalLayout {
+                        padding: 7px;
+                        spacing: 5px;
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text { text: root.live-bg-name; color: Theme.text-secondary; font-size: 10px; font-weight: 700; overflow: elide; horizontal-stretch: 1; }
+                            Text { text: root.media-time-label; color: Theme.text-muted; font-size: 9.5px; }
+                        }
+
+                        media-scrub := ScrubBar {
+                            value <=> root.media-position;
+                            seeked(v) => { root.seek-changed(v); }
+                            changed dragging => { root.media-seeking = self.dragging; }
                         }
 
                         HorizontalLayout {
                             spacing: 4px;
-                            if root.active-layers.length > 0 : Rectangle {
-                                height: 20px;
-                                border-radius: 4px;
-                                background: clr-all-ta.has-hover ? #ef444433 : Theme.bg-surface-1;
-                                border-width: 1px;
-                                border-color: clr-all-ta.has-hover ? #ef4444 : Theme.border-subtle;
-                                HorizontalLayout {
-                                    padding-left: 6px;
-                                    padding-right: 6px;
-                                    Text {
-                                        text: @tr("Limpiar");
-                                        color: clr-all-ta.has-hover ? #f87171 : Theme.text-muted;
-                                        font-size: 9.5px;
-                                        font-weight: 700;
-                                        vertical-alignment: center;
-                                    }
+                            if root.video-queue-items.length > 0 : IconButton {
+                                icon: @image-url("icons/prev.svg");
+                                clicked => { root.prev-video-queue(); }
+                            }
+                            IconButton {
+                                icon: root.media-paused ? @image-url("icons/play.svg") : @image-url("icons/pause.svg");
+                                clicked => { root.toggle-pause(); }
+                            }
+                            IconButton {
+                                icon: @image-url("icons/stop.svg");
+                                clicked => { root.stop-media(); }
+                            }
+                            if root.video-queue-items.length > 0 : IconButton {
+                                icon: @image-url("icons/next.svg");
+                                clicked => { root.next-video-queue(); }
+                            }
+                            IconButton {
+                                icon: @image-url("icons/repeat.svg");
+                                active: root.media-loop;
+                                clicked => { root.toggle-loop(); }
+                            }
+                            IconButton {
+                                icon: root.media-muted ? @image-url("icons/volume_off.svg") : @image-url("icons/volume.svg");
+                                active: root.media-muted;
+                                clicked => { root.toggle-mute(); }
+                            }
+                            Slider {
+                                horizontal-stretch: 1;
+                                minimum: 0;
+                                maximum: 150;
+                                value <=> root.media-volume;
+                                changed(v) => { root.volume-changed(v); }
+                            }
+                            Text { text: Math.round(root.media-volume) + "%"; color: Theme.text-muted; font-size: 9.5px; vertical-alignment: center; width: 28px; }
+                        }
+                    }
+                }
+
+                // ── PHOTOSHOP-STYLE REAL ACTIVE LAYERS STACK (Capas en Vivo con Preview y '✕') ──
+                Rectangle {
+                    vertical-stretch: 0;
+                    border-radius: 5px;
+                    background: Theme.bg-surface-0;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+
+                    VerticalLayout {
+                        padding: 7px;
+                        spacing: 5px;
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            spacing: 6px;
+                            HorizontalLayout {
+                                spacing: 5px;
+                                Image {
+                                    source: @image-url("icons/layers.svg");
+                                    width: 13px;
+                                    height: 13px;
+                                    y: (parent.height - self.height) / 2;
+                                    colorize: Theme.accent-strong;
                                 }
-                                clr-all-ta := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => { root.screen-clear-all(root.inspected-screen-idx); }
+                                Text {
+                                    text: @tr("Capas Activas");
+                                    color: Theme.text-primary;
+                                    font-size: 11px;
+                                    font-weight: 800;
+                                    vertical-alignment: center;
                                 }
                             }
-                            // Añadir capa: de momento lleva a Overlays y relojes (texto, imagen, tiempo…)
-                            Rectangle {
-                                height: 20px;
-                                width: add-lay.preferred-width;
-                                add-lay := HorizontalLayout {
-                                    spacing: 4px;
-                                    Image {
-                                        source: @image-url("icons/plus.svg");
-                                        width: 11px;
-                                        height: 11px;
-                                        y: (parent.height - self.height) / 2;
-                                        colorize: add-ta.has-hover ? Theme.text-primary : Theme.accent-strong;
+
+                            HorizontalLayout {
+                                spacing: 4px;
+                                if root.active-layers.length > 0 : Rectangle {
+                                    height: 20px;
+                                    border-radius: 4px;
+                                    background: clr-all-ta.has-hover ? #ef444433 : Theme.bg-surface-1;
+                                    border-width: 1px;
+                                    border-color: clr-all-ta.has-hover ? #ef4444 : Theme.border-subtle;
+                                    HorizontalLayout {
+                                        padding-left: 6px;
+                                        padding-right: 6px;
+                                        Text {
+                                            text: @tr("Limpiar");
+                                            color: clr-all-ta.has-hover ? #f87171 : Theme.text-muted;
+                                            font-size: 9.5px;
+                                            font-weight: 700;
+                                            vertical-alignment: center;
+                                        }
                                     }
-                                    Text {
-                                        text: @tr("Añadir Capa");
-                                        color: add-ta.has-hover ? Theme.text-primary : Theme.accent-strong;
-                                        font-size: 10.5px;
-                                        font-weight: 700;
-                                        vertical-alignment: center;
+                                    clr-all-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.screen-clear-all(root.inspected-screen-idx); }
                                     }
                                 }
-                                add-ta := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => { root.run-action("nav.overlays"); }
+                                // Añadir capa: de momento lleva a Overlays y relojes (texto, imagen, tiempo…)
+                                Rectangle {
+                                    height: 20px;
+                                    width: add-lay.preferred-width;
+                                    add-lay := HorizontalLayout {
+                                        spacing: 4px;
+                                        Image {
+                                            source: @image-url("icons/plus.svg");
+                                            width: 11px;
+                                            height: 11px;
+                                            y: (parent.height - self.height) / 2;
+                                            colorize: add-ta.has-hover ? Theme.text-primary : Theme.accent-strong;
+                                        }
+                                        Text {
+                                            text: @tr("Añadir Capa");
+                                            color: add-ta.has-hover ? Theme.text-primary : Theme.accent-strong;
+                                            font-size: 10.5px;
+                                            font-weight: 700;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    add-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.run-action("nav.overlays"); }
+                                    }
+                                }
+                            }
+                        }
+
+                        if root.active-layers.length == 0 : Rectangle {
+                            height: 56px;
+                            border-radius: 8px;
+                            background: Theme.bg-surface-1;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                spacing: 11px;
+                                Image {
+                                    source: @image-url("icons/layers.svg");
+                                    width: 26px;
+                                    height: 26px;
+                                    y: (parent.height - self.height) / 2;
+                                    colorize: Theme.text-muted;
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 2px;
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: @tr("Sin capas activas en ") + root.inspected-screen-name;
+                                        color: Theme.text-primary;
+                                        font-size: 11.5px;
+                                        font-weight: 700;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: @tr("Proyecta letras, vídeo, música o tiempo para comenzar.");
+                                        color: Theme.text-muted;
+                                        font-size: 10px;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+                        }
+
+                        if root.active-layers.length > 0 : ScrollView {
+                            height: Math.min(168px, root.active-layers.length * 41px);
+                            VerticalLayout {
+                                spacing: 4px;
+                                for lyr in root.active-layers : Rectangle {
+                                    height: 37px;
+                                    border-radius: 4px;
+                                    background: Theme.bg-surface-1;
+                                    border-width: 1px;
+                                    border-color: Theme.border-subtle;
+                                    clip: true;
+
+                                    // Left color accent strip per layer type
+                                    Rectangle {
+                                        x: 0px;
+                                        y: 0px;
+                                        width: 3px;
+                                        height: 100%;
+                                        background: lyr.accent;
+                                    }
+
+                                    HorizontalLayout {
+                                        padding-left: 7px;
+                                        padding-right: 6px;
+                                        padding-top: 3px;
+                                        padding-bottom: 3px;
+                                        spacing: 7px;
+
+                                        // Layer Mini Thumbnail / Real Black-Background Layer Preview Box
+                                        Rectangle {
+                                            width: 52px;
+                                            height: 30px;
+                                            y: (parent.height - self.height) / 2;
+                                            border-radius: 3px;
+                                            background: #000000;
+                                            border-width: 1px;
+                                            border-color: lyr.accent.transparentize(0.45);
+                                            clip: true;
+
+                                            if lyr.has-thumbnail : Image {
+                                                x: 0px;
+                                                y: 0px;
+                                                width: 100%;
+                                                height: 100%;
+                                                source: lyr.thumbnail;
+                                                image-fit: lyr.id == "overlay" ? contain : cover;
+                                            }
+
+                                            // Real miniature preview on pure black background for Text / Bible layer
+                                            if !lyr.has-thumbnail && lyr.id == "text" : Rectangle {
+                                                width: 100%;
+                                                height: 100%;
+                                                background: #000000;
+                                                Text {
+                                                    x: 2px;
+                                                    y: 1px;
+                                                    width: parent.width - 4px;
+                                                    height: parent.height - (root.live-is-bible && root.live-ref != "" ? 8px : 2px);
+                                                    text: root.live-text;
+                                                    color: root.preview-text-color;
+                                                    font-family: root.preview-font-family-name;
+                                                    font-weight: root.preview-font-weight-val;
+                                                    font-size: 5.5px;
+                                                    horizontal-alignment: root.preview-text-align == 0 ? left : (root.preview-text-align == 2 ? right : center);
+                                                    vertical-alignment: root.preview-text-valign == 0 ? top : (root.preview-text-valign == 2 ? bottom : center);
+                                                    wrap: word-wrap;
+                                                    overflow: clip;
+                                                }
+                                                if root.live-is-bible && root.live-ref != "" : Text {
+                                                    x: 2px;
+                                                    y: parent.height - 8px;
+                                                    width: parent.width - 4px;
+                                                    height: 7px;
+                                                    text: root.live-ref;
+                                                    color: root.preview-index-color;
+                                                    font-size: 4.5px;
+                                                    font-weight: 700;
+                                                    horizontal-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                            }
+
+                                            // Real miniature preview on pure black background for Clock / Custom Overlay layer
+                                            if !lyr.has-thumbnail && (lyr.id == "clock" || lyr.id == "pleca") : Rectangle {
+                                                width: 100%;
+                                                height: 100%;
+                                                background: #000000;
+                                                Text {
+                                                    text: root.preview-ov-show-clock && root.preview-ov-clock-text != ""
+                                                        ? root.preview-ov-clock-text
+                                                        : (root.preview-ov-title != "" ? root.preview-ov-title : "OV");
+                                                    color: root.preview-ov-text-color;
+                                                    font-size: 7px;
+                                                    font-weight: 800;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                            }
+
+                                            // Real miniature preview on pure black background for Alert banner layer
+                                            if !lyr.has-thumbnail && lyr.id == "alert" : Rectangle {
+                                                width: 100%;
+                                                height: 100%;
+                                                background: #000000;
+                                                Rectangle {
+                                                    y: root.alert-position == 1 ? 2px : parent.height - 9px;
+                                                    width: 100%;
+                                                    height: 7px;
+                                                    background: root.alert-theme == 1 ? #991b1b
+                                                              : root.alert-theme == 2 ? #92400e
+                                                              : root.alert-theme == 3 ? #1e40af
+                                                              : #27272a;
+                                                    Text {
+                                                        x: 2px;
+                                                        width: parent.width - 4px;
+                                                        text: lyr.title;
+                                                        color: #ffffff;
+                                                        font-size: 4.5px;
+                                                        font-weight: 700;
+                                                        vertical-alignment: center;
+                                                        overflow: elide;
+                                                    }
+                                                }
+                                            }
+
+                                            // Solid color background layer preview
+                                            if !lyr.has-thumbnail && lyr.id == "bg" : Rectangle {
+                                                width: 100%;
+                                                height: 100%;
+                                                background: root.live-bg-solid-color;
+                                            }
+
+                                            // Music fallback when track has no embedded cover
+                                            if !lyr.has-thumbnail && lyr.id == "music" : Rectangle {
+                                                width: 100%;
+                                                height: 100%;
+                                                background: #000000;
+                                                Image { source: @image-url("icons/music.svg"); colorize: lyr.accent; width: 15px; height: 15px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                                            }
+                                        }
+
+                                        // Layer Title & Live Content Preview
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            alignment: center;
+                                            spacing: 1px;
+                                            HorizontalLayout {
+                                                spacing: 5px;
+                                                Text {
+                                                    text: lyr.kind;
+                                                    color: lyr.accent;
+                                                    font-size: 8.5px;
+                                                    font-weight: 800;
+                                                    vertical-alignment: center;
+                                                }
+                                                Text {
+                                                    text: lyr.title;
+                                                    color: Theme.text-primary;
+                                                    font-size: 11px;
+                                                    font-weight: 700;
+                                                    overflow: elide;
+                                                    vertical-alignment: center;
+                                                    horizontal-stretch: 1;
+                                                }
+                                            }
+                                            Text {
+                                                text: lyr.subtitle;
+                                                color: Theme.text-muted;
+                                                font-size: 9.5px;
+                                                overflow: elide;
+                                            }
+                                        }
+
+                                        // Reordenar z-order (subir / bajar) — solo visible donde el orden cambia la salida
+                                        if lyr.can-move-up || lyr.can-move-down : VerticalLayout {
+                                            width: 20px;
+                                            y: (parent.height - self.height) / 2;
+                                            spacing: 2px;
+                                            Rectangle {
+                                                width: 20px; height: 15px; border-radius: 3px;
+                                                background: lyr.can-move-up ? (up-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-2) : transparent;
+                                                border-width: lyr.can-move-up ? 1px : 0px;
+                                                border-color: up-ta.has-hover ? Theme.border-medium : Theme.border-subtle;
+                                                Image { source: @image-url("icons/chevron-up.svg"); colorize: lyr.can-move-up ? Theme.text-secondary : Theme.text-muted.transparentize(0.6); width: 12px; height: 12px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                                                up-ta := TouchArea { mouse-cursor: lyr.can-move-up ? pointer : default;
+                                                    clicked => { if (lyr.can-move-up) { root.move-active-layer(lyr.id, -1); } } }
+                                            }
+                                            Rectangle {
+                                                width: 20px; height: 15px; border-radius: 3px;
+                                                background: lyr.can-move-down ? (dn-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-2) : transparent;
+                                                border-width: lyr.can-move-down ? 1px : 0px;
+                                                border-color: dn-ta.has-hover ? Theme.border-medium : Theme.border-subtle;
+                                                Image { source: @image-url("icons/chevron-down.svg"); colorize: lyr.can-move-down ? Theme.text-secondary : Theme.text-muted.transparentize(0.6); width: 12px; height: 12px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                                                dn-ta := TouchArea { mouse-cursor: lyr.can-move-down ? pointer : default;
+                                                    clicked => { if (lyr.can-move-down) { root.move-active-layer(lyr.id, 1); } } }
+                                            }
+                                        }
+
+                                        // Photoshop-style '✕' Delete Layer Button
+                                        Rectangle {
+                                            width: 24px;
+                                            height: 24px;
+                                            y: (parent.height - self.height) / 2;
+                                            border-radius: 4px;
+                                            background: del-lyr-ta.has-hover ? #ef444438 : Theme.bg-surface-2;
+                                            border-width: 1px;
+                                            border-color: del-lyr-ta.has-hover ? #ef4444 : Theme.border-subtle;
+                                            Image { source: @image-url("icons/x.svg"); colorize: del-lyr-ta.has-hover ? #f87171 : Theme.text-secondary; width: 12px; height: 12px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                                            del-lyr-ta := TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.remove-active-layer(lyr.id); }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
+                }
 
-                    if root.active-layers.length == 0 : Rectangle {
-                        height: 56px;
-                        border-radius: 8px;
-                        background: Theme.bg-surface-1;
+                // ── Controles en vivo (antes en la isla inferior), orden tipo ProPresenter ──
+                Rectangle {
+                    vertical-stretch: 0;
+                    border-radius: 5px;
+                    background: Theme.bg-surface-0;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+                    VerticalLayout {
+                        padding: 7px;
+                        spacing: 5px;
+                        // Diapositiva anterior / contador / siguiente
                         HorizontalLayout {
-                            padding-left: 12px;
-                            padding-right: 12px;
-                            spacing: 11px;
-                            Image {
-                                source: @image-url("icons/layers.svg");
-                                width: 26px;
-                                height: 26px;
-                                y: (parent.height - self.height) / 2;
-                                colorize: Theme.text-muted;
+                            spacing: 5px;
+                            LiveTile {
+                                icon: @image-url("icons/prev.svg");
+                                label: @tr("Anterior");
+                                clicked => { root.run-action("live.prev"); }
+                            }
+                            Text {
+                                min-width: 58px;
+                                text: ((root.active-tab == 0 || root.active-tab == 1) && root.slides.length > 0)
+                                        ? ((root.active-slide-index >= 0 ? (root.active-slide-index + 1) : 0) + " / " + root.slides.length)
+                                    : (root.active-tab == 10 && root.doc-subtab == 0 && root.doc-pages.length > 0)
+                                        ? ((root.active-doc-page-idx >= 0 ? (root.active-doc-page-idx + 1) : 0) + " / " + root.doc-pages.length)
+                                    : "—";
+                                color: Theme.text-primary;
+                                font-size: 13px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            LiveTile {
+                                icon: @image-url("icons/next.svg");
+                                label: @tr("Siguiente");
+                                clicked => { root.run-action("live.next"); }
+                            }
+                        }
+                        // Quitar capas
+                        HorizontalLayout {
+                            spacing: 5px;
+                            LiveTile {
+                                icon: @image-url("icons/file_text.svg");
+                                label: @tr("Texto");
+                                clicked => { root.run-action("live.clear-text"); }
+                            }
+                            LiveTile {
+                                icon: @image-url("icons/film.svg");
+                                label: @tr("Fondo");
+                                clicked => { root.run-action("live.clear-bg"); }
+                            }
+                            LiveTile {
+                                icon: @image-url("icons/layers.svg");
+                                label: @tr("Overlay");
+                                clicked => { root.run-action("live.clear-overlay"); }
+                            }
+                            LiveTile {
+                                icon: @image-url("icons/trash.svg");
+                                label: @tr("Todo");
+                                danger: true;
+                                enabled: !root.output-locked;
+                                clicked => { root.run-action("live.clear-all"); }
+                            }
+                        }
+                        // Estado de la salida
+                        HorizontalLayout {
+                            spacing: 5px;
+                            LiveTile {
+                                icon: @image-url("icons/snowflake.svg");
+                                label: root.audience-frozen ? @tr("Congelado") : @tr("Congelar");
+                                active: root.audience-frozen;
+                                accent: #38bdf8;
+                                clicked => { root.run-action("live.freeze"); }
+                            }
+                            LiveTile {
+                                icon: root.output-locked ? @image-url("icons/lock.svg") : @image-url("icons/lock-open.svg");
+                                label: root.output-locked ? @tr("Bloqueado") : @tr("Bloquear");
+                                active: root.output-locked;
+                                accent: #f59e0b;
+                                clicked => { root.run-action("live.lock"); }
+                            }
+                            LiveTile {
+                                icon: @image-url("icons/bell.svg");
+                                label: (root.active-public-alert != "" || root.active-stage-alert != "") ? @tr("Quitar aviso") : @tr("Aviso");
+                                active: root.active-public-alert != "" || root.active-stage-alert != "";
+                                accent: Theme.stage-amber;
+                                clicked => {
+                                    if (root.active-public-alert != "" || root.active-stage-alert != "") { root.run-action("live.clear-alerts"); }
+                                    else { root.run-action("nav.alerts"); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ── Reproductor de música (antes en la isla inferior) ──
+                if root.music-playing : Rectangle {
+                    vertical-stretch: 0;
+                    border-radius: 5px;
+                    background: Theme.bg-surface-0;
+                    border-width: 1px;
+                    border-color: root.music-dynamic-eq ? Theme.accent-strong : Theme.border-subtle;
+                    VerticalLayout {
+                        padding: 7px;
+                        spacing: 5px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle {
+                                width: 32px;
+                                height: 32px;
+                                border-radius: 6px;
+                                background: Theme.bg-surface-2;
+                                clip: true;
+                                if root.has-music-now-cover : Image {
+                                    width: 100%;
+                                    height: 100%;
+                                    source: root.music-now-cover;
+                                    image-fit: cover;
+                                }
+                                if !root.has-music-now-cover : Image {
+                                    source: @image-url("icons/music.svg");
+                                    width: 15px;
+                                    height: 15px;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    colorize: Theme.accent-strong;
+                                }
                             }
                             VerticalLayout {
+                                horizontal-stretch: 1;
                                 alignment: center;
                                 spacing: 2px;
-                                horizontal-stretch: 1;
                                 Text {
-                                    text: @tr("Sin capas activas en ") + root.inspected-screen-name;
+                                    text: root.music-now-playing;
                                     color: Theme.text-primary;
                                     font-size: 11.5px;
                                     font-weight: 700;
                                     overflow: elide;
                                 }
                                 Text {
-                                    text: @tr("Proyecta letras, vídeo, música o tiempo para comenzar.");
+                                    text: root.music-time-label;
                                     color: Theme.text-muted;
-                                    font-size: 10px;
-                                    wrap: word-wrap;
+                                    font-size: 9.5px;
                                 }
                             }
                         }
-                    }
-
-                    if root.active-layers.length > 0 : ScrollView {
-                        height: Math.min(168px, root.active-layers.length * 41px);
-                        VerticalLayout {
-                            spacing: 4px;
-                            for lyr in root.active-layers : Rectangle {
-                                height: 37px;
-                                border-radius: 4px;
-                                background: Theme.bg-surface-1;
-                                border-width: 1px;
-                                border-color: Theme.border-subtle;
-                                clip: true;
-
-                                // Left color accent strip per layer type
-                                Rectangle {
-                                    x: 0px;
-                                    y: 0px;
-                                    width: 3px;
-                                    height: 100%;
-                                    background: lyr.accent;
-                                }
-
-                                HorizontalLayout {
-                                    padding-left: 7px;
-                                    padding-right: 6px;
-                                    padding-top: 3px;
-                                    padding-bottom: 3px;
-                                    spacing: 7px;
-
-                                    // Layer Mini Thumbnail / Real Black-Background Layer Preview Box
-                                    Rectangle {
-                                        width: 52px;
-                                        height: 30px;
-                                        y: (parent.height - self.height) / 2;
-                                        border-radius: 3px;
-                                        background: #000000;
-                                        border-width: 1px;
-                                        border-color: lyr.accent.transparentize(0.45);
-                                        clip: true;
-
-                                        if lyr.has-thumbnail : Image {
-                                            x: 0px;
-                                            y: 0px;
-                                            width: 100%;
-                                            height: 100%;
-                                            source: lyr.thumbnail;
-                                            image-fit: lyr.id == "overlay" ? contain : cover;
-                                        }
-
-                                        // Real miniature preview on pure black background for Text / Bible layer
-                                        if !lyr.has-thumbnail && lyr.id == "text" : Rectangle {
-                                            width: 100%;
-                                            height: 100%;
-                                            background: #000000;
-                                            Text {
-                                                x: 2px;
-                                                y: 1px;
-                                                width: parent.width - 4px;
-                                                height: parent.height - (root.live-is-bible && root.live-ref != "" ? 8px : 2px);
-                                                text: root.live-text;
-                                                color: root.preview-text-color;
-                                                font-family: root.preview-font-family-name;
-                                                font-weight: root.preview-font-weight-val;
-                                                font-size: 5.5px;
-                                                horizontal-alignment: root.preview-text-align == 0 ? left : (root.preview-text-align == 2 ? right : center);
-                                                vertical-alignment: root.preview-text-valign == 0 ? top : (root.preview-text-valign == 2 ? bottom : center);
-                                                wrap: word-wrap;
-                                                overflow: clip;
-                                            }
-                                            if root.live-is-bible && root.live-ref != "" : Text {
-                                                x: 2px;
-                                                y: parent.height - 8px;
-                                                width: parent.width - 4px;
-                                                height: 7px;
-                                                text: root.live-ref;
-                                                color: root.preview-index-color;
-                                                font-size: 4.5px;
-                                                font-weight: 700;
-                                                horizontal-alignment: center;
-                                                overflow: elide;
-                                            }
-                                        }
-
-                                        // Real miniature preview on pure black background for Clock / Custom Overlay layer
-                                        if !lyr.has-thumbnail && (lyr.id == "clock" || lyr.id == "pleca") : Rectangle {
-                                            width: 100%;
-                                            height: 100%;
-                                            background: #000000;
-                                            Text {
-                                                text: root.preview-ov-show-clock && root.preview-ov-clock-text != ""
-                                                    ? root.preview-ov-clock-text
-                                                    : (root.preview-ov-title != "" ? root.preview-ov-title : "OV");
-                                                color: root.preview-ov-text-color;
-                                                font-size: 7px;
-                                                font-weight: 800;
-                                                horizontal-alignment: center;
-                                                vertical-alignment: center;
-                                                overflow: elide;
-                                            }
-                                        }
-
-                                        // Real miniature preview on pure black background for Alert banner layer
-                                        if !lyr.has-thumbnail && lyr.id == "alert" : Rectangle {
-                                            width: 100%;
-                                            height: 100%;
-                                            background: #000000;
-                                            Rectangle {
-                                                y: root.alert-position == 1 ? 2px : parent.height - 9px;
-                                                width: 100%;
-                                                height: 7px;
-                                                background: root.alert-theme == 1 ? #991b1b
-                                                          : root.alert-theme == 2 ? #92400e
-                                                          : root.alert-theme == 3 ? #1e40af
-                                                          : #27272a;
-                                                Text {
-                                                    x: 2px;
-                                                    width: parent.width - 4px;
-                                                    text: lyr.title;
-                                                    color: #ffffff;
-                                                    font-size: 4.5px;
-                                                    font-weight: 700;
-                                                    vertical-alignment: center;
-                                                    overflow: elide;
-                                                }
-                                            }
-                                        }
-
-                                        // Solid color background layer preview
-                                        if !lyr.has-thumbnail && lyr.id == "bg" : Rectangle {
-                                            width: 100%;
-                                            height: 100%;
-                                            background: root.live-bg-solid-color;
-                                        }
-
-                                        // Music fallback when track has no embedded cover
-                                        if !lyr.has-thumbnail && lyr.id == "music" : Rectangle {
-                                            width: 100%;
-                                            height: 100%;
-                                            background: #000000;
-                                            Image { source: @image-url("icons/music.svg"); colorize: lyr.accent; width: 15px; height: 15px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
-                                        }
-                                    }
-
-                                    // Layer Title & Live Content Preview
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        alignment: center;
-                                        spacing: 1px;
-                                        HorizontalLayout {
-                                            spacing: 5px;
-                                            Text {
-                                                text: lyr.kind;
-                                                color: lyr.accent;
-                                                font-size: 8.5px;
-                                                font-weight: 800;
-                                                vertical-alignment: center;
-                                            }
-                                            Text {
-                                                text: lyr.title;
-                                                color: Theme.text-primary;
-                                                font-size: 11px;
-                                                font-weight: 700;
-                                                overflow: elide;
-                                                vertical-alignment: center;
-                                                horizontal-stretch: 1;
-                                            }
-                                        }
-                                        Text {
-                                            text: lyr.subtitle;
-                                            color: Theme.text-muted;
-                                            font-size: 9.5px;
-                                            overflow: elide;
-                                        }
-                                    }
-
-                                    // Reordenar z-order (subir / bajar) — solo visible donde el orden cambia la salida
-                                    if lyr.can-move-up || lyr.can-move-down : VerticalLayout {
-                                        width: 20px;
-                                        y: (parent.height - self.height) / 2;
-                                        spacing: 2px;
-                                        Rectangle {
-                                            width: 20px; height: 15px; border-radius: 3px;
-                                            background: lyr.can-move-up ? (up-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-2) : transparent;
-                                            border-width: lyr.can-move-up ? 1px : 0px;
-                                            border-color: up-ta.has-hover ? Theme.border-medium : Theme.border-subtle;
-                                            Image { source: @image-url("icons/chevron-up.svg"); colorize: lyr.can-move-up ? Theme.text-secondary : Theme.text-muted.transparentize(0.6); width: 12px; height: 12px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
-                                            up-ta := TouchArea { mouse-cursor: lyr.can-move-up ? pointer : default;
-                                                clicked => { if (lyr.can-move-up) { root.move-active-layer(lyr.id, -1); } } }
-                                        }
-                                        Rectangle {
-                                            width: 20px; height: 15px; border-radius: 3px;
-                                            background: lyr.can-move-down ? (dn-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-2) : transparent;
-                                            border-width: lyr.can-move-down ? 1px : 0px;
-                                            border-color: dn-ta.has-hover ? Theme.border-medium : Theme.border-subtle;
-                                            Image { source: @image-url("icons/chevron-down.svg"); colorize: lyr.can-move-down ? Theme.text-secondary : Theme.text-muted.transparentize(0.6); width: 12px; height: 12px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
-                                            dn-ta := TouchArea { mouse-cursor: lyr.can-move-down ? pointer : default;
-                                                clicked => { if (lyr.can-move-down) { root.move-active-layer(lyr.id, 1); } } }
-                                        }
-                                    }
-
-                                    // Photoshop-style '✕' Delete Layer Button
-                                    Rectangle {
-                                        width: 24px;
-                                        height: 24px;
-                                        y: (parent.height - self.height) / 2;
-                                        border-radius: 4px;
-                                        background: del-lyr-ta.has-hover ? #ef444438 : Theme.bg-surface-2;
-                                        border-width: 1px;
-                                        border-color: del-lyr-ta.has-hover ? #ef4444 : Theme.border-subtle;
-                                        Image { source: @image-url("icons/x.svg"); colorize: del-lyr-ta.has-hover ? #f87171 : Theme.text-secondary; width: 12px; height: 12px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
-                                        del-lyr-ta := TouchArea {
-                                            mouse-cursor: pointer;
-                                            clicked => { root.remove-active-layer(lyr.id); }
-                                        }
-                                    }
-                                }
+                        ScrubBar {
+                            value <=> root.music-position;
+                            seeked(v) => { root.music-seek-changed(v); }
+                            changed dragging => { root.music-seeking = self.dragging; }
+                        }
+                        HorizontalLayout {
+                            spacing: 5px;
+                            LiveTile {
+                                icon: @image-url("icons/prev.svg");
+                                clicked => { root.music-prev(); }
+                            }
+                            LiveTile {
+                                icon: (root.music-paused || !root.music-playing) ? @image-url("icons/play.svg") : @image-url("icons/pause.svg");
+                                active: root.music-playing && !root.music-paused;
+                                clicked => { root.music-toggle-pause(); }
+                            }
+                            LiveTile {
+                                icon: @image-url("icons/stop.svg");
+                                danger: true;
+                                clicked => { root.music-stop(); }
+                            }
+                            LiveTile {
+                                icon: @image-url("icons/next.svg");
+                                clicked => { root.music-next(); }
+                            }
+                            LiveTile {
+                                icon: @image-url("icons/repeat.svg");
+                                active: root.music-loop;
+                                clicked => { root.music-toggle-loop(); }
+                            }
+                            LiveTile {
+                                icon: @image-url("icons/sliders.svg");
+                                active: root.music-eq-enabled || root.music-dynamic-eq || root.island-expanded;
+                                clicked => { root.island-expanded = !root.island-expanded; }
                             }
                         }
                     }
                 }
-            }
 
-            // ── Pads de escena (acceso rápido bajo el Preview) ──
-            // Pad con escena: clic = lanzar. Pad vacío: clic = guardar aquí la escena actual.
-            Rectangle {
-                vertical-stretch: 0;
-                border-radius: 5px;
-                background: Theme.bg-surface-0;
-                border-width: 1px;
-                border-color: Theme.border-subtle;
-                VerticalLayout {
-                    padding: 7px;
-                    spacing: 5px;
-                    HorizontalLayout {
+                // ── Pads de escena (acceso rápido bajo el Preview) ──
+                // Pad con escena: clic = lanzar. Pad vacío: clic = guardar aquí la escena actual.
+                Rectangle {
+                    vertical-stretch: 0;
+                    border-radius: 5px;
+                    background: Theme.bg-surface-0;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+                    VerticalLayout {
+                        padding: 7px;
                         spacing: 5px;
-                        Image {
-                            source: @image-url("icons/grid.svg");
-                            width: 13px;
-                            height: 13px;
-                            y: (parent.height - self.height) / 2;
-                            colorize: Theme.accent-strong;
+                        HorizontalLayout {
+                            spacing: 5px;
+                            Image {
+                                source: @image-url("icons/grid.svg");
+                                width: 13px;
+                                height: 13px;
+                                y: (parent.height - self.height) / 2;
+                                colorize: Theme.accent-strong;
+                            }
+                            Text {
+                                text: @tr("Pads de escena");
+                                color: Theme.text-primary;
+                                font-size: 11px;
+                                font-weight: 800;
+                                vertical-alignment: center;
+                            }
                         }
-                        Text {
-                            text: @tr("Pads de escena");
-                            color: Theme.text-primary;
-                            font-size: 11px;
-                            font-weight: 800;
-                            vertical-alignment: center;
+                        HorizontalLayout {
+                            spacing: 5px;
+                            for idx in [0, 1, 2, 3] : PadChip {
+                                horizontal-stretch: 1;
+                                number: idx + 1;
+                                pad-color: [#ef4444, #f97316, #eab308, #22c55e, #14b8a6, #3b82f6, #8b5cf6, #ec4899][idx];
+                                name: root.pads[idx].name;
+                                summary: root.pads[idx].summary;
+                                assigned: root.pads[idx].assigned;
+                                trigger => { root.pad-triggered(idx); }
+                                save-here => { root.pad-saved(idx); }
+                            }
                         }
-                    }
-                    HorizontalLayout {
-                        spacing: 5px;
-                        for idx in [0, 1, 2, 3] : PadChip {
-                            horizontal-stretch: 1;
-                            number: idx + 1;
-                            pad-color: [#ef4444, #f97316, #eab308, #22c55e, #14b8a6, #3b82f6, #8b5cf6, #ec4899][idx];
-                            name: root.pads[idx].name;
-                            summary: root.pads[idx].summary;
-                            assigned: root.pads[idx].assigned;
-                            trigger => { root.pad-triggered(idx); }
-                            save-here => { root.pad-saved(idx); }
-                        }
-                    }
-                    HorizontalLayout {
-                        spacing: 5px;
-                        for idx in [4, 5, 6, 7] : PadChip {
-                            horizontal-stretch: 1;
-                            number: idx + 1;
-                            pad-color: [#ef4444, #f97316, #eab308, #22c55e, #14b8a6, #3b82f6, #8b5cf6, #ec4899][idx];
-                            name: root.pads[idx].name;
-                            summary: root.pads[idx].summary;
-                            assigned: root.pads[idx].assigned;
-                            trigger => { root.pad-triggered(idx); }
-                            save-here => { root.pad-saved(idx); }
+                        HorizontalLayout {
+                            spacing: 5px;
+                            for idx in [4, 5, 6, 7] : PadChip {
+                                horizontal-stretch: 1;
+                                number: idx + 1;
+                                pad-color: [#ef4444, #f97316, #eab308, #22c55e, #14b8a6, #3b82f6, #8b5cf6, #ec4899][idx];
+                                name: root.pads[idx].name;
+                                summary: root.pads[idx].summary;
+                                assigned: root.pads[idx].assigned;
+                                trigger => { root.pad-triggered(idx); }
+                                save-here => { root.pad-saved(idx); }
+                            }
                         }
                     }
                 }
@@ -10309,11 +10472,10 @@ export component MainWindow inherits Window {
     ctx-island-wrap := Rectangle {
         // La Barra En Vivo está siempre presente (salvo editores a pantalla completa y Ajustes).
         property <bool> has-any-ctx: !root.is-style-editor-active && !(root.song-editor-open && root.active-tab == 0) && root.active-tab != 7;
-        property <bool> show-music-mode: root.island-expanded || root.active-tab == 9
-            || (root.music-playing && (root.island-prefer-music || !root.video-queue-playing));
-        property <bool> show-video-mode: !self.show-music-mode && root.video-queue-playing;
-        // Hay otro contexto al que volver desde el modo música (botón "≡")
-        property <bool> has-other-ctx: root.video-queue-playing;
+        // Solo queda el estudio de audio desplegable; el resto de controles vive bajo el Preview.
+        property <bool> show-music-mode: root.island-expanded;
+        property <bool> show-video-mode: false;
+        property <bool> has-other-ctx: false;
 
         property <color> island-border-col: (self.show-music-mode && root.music-dynamic-eq)
             ? Theme.accent-strong
@@ -10321,25 +10483,21 @@ export component MainWindow inherits Window {
                 ? Theme.accent.transparentize(0.25)
                 : (root.audience-frozen ? #38bdf8 : Theme.border-medium);
 
-        out property <length> live-h: 48px;
+        out property <length> live-h: 0px;
         animate island-border-col { duration: Theme.animations ? 220ms : 0ms; easing: ease-out; }
-        property <length> live-w: live-lay.preferred-width + 8px;
+        property <length> live-w: 0px;
         // Altura de la zona contextual: compacta (sin el estudio expandido de música)
-        out property <length> ctx-compact-h: self.show-music-mode ? 54px : (self.show-video-mode ? 44px : 0px);
+        out property <length> ctx-compact-h: 0px;
         property <length> ctx-h: (self.show-music-mode && root.island-expanded) ? 426px : self.ctx-compact-h;
 
-        property <length> dock-w: root.island-hidden ? 114px
-            : Math.max(self.live-w,
-                (self.show-music-mode && root.island-expanded) ? 678px
-                : self.show-music-mode ? 652px
-                : self.show-video-mode ? 530px : 0px);
-        property <length> dock-h: root.island-hidden ? 32px : self.ctx-h + self.live-h;
+        property <length> dock-w: self.show-music-mode ? 678px : 0px;
+        property <length> dock-h: self.ctx-h;
 
         width: self.dock-w + 36px;
         height: self.dock-h;
         x: (parent.width - self.width) / 2;
         y: self.has-any-ctx ? (parent.height - self.height) : (parent.height + 12px);
-        opacity: self.has-any-ctx ? 1.0 : 0.0;
+        opacity: (self.has-any-ctx && root.island-expanded) ? 1.0 : 0.0;
         visible: self.opacity > 0.01;
         // Crece con un leve rebote (resorte); al plegarse o esconderse es más rápido y sin rebote.
         animate width   { duration: Theme.animations ? (root.island-hidden ? 200ms : 340ms) : 0ms; easing: root.island-hidden ? cubic-bezier(0.22, 1.0, 0.36, 1.0) : cubic-bezier(0.34, 1.32, 0.64, 1.0); }
@@ -10403,52 +10561,6 @@ export component MainWindow inherits Window {
 
             TouchArea {} // absorb inner clicks
 
-            // ── STATE 0: HIDDEN PEEK TAB (Sleek miniature bottom notch — click to smoothly pop up!) ──
-            if root.island-hidden : Rectangle {
-                width: 100%;
-                height: 100%;
-
-                HorizontalLayout {
-                    padding-left: 12px;
-                    padding-right: 12px;
-                    spacing: 7px;
-                    alignment: center;
-
-                    Image {
-                        source: @image-url("icons/chevron-up.svg");
-                        width: 17px; height: 17px;
-                        y: (parent.height - self.height) / 2;
-                        colorize: peek-ta.has-hover ? Theme.accent-strong : Theme.text-secondary;
-                        animate colorize { duration: Theme.animations ? 120ms : 0ms; }
-                    }
-
-                    if root.music-playing && !root.music-paused : HorizontalLayout {
-                        spacing: 1.5px;
-                        alignment: center;
-                        for barAmp[bi] in root.music-live-wave : Rectangle {
-                            visible: bi < 6;
-                            width: bi < 6 ? 2px : 0px;
-                            height: Math.max(3px, Math.clamp(barAmp, 0.08, 1.0) * 14px);
-                            y: (parent.height - self.height) / 2;
-                            border-radius: 1px;
-                            background: root.music-dynamic-eq ? Theme.accent-strong : Theme.accent;
-                        }
-                    }
-
-                    Text {
-                        text: root.audience-frozen ? @tr("En Vivo · Congelado") : @tr("En Vivo");
-                        color: peek-ta.has-hover ? Theme.text-primary : Theme.text-secondary;
-                        font-size: 13px;
-                        font-weight: 700;
-                        vertical-alignment: center;
-                    }
-                }
-
-                peek-ta := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.island-hidden = false; }
-                }
-            }
 
             // Clickable Top Handle Pill (click to collapse expanded or hide compact!)
             if !root.island-hidden : Rectangle {
@@ -10489,182 +10601,6 @@ export component MainWindow inherits Window {
                 height: Math.max(0px, parent.height - ctx-island-wrap.live-h);
                 clip: true;
 
-                // ══════════════════════════════════════════════════════════════════
-                //  CONTEXT A1: COMPACT MUSIC DYNAMIC ISLAND (Real 12-Band FFT Waves!)
-                // ══════════════════════════════════════════════════════════════════
-                if !root.island-hidden && ctx-island-wrap.show-music-mode && !root.island-expanded : HorizontalLayout {
-                    opacity: root.island-expanded ? 0.0 : 1.0;
-                    animate opacity { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
-                    padding-left: 10px;
-                    padding-right: 10px;
-                    padding-top: 6px;
-                    padding-bottom: 4px;
-                    spacing: 8px;
-
-                    // Clickable Track Cover + Live Waveform + Title (Click anywhere here to EXPAND!)
-                    Rectangle {
-                        horizontal-stretch: 1;
-                        height: 40px;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: 10px;
-                        background: compact-info-ta.has-hover ? Theme.bg-surface-1 : transparent;
-                        animate background { duration: Theme.animations ? 120ms : 0ms; }
-
-                        HorizontalLayout {
-                            padding-left: 4px;
-                            padding-right: 6px;
-                            spacing: 8px;
-
-                            // Album Art
-                            Rectangle {
-                                width: 34px;
-                                height: 34px;
-                                y: (parent.height - self.height) / 2;
-                                border-radius: 7px;
-                                background: Theme.bg-surface-2;
-                                border-width: 1px;
-                                border-color: Theme.border-subtle;
-                                clip: true;
-
-                                if root.has-music-now-cover : Image {
-                                    x: 0px; y: 0px; width: 100%; height: 100%;
-                                    source: root.music-now-cover;
-                                    image-fit: cover;
-                                }
-                                if !root.has-music-now-cover : Image {
-                                    source: @image-url("icons/music.svg");
-                                    width: 16px; height: 16px;
-                                    x: (parent.width - self.width) / 2;
-                                    y: (parent.height - self.height) / 2;
-                                    colorize: root.music-playing ? Theme.accent-strong : Theme.text-muted;
-                                }
-                            }
-
-                            // Live 12-Bar Audio Waveform Visualizer
-                            Rectangle {
-                                width: 44px;
-                                height: 26px;
-                                y: (parent.height - self.height) / 2;
-                                background: transparent;
-
-                                HorizontalLayout {
-                                    spacing: 1.5px;
-                                    alignment: center;
-                                    for barAmp in root.music-live-wave : Rectangle {
-                                        width: 2.2px;
-                                        height: Math.max(3px, Math.clamp(barAmp, 0.08, 1.0) * 24px);
-                                        y: (parent.height - self.height) / 2;
-                                        border-radius: 1.1px;
-                                        background: root.music-dynamic-eq ? Theme.accent-strong
-                                                  : (root.music-playing && !root.music-paused ? Theme.accent : Theme.text-muted);
-                                        animate height { duration: Theme.animations ? 60ms : 0ms; }
-                                    }
-                                }
-                            }
-
-                            // Title + Time + Mini Scrub
-                            VerticalLayout {
-                                horizontal-stretch: 1;
-                                alignment: center;
-                                spacing: 2px;
-                                HorizontalLayout {
-                                    spacing: 6px;
-                                    Text {
-                                        text: root.music-now-playing;
-                                        color: Theme.text-primary;
-                                        font-size: 11.5px;
-                                        font-weight: 700;
-                                        overflow: elide;
-                                        horizontal-stretch: 1;
-                                        vertical-alignment: center;
-                                    }
-                                    if root.music-dynamic-eq : Rectangle {
-                                        height: 15px;
-                                        width: 44px;
-                                        y: (parent.height - self.height) / 2;
-                                        border-radius: 4px;
-                                        background: Theme.accent.transparentize(0.75);
-                                        border-width: 1px;
-                                        border-color: Theme.accent;
-                                        Text { text: "DYN"; color: Theme.accent-strong; font-size: 8.5px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
-                                    }
-                                    Text {
-                                        text: root.music-time-label;
-                                        color: Theme.text-muted;
-                                        font-size: 9.5px;
-                                        font-weight: 600;
-                                        vertical-alignment: center;
-                                    }
-                                }
-                                music-island-scrub := ScrubBar {
-                                    value <=> root.music-position;
-                                    seeked(v) => { root.music-seek-changed(v); }
-                                    changed dragging => { root.music-seeking = self.dragging; }
-                                }
-                            }
-                        }
-
-                        compact-info-ta := TouchArea {
-                            x: 0px;
-                            y: 0px;
-                            width: parent.width;
-                            height: 22px;
-                            mouse-cursor: pointer;
-                            clicked => { root.island-expanded = true; }
-                        }
-                    }
-
-                    // Perfectly Uniform & Aligned 30x30 Controls
-                    HorizontalLayout {
-                        spacing: 4px;
-                        alignment: center;
-
-                        IslandIconButton {
-                            y: (parent.height - self.height) / 2;
-                            icon: @image-url("icons/prev.svg");
-                            clicked => { root.music-prev(); }
-                        }
-                        IslandIconButton {
-                            y: (parent.height - self.height) / 2;
-                            icon: (root.music-paused || !root.music-playing) ? @image-url("icons/play.svg") : @image-url("icons/pause.svg");
-                            accent-filled: root.music-playing && !root.music-paused;
-                            clicked => { root.music-toggle-pause(); }
-                        }
-                        IslandIconButton {
-                            y: (parent.height - self.height) / 2;
-                            icon: @image-url("icons/stop.svg");
-                            danger: true;
-                            clicked => { root.music-stop(); }
-                        }
-                        IslandIconButton {
-                            y: (parent.height - self.height) / 2;
-                            icon: @image-url("icons/next.svg");
-                            clicked => { root.music-next(); }
-                        }
-                        IslandIconButton {
-                            y: (parent.height - self.height) / 2;
-                            icon: @image-url("icons/repeat.svg");
-                            active: root.music-loop;
-                            clicked => { root.music-toggle-loop(); }
-                        }
-                        IslandIconButton {
-                            y: (parent.height - self.height) / 2;
-                            icon: @image-url("icons/sliders.svg");
-                            active: root.music-eq-enabled || root.music-dynamic-eq;
-                            clicked => { root.island-expanded = true; }
-                        }
-                        if ctx-island-wrap.has-other-ctx && root.active-tab != 9 : IslandIconButton {
-                            y: (parent.height - self.height) / 2;
-                            icon: @image-url("icons/list.svg");
-                            clicked => { root.island-prefer-music = false; }
-                        }
-                        IslandIconButton {
-                            y: (parent.height - self.height) / 2;
-                            icon: @image-url("icons/chevron-down.svg");
-                            clicked => { root.island-hidden = true; }
-                        }
-                    }
-                }
 
                 // ══════════════════════════════════════════════════════════════════
                 //  CONTEXT A2: EXPANDED DYNAMIC ISLAND AUDIO STUDIO (Real FFT + Waveform + 5-Band EQ + Dynamic EQ)
@@ -11013,179 +10949,8 @@ export component MainWindow inherits Window {
                     }
                 }
 
-                // ══════════════════════════════════════════════════════════════════
-                //  CONTEXT D: VIDEO QUEUE ISLAND — Uniform Aligned Buttons
-                // ══════════════════════════════════════════════════════════════════
-                if !root.island-hidden && ctx-island-wrap.show-video-mode : HorizontalLayout {
-                    padding-left: 12px;
-                    padding-right: 10px;
-                    padding-top: 5px;
-                    padding-bottom: 3px;
-                    spacing: 8px;
-
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        alignment: center;
-                        spacing: 2px;
-                        HorizontalLayout {
-                            alignment: space-between;
-                            Text { text: root.live-bg-name; color: Theme.text-primary; font-size: 11px; font-weight: 700; overflow: elide; horizontal-stretch: 1; }
-                            Text { text: root.media-time-label; color: Theme.text-muted; font-size: 9.5px; }
-                        }
-                        vid-island-scrub := ScrubBar {
-                            value <=> root.media-position;
-                            seeked(v) => { root.seek-changed(v); }
-                            changed dragging => { root.media-seeking = self.dragging; }
-                        }
-                    }
-                    HorizontalLayout {
-                        spacing: 4px;
-                        IslandIconButton { y: (parent.height - self.height) / 2; icon: @image-url("icons/prev.svg"); clicked => { root.prev-video-queue(); } }
-                        IslandIconButton { y: (parent.height - self.height) / 2; icon: root.media-paused ? @image-url("icons/play.svg") : @image-url("icons/pause.svg"); accent-filled: !root.media-paused; clicked => { root.toggle-pause(); } }
-                        IslandIconButton { y: (parent.height - self.height) / 2; icon: @image-url("icons/stop.svg"); danger: true; clicked => { root.stop-media(); } }
-                        IslandIconButton { y: (parent.height - self.height) / 2; icon: @image-url("icons/next.svg"); clicked => { root.next-video-queue(); } }
-                        IslandIconButton { y: (parent.height - self.height) / 2; icon: @image-url("icons/chevron-down.svg"); clicked => { root.island-hidden = true; } }
-                    }
-                }
             }
 
-            // ══════════════════════════════════════════════════════════════════
-            //  FILA EN VIVO (siempre visible): Anterior/Siguiente · Quitar · Congelar
-            //  · Borrar todo · Vista en vivo. Las teclas mostradas son las asignadas
-            //  en Ajustes › Atajos de teclado.
-            // ══════════════════════════════════════════════════════════════════
-            Rectangle {
-                x: 0px;
-                y: parent.height - ctx-island-wrap.live-h;
-                width: parent.width;
-                height: ctx-island-wrap.live-h;
-                visible: !root.island-hidden;
-
-                // Separador con la zona contextual
-                if ctx-island-wrap.ctx-h > 0px : Rectangle {
-                    x: 14px;
-                    y: 0px;
-                    width: parent.width - 28px;
-                    height: 1px;
-                    background: Theme.border-subtle;
-                }
-
-                live-lay := HorizontalLayout {
-                    x: (parent.width - self.preferred-width) / 2;
-                    width: self.preferred-width;
-                    padding-left: 10px;
-                    padding-right: 10px;
-                    padding-top: 9px;
-                    padding-bottom: 7px;
-                    spacing: 5px;
-
-                    LiveKeyButton {
-                        icon: @image-url("icons/prev.svg");
-                        clicked => { root.run-action("live.prev"); }
-                    }
-                    Text {
-                        min-width: 52px;
-                        text: ((root.active-tab == 0 || root.active-tab == 1) && root.slides.length > 0)
-                                ? ((root.active-slide-index >= 0 ? (root.active-slide-index + 1) : 0) + " / " + root.slides.length)
-                            : (root.active-tab == 10 && root.doc-subtab == 0 && root.doc-pages.length > 0)
-                                ? ((root.active-doc-page-idx >= 0 ? (root.active-doc-page-idx + 1) : 0) + " / " + root.doc-pages.length)
-                            : "—";
-                        color: Theme.text-primary;
-                        font-size: 12px;
-                        font-weight: 800;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                    LiveKeyButton {
-                        icon: @image-url("icons/next.svg");
-                        clicked => { root.run-action("live.next"); }
-                    }
-
-                    Rectangle { width: 1px; height: 20px; y: (parent.height - self.height) / 2; background: Theme.border-subtle; }
-
-                    Text {
-                        text: @tr("Quitar");
-                        color: Theme.text-muted;
-                        font-size: 10.5px;
-                        font-weight: 700;
-                        vertical-alignment: center;
-                    }
-                    LiveKeyButton {
-                        has-icon: false;
-                        label: @tr("Texto");
-                        key: root.sc("live.clear-text");
-                        clicked => { root.run-action("live.clear-text"); }
-                    }
-                    LiveKeyButton {
-                        has-icon: false;
-                        label: @tr("Fondo");
-                        key: root.sc("live.clear-bg");
-                        clicked => { root.run-action("live.clear-bg"); }
-                    }
-                    LiveKeyButton {
-                        has-icon: false;
-                        label: @tr("Overlay");
-                        key: root.sc("live.clear-overlay");
-                        clicked => { root.run-action("live.clear-overlay"); }
-                    }
-
-                    Rectangle { width: 1px; height: 20px; y: (parent.height - self.height) / 2; background: Theme.border-subtle; }
-
-                    LiveKeyButton {
-                        icon: @image-url("icons/snowflake.svg");
-                        label: root.audience-frozen ? @tr("Congelado") : @tr("Congelar");
-                        key: root.sc("live.freeze");
-                        active: root.audience-frozen;
-                        accent: #38bdf8;
-                        clicked => { root.run-action("live.freeze"); }
-                    }
-                    LiveKeyButton {
-                        icon: @image-url("icons/trash.svg");
-                        label: @tr("Borrar todo");
-                        key: root.sc("live.clear-all");
-                        danger: true;
-                        enabled: !root.output-locked;
-                        clicked => { root.run-action("live.clear-all"); }
-                    }
-                    LiveKeyButton {
-                        icon: root.output-locked ? @image-url("icons/lock.svg") : @image-url("icons/lock-open.svg");
-                        label: root.output-locked ? @tr("Bloqueado") : @tr("Bloquear");
-                        key: root.sc("live.lock");
-                        active: root.output-locked;
-                        accent: #f59e0b;
-                        clicked => { root.run-action("live.lock"); }
-                    }
-
-                    Rectangle { width: 1px; height: 20px; y: (parent.height - self.height) / 2; background: Theme.border-subtle; }
-
-                    // Aviso: si hay uno activo se puede quitar desde aquí; si no, abre Avisos
-                    LiveKeyButton {
-                        icon: @image-url("icons/bell.svg");
-                        label: (root.active-public-alert != "" || root.active-stage-alert != "") ? @tr("Quitar aviso") : @tr("Aviso");
-                        key: (root.active-public-alert != "" || root.active-stage-alert != "") ? root.sc("live.clear-alerts") : "";
-                        active: root.active-public-alert != "" || root.active-stage-alert != "";
-                        accent: Theme.stage-amber;
-                        clicked => {
-                            if (root.active-public-alert != "" || root.active-stage-alert != "") { root.run-action("live.clear-alerts"); }
-                            else { root.run-action("nav.alerts"); }
-                        }
-                    }
-
-                    if root.music-playing && !ctx-island-wrap.show-music-mode : LiveKeyButton {
-                        icon: @image-url("icons/headphones.svg");
-                        active: true;
-                        clicked => { root.island-prefer-music = true; }
-                    }
-                    LiveKeyButton {
-                        icon: @image-url("icons/tv.svg");
-                        label: root.live-pinned ? @tr("Vista fija") : @tr("Vista en vivo");
-                        key: root.sc("view.live-monitor");
-                        active: root.live-monitor-visible;
-                        accent: Theme.live-green;
-                        clicked => { root.run-action("view.live-monitor"); }
-                    }
-                }
-            }
         }
 
         // ── 2. SEAMLESS OUTER BORDER OVERLAY (Clipped strictly above concave ears — ZERO cutting line!) ──
