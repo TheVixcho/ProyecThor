@@ -11,6 +11,9 @@ import {
   IconMobile,
 } from './Icons'
 
+import SectionHead from './SectionHead'
+import { CARD_TEXT, CARD_TITLE, ICON_POP, ICON_TILE } from './ui'
+
 export default function Features({ strings }) {
   const featureIcons = [
     IconLayers,
@@ -31,20 +34,17 @@ export default function Features({ strings }) {
 
   return (
     <section id="caracteristicas" className="section">
-      <div className="container">
-        <div className="section-head">
-          <h2>{strings.featuresHeading}</h2>
-          <p className="section-lead">{strings.featuresLead}</p>
-        </div>
+      <div className="page-container">
+        <SectionHead heading={strings.featuresHeading} lead={strings.featuresLead} />
 
-        <div className="features-grid">
+        <div className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-line bg-line tablet:grid-cols-1">
           {features.map(({ icon: Icon, title, text }) => (
-            <div className="feature-card" key={title}>
-              <div className="feature-icon">
-                <Icon width={22} height={22} />
+            <div className="group bg-bg p-7" key={title}>
+              <div className={ICON_TILE}>
+                <Icon width={22} height={22} className={ICON_POP} />
               </div>
-              <h3>{title}</h3>
-              <p>{text}</p>
+              <h3 className={CARD_TITLE}>{title}</h3>
+              <p className={CARD_TEXT}>{text}</p>
             </div>
           ))}
         </div>

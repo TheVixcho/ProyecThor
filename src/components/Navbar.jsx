@@ -4,6 +4,27 @@ import { LINKS } from '../links'
 import { IconMenu, IconClose } from './Icons'
 import OsDownloadCta from './OsDownloadCta'
 
+function LangSelect({ id, value, onChange, labels, mobile = false }) {
+  return (
+    <div
+      className={`relative inline-flex items-center after:pointer-events-none after:absolute after:top-1/2 after:right-[13px] after:size-[7px] after:translate-y-[-70%] after:rotate-45 after:border-r-[1.5px] after:border-b-[1.5px] after:border-dim after:content-[''] ${mobile ? 'mt-2' : ''}`}
+    >
+      <select
+        id={id}
+        value={value}
+        onChange={onChange}
+        className={`min-w-[110px] cursor-pointer appearance-none rounded-full border border-line-strong bg-soft py-[9px] pr-[30px] pl-3.5 text-[13.5px] font-semibold text-ink outline-none transition duration-150 hover:border-blue hover:bg-surface-2 focus-visible:border-blue focus-visible:shadow-[0_0_0_3px_rgba(26,86,219,0.18)] [&>option]:bg-white [&>option]:text-ink ${mobile ? 'w-full' : ''}`}
+      >
+        {Object.entries(labels).map(([code, label]) => (
+          <option key={code} value={code}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </div>
+  )
+}
+
 export default function Navbar({ strings, language, setLanguage, labels }) {
   const [scrolled, setScrolled] = useState(false)
   const [open, setOpen] = useState(false)
@@ -17,39 +38,44 @@ export default function Navbar({ strings, language, setLanguage, labels }) {
 
   const links = strings.nav.links
 
+  const mobileLink = 'py-2.5 text-[15px] text-dim'
+
   return (
-    <header className={`navbar ${scrolled ? 'is-scrolled' : ''}`}>
-      <div className="navbar-inner container">
-        <a href="#home" className="brand">
-          <img src={logo} alt="ProyecThor logo" className="brand-mark" />
+    <header
+      className={`sticky top-0 z-50 border-b backdrop-blur-[10px] transition duration-200 ${
+        scrolled
+          ? 'border-line bg-white/96 shadow-[0_4px_16px_-8px_rgba(15,23,42,0.1)]'
+          : 'border-transparent bg-white/85'
+      }`}
+    >
+      <div className="page-container flex h-[68px] items-center justify-between">
+        <a href="#home" className="flex items-center gap-2.5 text-[17px] font-bold tracking-[-0.01em]">
+          <img src={logo} alt="ProyecThor logo" className="size-[30px] rounded-sm object-cover" />
           <span>ProyecThor</span>
         </a>
 
-        <nav className="navbar-links">
+        <nav className="flex items-center gap-8 tablet:hidden">
           {links.map((l) => (
-            <a key={l.href} href={l.href}>
+            <a
+              key={l.href}
+              href={l.href}
+              className="text-[14.5px] font-medium text-dim transition-colors duration-150 hover:text-ink"
+            >
               {l.label}
             </a>
           ))}
         </nav>
 
-        <div className="navbar-actions">
-          <div className="navbar-lang">
-            <label htmlFor="language-select" className="visually-hidden">
-              {strings.floating.language}
-            </label>
-            <select
-              id="language-select"
-              value={language}
-              onChange={(event) => setLanguage(event.target.value)}
-            >
-              {Object.entries(labels).map(([code, label]) => (
-                <option key={code} value={code}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </div>
+        <div className="flex items-center gap-2.5 tablet:hidden">
+          <label htmlFor="language-select" className="sr-only">
+            {strings.floating.language}
+          </label>
+          <LangSelect
+            id="language-select"
+            value={language}
+            onChange={(event) => setLanguage(event.target.value)}
+            labels={labels}
+          />
           <a className="btn btn-ghost" href={LINKS.repo} target="_blank" rel="noreferrer">
             {strings.nav.github}
           </a>
@@ -58,7 +84,7 @@ export default function Navbar({ strings, language, setLanguage, labels }) {
 
         <button
           type="button"
-          className="navbar-burger"
+          className="hidden size-[38px] cursor-pointer items-center justify-center rounded-md border border-transparent bg-transparent text-ink transition duration-150 hover:border-line hover:bg-surface-2 tablet:inline-flex"
           aria-label="Abrir menú"
           onClick={() => setOpen((v) => !v)}
         >
@@ -67,28 +93,22 @@ export default function Navbar({ strings, language, setLanguage, labels }) {
       </div>
 
       {open && (
-        <div className="navbar-mobile">
+        <div className="hidden flex-col gap-1 border-t border-line bg-bg px-6 pt-3 pb-5 tablet:flex">
           {links.map((l) => (
-            <a key={l.href} href={l.href} onClick={() => setOpen(false)}>
+            <a key={l.href} href={l.href} onClick={() => setOpen(false)} className={mobileLink}>
               {l.label}
             </a>
           ))}
-          <a href={LINKS.repo} target="_blank" rel="noreferrer">
+          <a href={LINKS.repo} target="_blank" rel="noreferrer" className={mobileLink}>
             {strings.nav.github}
           </a>
-          <OsDownloadCta variant="compact" label={strings.nav.download} />
-          <div className="navbar-lang navbar-lang-mobile">
-            <select
-              value={language}
-              onChange={(event) => setLanguage(event.target.value)}
-            >
-              {Object.entries(labels).map(([code, label]) => (
-                <option key={code} value={code}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <OsDownloadCta variant="compact" label={strings.nav.download} className="mt-2.5" />
+          <LangSelect
+            value={language}
+            onChange={(event) => setLanguage(event.target.value)}
+            labels={labels}
+            mobile
+          />
         </div>
       )}
     </header>

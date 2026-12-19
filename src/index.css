@@ -1,83 +1,148 @@
+@import "tailwindcss";
+
+/* Tokens de diseño de la web (Tailwind v4). Las utilidades: bg-bg, bg-soft, bg-surface-2, border-line,
+   border-line-strong, text-ink, text-dim, text-faint, text-blue, text-coral, text-mint, shadow-card, rounded-md… */
+@theme {
+  --color-bg: #ffffff;
+  --color-soft: #f5f7fa;
+  --color-surface-2: #eef2f6;
+  --color-line: #e1e6ed;
+  --color-line-strong: #c8d1dc;
+  --color-ink: #111827;
+  --color-dim: #4b5563;
+  --color-faint: #6b7280;
+  --color-blue: #1a56db;
+  --color-blue-light: #2563eb;
+  --color-coral: #d9482b;
+  --color-coral-light: #e05a3f;
+  --color-mint: #0d9488;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --shadow-card: 0 2px 8px -2px rgba(15, 23, 42, 0.06);
+  --shadow-float: 0 18px 40px -16px rgba(15, 23, 42, 0.16);
+  --font-sans: Arial, "Helvetica Neue", Helvetica, sans-serif;
+}
+
+/* Animaciones (utilidades animate-*). */
+@theme {
+  --animate-icon-bolt: iconBolt 2.4s ease-in-out infinite;
+  --animate-icon-float: iconFloat 3.2s ease-in-out infinite;
+  --animate-icon-wave: iconWave 2.8s ease-in-out infinite;
+  --animate-icon-pulse: iconPulse 2.6s ease-in-out infinite;
+  --animate-icon-pop: iconPop 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-live-blink: liveBlink 1.8s ease-in-out infinite;
+  --animate-fade-slide: fadeSlideIn 0.28s ease;
+
+  @keyframes iconBolt {
+    0%, 100% { transform: scale(1) rotate(0deg); }
+    20% { transform: scale(1.16) rotate(-6deg); }
+    40% { transform: scale(1.06) rotate(3deg); }
+    60% { transform: scale(1) rotate(0deg); }
+  }
+  @keyframes iconFloat {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-3px); }
+  }
+  @keyframes iconWave {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.12); opacity: 0.85; }
+  }
+  @keyframes iconPulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.09); }
+  }
+  @keyframes iconPop {
+    0% { transform: scale(1) rotate(0deg); }
+    45% { transform: scale(1.2) rotate(-6deg); }
+    100% { transform: scale(1) rotate(0deg); }
+  }
+  @keyframes liveBlink {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.82); }
+  }
+  @keyframes fadeSlideIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+/* Breakpoints de la landing (max-width, como el CSS original): tablet <= 980px, phone <= 620px. */
+@custom-variant tablet (@media (max-width: 980px));
+@custom-variant phone (@media (max-width: 620px));
+
+/* Variables heredadas: las siguen usando la wiki/otros estilos; no quitar. */
 :root {
-  /* Modo claro corporativo */
   --bg: #ffffff;
   --bg-soft: #f5f7fa;
   --surface: #ffffff;
   --surface-2: #eef2f6;
   --border: #e1e6ed;
   --border-strong: #c8d1dc;
-
   --text: #111827;
   --text-dim: #4b5563;
   --text-faint: #6b7280;
-
   --blue: #1a56db;
-  --blue-light: #2563eb;
   --blue-soft: rgba(26, 86, 219, 0.08);
   --coral: #d9482b;
-  --coral-light: #e05a3f;
   --mint: #0d9488;
-
-  --gradient-text: linear-gradient(90deg, var(--blue), var(--mint));
-
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 10px;
-
   --shadow-sm: 0 2px 8px -2px rgba(15, 23, 42, 0.06);
-  --shadow-lg: 0 18px 40px -16px rgba(15, 23, 42, 0.16);
-
   color-scheme: light;
-  font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
 }
 
-* {
-  box-sizing: border-box;
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply overflow-x-hidden bg-bg text-ink antialiased;
+  }
+
+  #root {
+    @apply min-h-screen overflow-x-hidden;
+  }
+
+  ::selection {
+    background: rgba(26, 86, 219, 0.18);
+    color: #111827;
+  }
 }
 
-html {
-  scroll-behavior: smooth;
-}
+/* Piezas repetidas de la landing. */
+@layer components {
+  .page-container {
+    @apply mx-auto w-full max-w-290 px-6;
+  }
 
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font-family: inherit;
-  -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
-}
+  .section {
+    @apply py-24 phone:py-16;
+  }
 
-#root {
-  min-height: 100vh;
-  overflow-x: hidden;
-}
+  .section-alt {
+    @apply border-y border-line bg-soft;
+  }
 
-h1, h2, h3, h4, p {
-  margin: 0;
-}
+  .btn {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md border border-transparent px-5 py-[11px] text-[15px] font-semibold transition-[background-color,border-color,color] duration-150 active:translate-y-px;
+  }
 
-a {
-  color: inherit;
-  text-decoration: none;
-}
+  .btn-primary {
+    @apply bg-blue text-white hover:bg-blue-light;
+  }
 
-ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
+  .btn-outline {
+    @apply border-line-strong bg-transparent text-ink hover:border-blue hover:bg-blue/8 hover:text-blue;
+  }
 
-img {
-  max-width: 100%;
-  display: block;
-}
+  .btn-ghost {
+    @apply text-dim hover:text-ink;
+  }
 
-button {
-  font-family: inherit;
-}
-
-::selection {
-  background: rgba(26, 86, 219, 0.18);
-  color: #111827;
+  .btn-lg {
+    @apply px-[26px] py-3.5 text-base;
+  }
 }

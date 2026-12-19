@@ -1,0 +1,37 @@
+@reference "../index.css";
+
+/* Tipografía del contenido Markdown de la wiki (Tailwind @apply). */
+.docs-body { @apply text-base leading-[1.7] text-ink; }
+.docs-body h2 { @apply mb-3 mt-10 border-t border-line pt-2 text-2xl font-bold tracking-tight; }
+.docs-body h3 { @apply mb-2 mt-7 text-xl font-bold; }
+.docs-body h2 .anchor, .docs-body h3 .anchor { @apply ml-2 font-normal text-line-strong no-underline opacity-0 transition-opacity; }
+.docs-body h2:hover .anchor, .docs-body h3:hover .anchor { @apply opacity-100; }
+.docs-body p { @apply my-3; }
+.docs-body ul, .docs-body ol { @apply my-3 pl-6; }
+.docs-body ul { @apply list-disc; }
+.docs-body ol { @apply list-decimal; }
+.docs-body li { @apply my-1; }
+.docs-body a { @apply text-blue underline underline-offset-4; }
+.docs-body code { @apply rounded border border-line bg-surface-2 px-1.5 py-px font-mono text-[0.88em]; }
+.docs-body pre { @apply my-4 overflow-x-auto rounded-md bg-slate-900 px-[18px] py-4 text-sm leading-relaxed text-slate-200; }
+.docs-body pre code { @apply border-0 bg-transparent p-0 text-inherit; }
+.docs-body kbd { @apply rounded border border-b-2 border-line-strong bg-white px-1.5 text-[0.85em]; }
+.docs-body blockquote { @apply my-4 border-l-[3px] border-line-strong px-[18px] py-1 text-dim; }
+.docs-body hr { @apply my-7 border-0 border-t border-line; }
+.docs-body img { @apply my-4 rounded-md border border-line; }
+.docs-body .table-wrap { @apply my-4 overflow-x-auto rounded-md border border-line; }
+.docs-body table { @apply w-full border-collapse text-[14.5px]; }
+.docs-body th { @apply bg-soft text-left font-bold; }
+.docs-body th, .docs-body td { @apply border-b border-line px-3.5 py-2 align-top; }
+.docs-body tr:last-child td { @apply border-b-0; }
+
+/* Avisos */
+.callout { @apply my-[18px] rounded-md border border-l-4 py-3 pl-4 pr-[18px]; }
+.callout p { @apply my-1.5; }
+.callout-title { @apply text-xs font-extrabold uppercase tracking-wider; }
+.callout-tip { @apply border-mint/35 bg-mint/10; }
+.callout-tip .callout-title { @apply text-mint; }
+.callout-note { @apply border-blue/30 bg-blue/10; }
+.callout-note .callout-title { @apply text-blue; }
+.callout-warn { @apply border-coral/35 bg-coral/10; }
+.callout-warn .callout-title { @apply text-coral; }

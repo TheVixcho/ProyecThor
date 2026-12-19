@@ -9,13 +9,15 @@ import DownloadCta from './components/DownloadCta'
 import Community from './components/Community'
 import Footer from './components/Footer'
 import FloatingIsland from './components/FloatingIsland'
-import './App.css'
+import DocsApp from './docs/DocsApp'
+import { parseDocsHash } from './docs/content'
 import { LANGUAGES, defaultLanguage, languageLabels, translations } from './translations'
 
 const routeNames = ['home', 'caracteristicas', 'plataformas', 'comunidad']
 
 function getRouteFromHash() {
   if (typeof window === 'undefined') return 'home'
+  if (parseDocsHash() !== null) return 'docs'
   const hash = window.location.hash.slice(1)
   return routeNames.includes(hash) ? hash : 'home'
 }
@@ -62,9 +64,10 @@ function App() {
         {route === 'caracteristicas' && <Features strings={strings} />}
         {route === 'plataformas' && <Platforms strings={strings} />}
         {route === 'comunidad' && <Community strings={strings} />}
+        {route === 'docs' && <DocsApp pageKey={parseDocsHash() ?? ''} language={language} />}
       </main>
       <Footer strings={strings} />
-      <FloatingIsland strings={strings} />
+      {route !== 'docs' && <FloatingIsland strings={strings} />}
     </>
   )
 }

@@ -17,6 +17,46 @@ function buildMetaLine(dl) {
   return parts.join(' • ')
 }
 
+
+function DownloadMenu({ entries, onClose, className = 'left-0' }) {
+  return (
+    <div
+      className={`absolute top-[calc(100%+8px)] z-80 flex min-w-[268px] flex-col gap-1 rounded-md border border-line-strong bg-bg p-1.5 text-left shadow-float ${className}`}
+      role="menu"
+    >
+      {entries.map((entry) => (
+        <a
+          key={entry.key}
+          className={`flex items-center gap-2.5 rounded-sm border border-transparent px-3 py-2.5 text-ink transition duration-[140ms] hover:border-blue/22 ${
+            entry.recommended ? 'bg-blue/5' : 'hover:bg-blue/8'
+          }`}
+          href={entry.url}
+          download
+          onClick={onClose}
+        >
+          <span className="inline-flex size-[30px] shrink-0 items-center justify-center rounded-[7px] bg-blue/8 text-blue">
+            <entry.Icon width={17} height={17} />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <strong className="text-[13.5px] leading-[1.25] font-bold">{entry.title}</strong>
+            <span className="text-[11.5px] leading-[1.3] text-dim">{entry.meta}</span>
+          </span>
+          <IconDownload width={15} height={15} className="shrink-0 text-blue" />
+        </a>
+      ))}
+      <a
+        className="mt-0.5 border-t border-line px-3 pt-[7px] pb-[5px] text-center text-xs font-semibold text-dim hover:text-blue"
+        href={LINKS.releases}
+        target="_blank"
+        rel="noreferrer"
+        onClick={onClose}
+      >
+        GitHub Releases →
+      </a>
+    </div>
+  )
+}
+
 export default function OsDownloadCta({ variant = 'buttons', label = 'Windows, Linux, Mac', className = '' }) {
   const downloads = useLatestDownloads()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -107,10 +147,10 @@ export default function OsDownloadCta({ variant = 'buttons', label = 'Windows, L
     })
 
     return (
-      <div className={`os-nav-wrap ${className}`.trim()} ref={wrapRef}>
+      <div className={`relative inline-flex ${className}`.trim()} ref={wrapRef}>
         <button
           type="button"
-          className="btn btn-primary btn-os-compact"
+          className="btn btn-primary gap-2.5 px-[15px] py-2.5"
           aria-expanded={menuOpen}
           aria-label={label}
           title={orderedItems.map((i) => i.label).join(' • ')}
@@ -122,51 +162,31 @@ export default function OsDownloadCta({ variant = 'buttons', label = 'Windows, L
         </button>
 
         {menuOpen && (
-          <div className="os-download-menu os-download-menu-right" role="menu">
-            {quickEntries.map((entry) => (
-              <a
-                key={entry.key}
-                className="os-download-option"
-                href={entry.url}
-                download
-                onClick={() => setMenuOpen(false)}
-              >
-                <span className="os-download-icon">
-                  <entry.Icon width={17} height={17} />
-                </span>
-                <span className="os-download-copy">
-                  <strong>{entry.title}</strong>
-                  <span>{entry.meta}</span>
-                </span>
-                <IconDownload width={15} height={15} className="os-download-arrow" />
-              </a>
-            ))}
-            <a
-              className="os-download-all"
-              href={LINKS.releases}
-              target="_blank"
-              rel="noreferrer"
-              onClick={() => setMenuOpen(false)}
-            >
-              GitHub Releases →
-            </a>
-          </div>
+          <DownloadMenu
+            entries={quickEntries}
+            onClose={() => setMenuOpen(false)}
+            className="right-0"
+          />
         )}
       </div>
     )
   }
 
   return (
-    <div className={`os-cta-wrap ${className}`.trim()} ref={wrapRef}>
-      <div className="os-cta-group">
+    <div className={`relative inline-flex justify-center phone:w-full ${className}`.trim()} ref={wrapRef}>
+      <div className="inline-flex flex-wrap justify-center gap-2.5 phone:grid phone:w-full phone:grid-cols-3 phone:gap-2">
         {orderedItems.map(({ id, label: osLabel, Icon }, index) => {
-          const btnClass = `btn btn-lg btn-os ${index === 0 ? 'btn-primary btn-os-featured' : 'btn-outline btn-os-secondary'}`
+          const btnClass = `btn btn-lg gap-[9px] px-[22px] phone:px-2.5 phone:py-3 phone:text-sm ${
+            index === 0
+              ? 'btn-primary shadow-[0_8px_22px_-6px_rgba(26,86,219,0.45)]'
+              : 'btn-outline bg-bg hover:bg-blue/8'
+          }`
           if (id === 'windows') {
             return (
-              <div key={id} className="os-win-anchor">
+              <div key={id} className="relative inline-flex phone:static phone:w-full">
                 <button
                   type="button"
-                  className={btnClass}
+                  className={`${btnClass} phone:w-full`}
                   aria-expanded={menuOpen}
                   aria-label="Windows (x64 / ARM64)"
                   title="Windows x64 / ARM64"
@@ -174,39 +194,22 @@ export default function OsDownloadCta({ variant = 'buttons', label = 'Windows, L
                 >
                   <Icon width={19} height={19} />
                   <span>{osLabel}</span>
-                  <span className="os-chevron" aria-hidden="true">▾</span>
+                  <span className="ml-0.5 text-xs opacity-85" aria-hidden="true">▾</span>
                 </button>
 
                 {menuOpen && (
-                  <div className="os-download-menu" role="menu">
-                    {winOptions.map((opt) => (
-                      <a
-                        key={opt.key}
-                        className={`os-download-option ${opt.recommended ? 'is-recommended' : ''}`.trim()}
-                        href={opt.dl.url}
-                        download
-                        onClick={() => setMenuOpen(false)}
-                      >
-                        <span className="os-download-icon">
-                          <IconWindows width={17} height={17} />
-                        </span>
-                        <span className="os-download-copy">
-                          <strong>{opt.title}</strong>
-                          <span>{buildMetaLine(opt.dl) || opt.subtitle}</span>
-                        </span>
-                        <IconDownload width={15} height={15} className="os-download-arrow" />
-                      </a>
-                    ))}
-                    <a
-                      className="os-download-all"
-                      href={LINKS.releases}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={() => setMenuOpen(false)}
-                    >
-                      GitHub Releases →
-                    </a>
-                  </div>
+                  <DownloadMenu
+                    entries={winOptions.map((opt) => ({
+                      key: opt.key,
+                      title: opt.title,
+                      meta: buildMetaLine(opt.dl) || opt.subtitle,
+                      url: opt.dl.url,
+                      Icon: IconWindows,
+                      recommended: opt.recommended,
+                    }))}
+                    onClose={() => setMenuOpen(false)}
+                    className="left-0 phone:right-0 phone:w-full phone:min-w-0"
+                  />
                 )}
               </div>
             )
