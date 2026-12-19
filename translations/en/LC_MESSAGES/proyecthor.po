@@ -2691,3 +2691,54 @@ msgstr "In Bible, use “Queue” to add chapters or verses."
 
 msgid "En Documentos, usa «Cola» para añadir presentaciones y PDF."
 msgstr "In Documents, use “Queue” to add presentations and PDFs."
+
+msgid "entrada"
+msgstr "entry"
+
+msgid "entradas"
+msgstr "entries"
+
+msgid "Playlists"
+msgstr "Playlists"
+
+msgid "Playlist abierta: {}"
+msgstr "Open playlist: {}"
+
+msgid "Guarda la cola actual y organízala en carpetas."
+msgstr "Save the current queue and organize it in folders."
+
+msgid "Todas las playlists"
+msgstr "All playlists"
+
+msgid "Nueva carpeta"
+msgstr "New folder"
+
+msgid "Nombre de la carpeta (Ej.: Domingos, Jóvenes…)"
+msgstr "Folder name (e.g. Sundays, Youth…)"
+
+msgid "Moviendo: {}"
+msgstr "Moving: {}"
+
+msgid "Mover aquí"
+msgstr "Move here"
+
+msgid "Nombre de la playlist (Ej.: Domingo 10:00, Santa Cena…)"
+msgstr "Playlist name (e.g. Sunday 10:00, Communion…)"
+
+msgid "Guardar aquí"
+msgstr "Save here"
+
+msgid "Aún no hay playlists. Prepara la cola y pulsa «Guardar aquí»."
+msgstr "No playlists yet. Prepare the queue and press “Save here”."
+
+msgid "Esta carpeta está vacía."
+msgstr "This folder is empty."
+
+msgid "Nueva playlist vacía"
+msgstr "New empty playlist"
+
+msgid "Playlists…"
+msgstr "Playlists…"
+
+msgid "Guardar playlist"
+msgstr "Save playlist"

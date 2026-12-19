@@ -1,6 +1,6 @@
-// ProyecThor — Cultos y plantillas.
-// Guarda la cola de servicio completa (letras, vídeos y overlays) con nombre,
-// la reabre más tarde o la usa como plantilla para preparar cultos nuevos.
+// ProyecThor — Playlists.
+// Una playlist es la cola de servicio completa (letras, Biblia, documentos, vídeos y overlays)
+// guardada con nombre. Se organizan en carpetas (carpetas reales dentro de assets/services).
 import { ScrollView, LineEdit } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { GlassButton, IconButton } from "components.slint";
@@ -8,33 +8,44 @@ import { GlassButton, IconButton } from "components.slint";
 export struct ServiceFileItem {
     name: string,
     path: string,
-    date: string,      // "07/12/2026 10:30"
-    count: int,        // elementos en total
-    is-template: bool,
+    date: string,      // "07/12/2026 10:30" (vacío en carpetas)
+    count: int,        // elementos (playlist) o entradas (carpeta)
+    is-folder: bool,
 }
 
 component ServiceRow inherits Rectangle {
     in property <ServiceFileItem> item;
-    in property <string> primary-label;
     in property <bool> current;
-    callback primary();
+    in property <bool> confirm-delete;
+    in property <bool> being-moved;
+    callback open();
     callback remove();
+    callback move();
 
-    height: 46px;
+    height: 48px;
     border-radius: 8px;
     background: root.current ? Theme.accent-soft : (ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1);
     border-width: 1px;
-    border-color: root.current ? Theme.accent-strong.transparentize(0.5) : Theme.border-subtle;
+    border-color: root.being-moved ? Theme.stage-amber : (root.current ? Theme.accent-strong.transparentize(0.5) : Theme.border-subtle);
+    opacity: root.being-moved ? 0.7 : 1.0;
 
     ta := TouchArea {
         mouse-cursor: pointer;
-        double-clicked => { root.primary(); }
+        clicked => { if (root.item.is-folder) { root.open(); } }
+        double-clicked => { root.open(); }
     }
 
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 8px;
-        spacing: 8px;
+        spacing: 9px;
+        Image {
+            source: root.item.is-folder ? @image-url("icons/folder.svg") : @image-url("icons/list.svg");
+            width: 18px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            colorize: root.item.is-folder ? Theme.stage-amber : Theme.accent-strong;
+        }
         VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
@@ -47,23 +58,48 @@ component ServiceRow inherits Rectangle {
                 overflow: elide;
             }
             Text {
-                text: root.item.date + " · " + root.item.count + " " + (root.item.count == 1 ? @tr("elemento") : @tr("elementos"));
+                text: root.item.is-folder
+                    ? root.item.count + " " + (root.item.count == 1 ? @tr("entrada") : @tr("entradas"))
+                    : root.item.date + " · " + root.item.count + " " + (root.item.count == 1 ? @tr("elemento") : @tr("elementos"));
                 color: Theme.text-muted;
                 font-size: 10.5px;
                 overflow: elide;
             }
         }
-        GlassButton {
+        if !root.confirm-delete && !root.item.is-folder : GlassButton {
             y: (parent.height - self.height) / 2;
-            label: root.primary-label;
+            label: @tr("Abrir");
             compact: true;
             primary: true;
-            clicked => { root.primary(); }
+            clicked => { root.open(); }
+        }
+        if !root.confirm-delete && root.item.is-folder : GlassButton {
+            y: (parent.height - self.height) / 2;
+            label: "";
+            icon: @image-url("icons/chevron-right.svg");
+            has-icon: true;
+            compact: true;
+            clicked => { root.open(); }
+        }
+        if !root.confirm-delete && !root.item.is-folder : GlassButton {
+            y: (parent.height - self.height) / 2;
+            label: "";
+            icon: @image-url("icons/folder.svg");
+            has-icon: true;
+            compact: true;
+            clicked => { root.move(); }
+        }
+        if root.confirm-delete : GlassButton {
+            y: (parent.height - self.height) / 2;
+            label: @tr("¿Eliminar?");
+            compact: true;
+            primary: true;
+            clicked => { root.remove(); }
         }
         GlassButton {
             y: (parent.height - self.height) / 2;
             label: "";
-            icon: @image-url("icons/trash.svg");
+            icon: root.confirm-delete ? @image-url("icons/x.svg") : @image-url("icons/trash.svg");
             has-icon: true;
             compact: true;
             clicked => { root.remove(); }
@@ -73,19 +109,25 @@ component ServiceRow inherits Rectangle {
 
 export component ServiceDialog inherits Rectangle {
     in property <[ServiceFileItem]> services;
-    in property <[ServiceFileItem]> templates;
     in property <string> current-name;
+    in property <string> folder-label;     // "" = raíz; "Domingos/Marzo" = carpeta actual
     in property <string> status;
     in-out property <string> name-input;
     property <string> pending-delete: "";
+    property <string> moving-path: "";
+    property <string> moving-name: "";
+    property <bool> new-folder-open: false;
+    property <string> new-folder-name: "";
 
     callback close();
     callback save(string);
-    callback save-template(string);
     callback open(string);
-    callback new-from-template(string);
     callback remove(string);
     callback new-empty();
+    callback open-folder(string);
+    callback folder-up();
+    callback new-folder(string);
+    callback move-here(string);
 
     background: #000000b8;
 
@@ -116,11 +158,11 @@ export component ServiceDialog inherits Rectangle {
                 VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: 2px;
-                    Text { text: @tr("Cultos y plantillas"); color: Theme.text-primary; font-size: 15px; font-weight: 800; }
+                    Text { text: @tr("Playlists"); color: Theme.text-primary; font-size: 15px; font-weight: 800; }
                     Text {
                         text: root.current-name != ""
-                            ? @tr("Culto abierto: {}", root.current-name)
-                            : @tr("Guarda la cola actual (letras, vídeos y overlays) para reutilizarla.");
+                            ? @tr("Playlist abierta: {}", root.current-name)
+                            : @tr("Guarda la cola actual y organízala en carpetas.");
                         color: Theme.text-muted;
                         font-size: 11.5px;
                         wrap: word-wrap;
@@ -131,23 +173,113 @@ export component ServiceDialog inherits Rectangle {
 
             Rectangle { height: 1px; background: Theme.border-subtle; }
 
-            Text { text: @tr("Nombre"); color: Theme.text-secondary; font-size: 11.5px; font-weight: 700; }
+            // Carpeta actual + nueva carpeta
+            HorizontalLayout {
+                spacing: 8px;
+                if root.folder-label != "" : IconButton {
+                    icon: @image-url("icons/chevron-left.svg");
+                    width: 28px;
+                    height: 28px;
+                    clicked => { root.folder-up(); }
+                }
+                Image {
+                    source: @image-url("icons/folder.svg");
+                    width: 16px;
+                    height: 16px;
+                    y: (parent.height - self.height) / 2;
+                    colorize: Theme.stage-amber;
+                }
+                Text {
+                    text: root.folder-label == "" ? @tr("Todas las playlists") : root.folder-label;
+                    color: Theme.text-primary;
+                    font-size: 12.5px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                GlassButton {
+                    label: @tr("Nueva carpeta");
+                    icon: @image-url("icons/plus.svg");
+                    has-icon: true;
+                    compact: true;
+                    primary: root.new-folder-open;
+                    clicked => { root.new-folder-open = !root.new-folder-open; root.new-folder-name = ""; }
+                }
+            }
+
+            if root.new-folder-open : HorizontalLayout {
+                spacing: 8px;
+                nf-edit := LineEdit {
+                    horizontal-stretch: 1;
+                    placeholder-text: @tr("Nombre de la carpeta (Ej.: Domingos, Jóvenes…)");
+                    text <=> root.new-folder-name;
+                    accepted => {
+                        if (root.new-folder-name != "") { root.new-folder(root.new-folder-name); root.new-folder-open = false; root.new-folder-name = ""; }
+                    }
+                }
+                GlassButton {
+                    label: @tr("Crear");
+                    primary: true;
+                    clicked => {
+                        if (root.new-folder-name != "") { root.new-folder(root.new-folder-name); root.new-folder-open = false; root.new-folder-name = ""; }
+                    }
+                }
+            }
+
+            // Mover una playlist: se elige la carpeta destino navegando y se pulsa «Mover aquí»
+            if root.moving-path != "" : Rectangle {
+                height: 40px;
+                border-radius: 8px;
+                background: Theme.stage-amber.transparentize(0.85);
+                border-width: 1px;
+                border-color: Theme.stage-amber.transparentize(0.5);
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 8px;
+                    spacing: 8px;
+                    Text {
+                        text: @tr("Moviendo: {}", root.moving-name);
+                        color: Theme.text-primary;
+                        font-size: 11.5px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                    GlassButton {
+                        y: (parent.height - self.height) / 2;
+                        label: @tr("Mover aquí");
+                        compact: true;
+                        primary: true;
+                        clicked => { root.move-here(root.moving-path); root.moving-path = ""; }
+                    }
+                    GlassButton {
+                        y: (parent.height - self.height) / 2;
+                        label: "";
+                        icon: @image-url("icons/x.svg");
+                        has-icon: true;
+                        compact: true;
+                        clicked => { root.moving-path = ""; }
+                    }
+                }
+            }
+
+            // Guardar la cola actual aquí
             HorizontalLayout {
                 spacing: 8px;
                 name-edit := LineEdit {
                     horizontal-stretch: 1;
-                    placeholder-text: @tr("Ej.: Domingo 10:00, Santa Cena, Jóvenes…");
+                    placeholder-text: @tr("Nombre de la playlist (Ej.: Domingo 10:00, Santa Cena…)");
                     text <=> root.name-input;
                     accepted => { if (root.name-input != "") { root.save(root.name-input); } }
                 }
                 GlassButton {
-                    label: @tr("Guardar culto");
+                    label: @tr("Guardar aquí");
+                    icon: @image-url("icons/save.svg");
+                    has-icon: true;
                     primary: true;
                     clicked => { root.save(root.name-input); }
-                }
-                GlassButton {
-                    label: @tr("Como plantilla");
-                    clicked => { root.save-template(root.name-input); }
                 }
             }
             if root.status != "" : Text {
@@ -163,39 +295,27 @@ export component ServiceDialog inherits Rectangle {
                     spacing: 6px;
                     alignment: start;
 
-                    Text { text: @tr("Plantillas"); color: Theme.text-secondary; font-size: 11.5px; font-weight: 700; }
-                    if root.templates.length == 0 : Text {
-                        text: @tr("Aún no hay plantillas. Prepara una cola tipo (bienvenida, alabanza, anuncios…) y guárdala «Como plantilla».");
+                    if root.services.length == 0 : Text {
+                        text: root.folder-label == ""
+                            ? @tr("Aún no hay playlists. Prepara la cola y pulsa «Guardar aquí».")
+                            : @tr("Esta carpeta está vacía.");
                         color: Theme.text-muted;
                         font-size: 11px;
                         wrap: word-wrap;
                     }
-                    for t in root.templates : ServiceRow {
-                        item: t;
-                        primary-label: root.pending-delete == t.path ? @tr("¿Eliminar?") : @tr("Usar");
-                        primary => {
-                            if (root.pending-delete == t.path) { root.remove(t.path); root.pending-delete = ""; }
-                            else { root.new-from-template(t.path); }
-                        }
-                        remove => { root.pending-delete = root.pending-delete == t.path ? "" : t.path; }
-                    }
-
-                    Rectangle { height: 6px; }
-                    Text { text: @tr("Cultos guardados"); color: Theme.text-secondary; font-size: 11.5px; font-weight: 700; }
-                    if root.services.length == 0 : Text {
-                        text: @tr("Aún no hay cultos guardados.");
-                        color: Theme.text-muted;
-                        font-size: 11px;
-                    }
                     for sv in root.services : ServiceRow {
                         item: sv;
-                        current: sv.name == root.current-name;
-                        primary-label: root.pending-delete == sv.path ? @tr("¿Eliminar?") : @tr("Abrir");
-                        primary => {
-                            if (root.pending-delete == sv.path) { root.remove(sv.path); root.pending-delete = ""; }
-                            else { root.open(sv.path); }
+                        current: !sv.is-folder && sv.name == root.current-name;
+                        confirm-delete: root.pending-delete == sv.path;
+                        being-moved: root.moving-path == sv.path;
+                        open => {
+                            if (sv.is-folder) { root.open-folder(sv.path); } else { root.open(sv.path); }
                         }
-                        remove => { root.pending-delete = root.pending-delete == sv.path ? "" : sv.path; }
+                        remove => {
+                            if (root.pending-delete == sv.path) { root.remove(sv.path); root.pending-delete = ""; }
+                            else { root.pending-delete = sv.path; }
+                        }
+                        move => { root.moving-path = sv.path; root.moving-name = sv.name; }
                     }
                 }
             }
@@ -203,7 +323,7 @@ export component ServiceDialog inherits Rectangle {
             HorizontalLayout {
                 alignment: space-between;
                 GlassButton {
-                    label: @tr("Nuevo culto vacío");
+                    label: @tr("Nueva playlist vacía");
                     clicked => { root.new-empty(); }
                 }
                 GlassButton {

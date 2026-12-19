@@ -841,7 +841,13 @@ private:
     void        MarkServiceDirty();
     std::string SerializeService(const std::string& name, bool isTemplate) const;  // JSON
     bool        ApplyServiceJson(const std::string& text);
-    bool        SaveServiceFile(const std::string& name, bool isTemplate, std::string& outError);
+    bool        SaveServiceFile(const std::string& name, const std::string& folderRel, std::string& outError);
+    std::string m_ServiceFolder;                 // carpeta que se está viendo en el diálogo (relativa a services/, con '/')
+    std::string m_CurrentServiceFolder;          // carpeta de la playlist abierta/guardada (Ctrl+S)
+    void        OpenServiceFolder(const std::string& rel);
+    void        OpenServiceFolderPath(const std::string& absPath);
+    bool        MoveServiceFile(const std::string& srcPath);
+    bool        CreateServiceFolder(const std::string& name);
     bool        OpenServiceFile(const std::string& path, bool asTemplate);
     void        RefreshServiceLists();
     bool        DeleteServiceFile(const std::string& path);

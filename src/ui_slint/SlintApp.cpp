@@ -1399,20 +1399,12 @@ void SlintApp::BindCallbacks() {
     m_Main->on_service_refresh([this]() { RefreshServiceLists(); });
     m_Main->on_service_save([this](slint::SharedString n) {
         std::string err;
-        if (SaveServiceFile(std::string(n), false, err)) {
+        if (SaveServiceFile(std::string(n), m_ServiceFolder, err)) {
             m_CurrentServiceName = std::string(n);
+            m_CurrentServiceFolder = m_ServiceFolder;
             m_Main->set_current_service_name(n);
             m_Main->set_service_dirty(false);
-            m_Main->set_service_status(slint::SharedString("Culto «" + std::string(n) + "» guardado."));
-            RefreshServiceLists();
-        } else {
-            m_Main->set_service_status(slint::SharedString(err));
-        }
-    });
-    m_Main->on_service_save_template([this](slint::SharedString n) {
-        std::string err;
-        if (SaveServiceFile(std::string(n), true, err)) {
-            m_Main->set_service_status(slint::SharedString("Plantilla «" + std::string(n) + "» guardada."));
+            m_Main->set_service_status(slint::SharedString("Playlist «" + std::string(n) + "» guardada."));
             RefreshServiceLists();
         } else {
             m_Main->set_service_status(slint::SharedString(err));
@@ -1422,16 +1414,21 @@ void SlintApp::BindCallbacks() {
         if (OpenServiceFile(std::string(p), false)) {
             m_Main->set_service_dialog_open(false);
         } else {
-            m_Main->set_service_status("No se pudo abrir el culto (archivo dañado o movido).");
+            m_Main->set_service_status("No se pudo abrir la playlist (archivo dañado o movido).");
         }
     });
-    m_Main->on_service_new_from_template([this](slint::SharedString p) {
-        if (OpenServiceFile(std::string(p), true)) {
-            m_Main->set_service_name_input("");
-            m_Main->set_service_status("Plantilla cargada en la cola. Ponle nombre y guárdala como culto.");
-        } else {
-            m_Main->set_service_status("No se pudo abrir la plantilla.");
-        }
+    m_Main->on_service_open_folder([this](slint::SharedString p) { OpenServiceFolderPath(std::string(p)); });
+    m_Main->on_service_folder_up([this]() {
+        const auto pos = m_ServiceFolder.find_last_of('/');
+        OpenServiceFolder(pos == std::string::npos ? std::string() : m_ServiceFolder.substr(0, pos));
+    });
+    m_Main->on_service_new_folder([this](slint::SharedString n) {
+        m_Main->set_service_status(CreateServiceFolder(std::string(n)) ? "Carpeta creada." : "No se pudo crear la carpeta.");
+        RefreshServiceLists();
+    });
+    m_Main->on_service_move_here([this](slint::SharedString p) {
+        m_Main->set_service_status(MoveServiceFile(std::string(p)) ? "Playlist movida." : "No se pudo mover la playlist.");
+        RefreshServiceLists();
     });
     m_Main->on_service_delete([this](slint::SharedString p) {
         if (DeleteServiceFile(std::string(p))) {
@@ -1456,7 +1453,7 @@ void SlintApp::BindCallbacks() {
         m_Main->set_current_service_name("");
         m_Main->set_service_dirty(false);
         m_Main->set_service_name_input("");
-        m_Main->set_service_status("Cola vacía lista para un culto nuevo.");
+        m_Main->set_service_status("Cola vacía lista para una playlist nueva.");
     });
     // Ctrl+S: guarda el culto abierto; si aún no tiene nombre, abre el diálogo
     m_Main->on_service_quick_save([this]() {
@@ -1468,7 +1465,7 @@ void SlintApp::BindCallbacks() {
             return;
         }
         std::string err;
-        if (SaveServiceFile(m_CurrentServiceName, false, err)) m_Main->set_service_dirty(false);
+        if (SaveServiceFile(m_CurrentServiceName, m_CurrentServiceFolder, err)) m_Main->set_service_dirty(false);
         else AppendDebugLog("Guardar culto: " + err);
     });
     m_Main->on_clear_queue([this]() {
@@ -5338,13 +5335,14 @@ bool SlintApp::ApplyServiceJson(const std::string& text) {
     return true;
 }
 
-bool SlintApp::SaveServiceFile(const std::string& rawName, bool isTemplate, std::string& outError) {
+bool SlintApp::SaveServiceFile(const std::string& rawName, const std::string& folderRel, std::string& outError) {
     std::string name = rawName;
     while (!name.empty() && std::isspace(static_cast<unsigned char>(name.back()))) name.pop_back();
     while (!name.empty() && std::isspace(static_cast<unsigned char>(name.front()))) name.erase(name.begin());
     if (name.empty()) { outError = "Escribe un nombre."; return false; }
-    const fs::path dst = (isTemplate ? TemplatesDir() : ServicesDir()) / Utf8ToFsPath(SanitizeFilename(name) + ".json");
-    if (!WriteTextAtomic(dst, SerializeService(name, isTemplate))) {
+    const fs::path dir = folderRel.empty() ? ServicesDir() : ServicesDir() / Utf8ToFsPath(folderRel);
+    const fs::path dst = dir / Utf8ToFsPath(SanitizeFilename(name) + ".json");
+    if (!IsInsideServices(dst) || !WriteTextAtomic(dst, SerializeService(name, false))) {
         outError = "No se pudo escribir " + PathToUtf8(dst);
         return false;
     }
@@ -5360,57 +5358,131 @@ bool SlintApp::OpenServiceFile(const std::string& path, bool asTemplate) {
     try { name = nlohmann::json::parse(text).value("name", ""); } catch (...) {}
     // Una plantilla crea un culto nuevo (sin nombre) con su contenido
     m_CurrentServiceName = asTemplate ? "" : name;
+    {
+        std::error_code ec2;
+        const fs::path root = fs::weakly_canonical(ServicesDir(), ec2);
+        const fs::path par  = fs::weakly_canonical(p.parent_path(), ec2);
+        std::string rel = ec2 ? std::string() : PathToUtf8(par.lexically_relative(root));
+        std::replace(rel.begin(), rel.end(), '\\', '/');
+        m_CurrentServiceFolder = (rel == "." || rel.rfind("..", 0) == 0) ? std::string() : rel;
+    }
     m_Main->set_current_service_name(slint::SharedString(m_CurrentServiceName));
     m_Main->set_service_dirty(asTemplate);
     return true;
 }
 
+void SlintApp::OpenServiceFolderPath(const std::string& absPath) {
+    std::error_code ec;
+    const fs::path root = fs::weakly_canonical(ServicesDir(), ec);
+    const fs::path abs  = fs::weakly_canonical(Utf8ToFsPath(absPath), ec);
+    if (ec) return;
+    std::string rel = PathToUtf8(abs.lexically_relative(root));
+    std::replace(rel.begin(), rel.end(), '\\', '/');
+    OpenServiceFolder((rel == "." || rel.rfind("..", 0) == 0) ? std::string() : rel);
+}
+
+void SlintApp::OpenServiceFolder(const std::string& rel) {
+    m_ServiceFolder = rel;
+    RefreshServiceLists();
+}
+
+bool SlintApp::CreateServiceFolder(const std::string& rawName) {
+    std::string name = SanitizeFilename(rawName);
+    if (name.empty() || name[0] == '_' || name[0] == '.') return false;
+    const fs::path dir = (m_ServiceFolder.empty() ? ServicesDir() : ServicesDir() / Utf8ToFsPath(m_ServiceFolder)) / Utf8ToFsPath(name);
+    if (!IsInsideServices(dir)) return false;
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    return !ec;
+}
+
+// Mueve una playlist (archivo) a la carpeta que se está viendo.
+bool SlintApp::MoveServiceFile(const std::string& srcPath) {
+    const fs::path src = Utf8ToFsPath(srcPath);
+    std::error_code ec;
+    if (!IsInsideServices(src) || !fs::is_regular_file(src, ec)) return false;
+    const fs::path dstDir = m_ServiceFolder.empty() ? ServicesDir() : ServicesDir() / Utf8ToFsPath(m_ServiceFolder);
+    fs::path dst = dstDir / src.filename();
+    if (fs::equivalent(src.parent_path(), dstDir, ec)) return true;   // ya está aquí
+    for (int i = 2; fs::exists(dst, ec) && i < 100; ++i)
+        dst = dstDir / Utf8ToFsPath(PathToUtf8(src.stem()) + " (" + std::to_string(i) + ")" + PathToUtf8(src.extension()));
+    fs::create_directories(dstDir, ec);
+    fs::rename(src, dst, ec);
+    if (ec) return false;
+    if (m_CurrentServiceFolder.empty() == m_ServiceFolder.empty() || true) {
+        // Si era la playlist abierta, Ctrl+S debe seguir guardándola en su nueva carpeta.
+        // (Comparación por nombre: suficiente para el flujo normal.)
+        try {
+            const std::string name = nlohmann::json::parse(ReadTextFile(dst)).value("name", "");
+            if (!name.empty() && name == m_CurrentServiceName) m_CurrentServiceFolder = m_ServiceFolder;
+        } catch (...) {}
+    }
+    return true;
+}
+
 void SlintApp::RefreshServiceLists() {
-    auto scan = [](const fs::path& dir, bool tmpl) {
-        std::vector<std::pair<std::string, ServiceFileItem>> rows;  // (clave de orden, fila)
-        std::error_code ec;
-        if (!fs::is_directory(dir, ec)) return rows;
-        for (const auto& e : fs::directory_iterator(dir, ec)) {
-            if (!e.is_regular_file(ec) || !HasExtension(e.path(), { ".json" })) continue;
+    const fs::path dir = m_ServiceFolder.empty() ? ServicesDir() : ServicesDir() / Utf8ToFsPath(m_ServiceFolder);
+    std::error_code ec;
+    if (!m_ServiceFolder.empty() && !fs::is_directory(dir, ec)) { m_ServiceFolder.clear(); }
+    const fs::path cur = m_ServiceFolder.empty() ? ServicesDir() : ServicesDir() / Utf8ToFsPath(m_ServiceFolder);
+
+    std::vector<std::pair<std::string, ServiceFileItem>> folders;
+    std::vector<std::pair<std::string, ServiceFileItem>> files;
+    if (fs::is_directory(cur, ec)) {
+        for (const auto& e : fs::directory_iterator(cur, ec)) {
             const std::string stem = PathToUtf8(e.path().stem());
-            if (!stem.empty() && stem[0] == '_') continue;  // _actual.json y similares
+            const std::string fname = PathToUtf8(e.path().filename());
+            if (!fname.empty() && (fname[0] == '_' || fname[0] == '.')) continue;
             ServiceFileItem it;
             it.path = slint::SharedString(PathToUtf8(e.path()));
-            it.is_template = tmpl;
-            std::string name = stem, date;
-            int count = 0;
-            try {
-                auto j = nlohmann::json::parse(ReadTextFile(e.path()));
-                name  = j.value("name", stem);
-                date  = j.value("savedAt", "");
-                for (const char* k : { "queue", "videoQueue", "overlayQueue" })
-                    if (j.contains(k) && j[k].is_array()) count += static_cast<int>(j[k].size());
-            } catch (...) {}
-            it.name  = slint::SharedString(name);
-            it.date  = slint::SharedString(date);
-            it.count = count;
-            // Más recientes primero (fecha de modificación del archivo)
-            const auto mt = fs::last_write_time(e.path(), ec).time_since_epoch().count();
-            char key[32];
-            std::snprintf(key, sizeof(key), "%020lld", static_cast<long long>(mt));
-            rows.emplace_back(key, std::move(it));
+            if (e.is_directory(ec)) {
+                it.is_folder = true;
+                it.name = slint::SharedString(fname);
+                int n = 0;
+                std::error_code ec2;
+                for (const auto& c : fs::directory_iterator(e.path(), ec2)) {
+                    const std::string cn = PathToUtf8(c.path().filename());
+                    if (!cn.empty() && cn[0] != '_' && cn[0] != '.') ++n;
+                }
+                it.count = n;
+                folders.emplace_back(fname, std::move(it));
+            } else if (e.is_regular_file(ec) && HasExtension(e.path(), { ".json" })) {
+                std::string name = stem, date;
+                int count = 0;
+                try {
+                    auto j = nlohmann::json::parse(ReadTextFile(e.path()));
+                    name  = j.value("name", stem);
+                    date  = j.value("savedAt", "");
+                    for (const char* k : { "queue", "videoQueue", "overlayQueue" })
+                        if (j.contains(k) && j[k].is_array()) count += static_cast<int>(j[k].size());
+                } catch (...) {}
+                it.name  = slint::SharedString(name);
+                it.date  = slint::SharedString(date);
+                it.count = count;
+                it.is_folder = false;
+                // Más recientes primero (fecha de modificación del archivo)
+                const auto mt = fs::last_write_time(e.path(), ec).time_since_epoch().count();
+                char key[32];
+                std::snprintf(key, sizeof(key), "%020lld", static_cast<long long>(mt));
+                files.emplace_back(key, std::move(it));
+            }
         }
-        std::sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-        return rows;
-    };
-    auto toModel = [](std::vector<std::pair<std::string, ServiceFileItem>> rows) {
-        auto m = std::make_shared<slint::VectorModel<ServiceFileItem>>();
-        for (auto& r : rows) m->push_back(std::move(r.second));
-        return m;
-    };
-    m_Main->set_saved_services(toModel(scan(ServicesDir(), false)));
-    m_Main->set_service_templates(toModel(scan(TemplatesDir(), true)));
+    }
+    std::sort(folders.begin(), folders.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    auto m = std::make_shared<slint::VectorModel<ServiceFileItem>>();
+    for (auto& r : folders) m->push_back(std::move(r.second));
+    for (auto& r : files)   m->push_back(std::move(r.second));
+    m_Main->set_saved_services(m);
+    m_Main->set_service_folder_label(slint::SharedString(m_ServiceFolder));
 }
 
 bool SlintApp::DeleteServiceFile(const std::string& path) {
     const fs::path p = Utf8ToFsPath(path);
     std::error_code ec;
-    return IsInsideServices(p) && fs::remove(p, ec);
+    if (!IsInsideServices(p)) return false;
+    if (fs::is_directory(p, ec)) return fs::remove_all(p, ec) > 0 && !ec;
+    return fs::remove(p, ec);
 }
 
 void SlintApp::SaveServiceAutosave() {

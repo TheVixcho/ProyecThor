@@ -375,8 +375,8 @@ export component MainWindow inherits Window {
     property <[string]> menu-titles: [@tr("Archivo"), @tr("Editar"), @tr("Ver"), @tr("Proyección"), @tr("Red"), @tr("Herramientas"), @tr("Ayuda")];
 
     property <[MenuEntry]> menu-file: [
-        { label: @tr("Cultos y plantillas…"), action: "file.services", shortcut: root.sc("file.services") },
-        { label: @tr("Guardar culto"), action: "file.save-service", shortcut: root.sc("file.save-service") },
+        { label: @tr("Playlists…"), action: "file.services", shortcut: root.sc("file.services") },
+        { label: @tr("Guardar playlist"), action: "file.save-service", shortcut: root.sc("file.save-service") },
         { separator: true },
         { label: @tr("Nueva canción"), action: "file.new-song", shortcut: root.sc("file.new-song") },
         { label: @tr("Importar archivo…"), action: "file.import", shortcut: root.sc("file.import") },
@@ -1402,7 +1402,7 @@ export component MainWindow inherits Window {
     // ── Cultos y plantillas (cola de servicio guardada con nombre) ──
     in-out property <bool> service-dialog-open: false;
     in property <[ServiceFileItem]> saved-services;
-    in property <[ServiceFileItem]> service-templates;
+    in property <string> service-folder-label: "";
     in property <string> current-service-name: "";
     in property <bool> service-dirty: false;
     in-out property <string> service-status: "";
@@ -1412,9 +1412,11 @@ export component MainWindow inherits Window {
     in-out property <string> service-name-input: "";
     callback service-refresh();
     callback service-save(string);
-    callback service-save-template(string);
+    callback service-open-folder(string);
+    callback service-folder-up();
+    callback service-new-folder(string);
+    callback service-move-here(string);
     callback service-open(string);
-    callback service-new-from-template(string);
     callback service-delete(string);
     callback service-new-empty();
     callback service-quick-save();
@@ -12179,15 +12181,17 @@ export component MainWindow inherits Window {
         x: 0; y: 0; width: 100%; height: 100%;
         z: 115;
         services: root.saved-services;
-        templates: root.service-templates;
+        folder-label: root.service-folder-label;
         current-name: root.current-service-name;
         status: root.service-status;
         name-input <=> root.service-name-input;
         close => { root.service-dialog-open = false; }
         save(n) => { root.service-save(n); }
-        save-template(n) => { root.service-save-template(n); }
+        open-folder(p) => { root.service-open-folder(p); }
+        folder-up => { root.service-folder-up(); }
+        new-folder(n) => { root.service-new-folder(n); }
+        move-here(p) => { root.service-move-here(p); }
         open(p) => { root.service-open(p); }
-        new-from-template(p) => { root.service-new-from-template(p); }
         remove(p) => { root.service-delete(p); }
         new-empty => { root.service-new-empty(); }
     }
