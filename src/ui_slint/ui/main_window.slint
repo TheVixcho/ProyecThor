@@ -756,6 +756,7 @@ export component MainWindow inherits Window {
     in-out property <bool> output-locked: false;
     in-out property <string> output-lock-hint: "";   // aviso breve al intentar cambiar algo bloqueado
     in-out property <bool> scale-menu-open: false;
+    in-out property <bool> screen-pick-open: false;
     in-out property <int> bg-scale-mode: 0; // 0=Recortar/Llenar, 1=Estirar, 2=Original
     in-out property <int> output-res-preset: 1; // 0=720p, 1=1080p, 2=16:10, 3=4:3, 4=2160p
     in-out property <int> target-fps: 60; // 30, 60, 120
@@ -4498,7 +4499,7 @@ export component MainWindow inherits Window {
                                         HorizontalLayout {
                                             spacing: 5px;
                                             Text {
-                                                text: @tr("Enviando señal a:");
+                                                text: @tr("Enviar estilo a:");
                                                 color: Theme.text-secondary;
                                                 font-size: 11px;
                                                 font-weight: 700;
@@ -9359,44 +9360,47 @@ export component MainWindow inherits Window {
                 // Unified ProPresenter-style Segmented Screen Switcher (data-driven: incluye salas extra)
                 HorizontalLayout {
                     spacing: 5px;
+                    // Selector de pantalla a previsualizar: desplegable (solo pantallas activas)
                     Rectangle {
                         height: 26px;
-                        border-radius: 7px;
-                        background: Theme.bg-surface-1;
+                        width: Math.max(96px, sp-lay.preferred-width);
+                        border-radius: 8px;
+                        background: root.screen-pick-open ? Theme.accent-soft : (sp-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1);
                         border-width: 1px;
-                        border-color: Theme.border-subtle;
-                        HorizontalLayout {
-                            padding: 2px;
-                            spacing: 2px;
-                            for scr in root.screen-matrix-items : seg-rect := Rectangle {
-                                property <color> seg-accent: scr.id == 1 ? #38bdf8 : (scr.id == 2 ? #fbbf24 : (scr.id >= 3 ? #a78bfa : Theme.accent-strong));
-                                property <bool> seg-active: root.inspected-screen-idx == scr.id;
-                                border-radius: 5px;
-                                background: seg-active ? seg-rect.seg-accent.transparentize(0.74)
-                                    : (seg-ta.has-hover ? Theme.bg-surface-2 : transparent);
-                                border-width: seg-active ? 1px : 0px;
-                                border-color: seg-rect.seg-accent.transparentize(0.45);
-                                animate background, border-color { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
-                                HorizontalLayout {
-                                    padding-left: 9px; padding-right: 9px; spacing: 5px;
-                                    // Punto de estado: verde si está en vivo, tenue si no
-                                    Rectangle {
-                                        width: 6px; height: 6px; border-radius: 3px; y: (parent.height - self.height)/2;
-                                        background: scr.is-live ? Theme.live-green : (seg-rect.seg-active ? seg-rect.seg-accent : Theme.text-muted.transparentize(0.4));
-                                        drop-shadow-blur: scr.is-live ? 5px : 0px;
-                                        drop-shadow-color: Theme.live-green;
-                                    }
-                                    Text {
-                                        text: scr.id == 0 ? @tr("Público") : (scr.id == 1 ? @tr("LAN") : (scr.id == 2 ? @tr("Stage") : scr.name));
-                                        color: seg-rect.seg-active ? Theme.text-primary : Theme.text-muted;
-                                        font-size: 10.5px;
-                                        font-weight: seg-rect.seg-active ? 700 : 500;
-                                        vertical-alignment: center;
-                                        animate color { duration: Theme.animations ? 130ms : 0ms; }
-                                    }
-                                }
-                                seg-ta := TouchArea { mouse-cursor: pointer; clicked => { root.inspect-screen(scr.id); } }
+                        border-color: root.screen-pick-open ? Theme.accent-strong.transparentize(0.4) : (sp-ta.has-hover ? Theme.border-medium : Theme.border-subtle);
+                        animate background   { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
+                        animate border-color { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
+                        sp-lay := HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 7px;
+                            spacing: 6px;
+                            Image {
+                                source: root.inspected-screen-idx == 0 ? @image-url("icons/tv.svg")
+                                    : (root.inspected-screen-idx == 1 ? @image-url("icons/wifi.svg") : @image-url("icons/monitor.svg"));
+                                width: 13px;
+                                height: 13px;
+                                y: (parent.height - self.height) / 2;
+                                colorize: Theme.accent-strong;
                             }
+                            Text {
+                                text: root.inspected-screen-name;
+                                color: Theme.text-primary;
+                                font-size: 11px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            Image {
+                                source: @image-url("icons/chevron-down.svg");
+                                width: 12px;
+                                height: 12px;
+                                y: (parent.height - self.height) / 2;
+                                colorize: Theme.text-secondary;
+                            }
+                        }
+                        sp-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.screen-pick-open = !root.screen-pick-open; }
                         }
                     }
 
@@ -9764,105 +9768,43 @@ export component MainWindow inherits Window {
                 }
             }
 
-            // ── Studio Monitor Footer: Active Look (Left) + Clean Segmented Routing (Right) ──
-            HorizontalLayout {
-                alignment: space-between;
+            // ── Destino de la señal: a qué salida se envía lo que proyectas ──
+            VerticalLayout {
                 spacing: 6px;
-
-                // Active Look / Font Style pill for inspected screen
-                Rectangle {
-                    height: 22px;
-                    horizontal-stretch: 1;
-                    border-radius: 5px;
-                    background: look-ta.has-hover ? Theme.bg-surface-2 : Theme.bg-surface-1;
-                    border-width: 1px;
-                    border-color: root.preview-own-style ? #38bdf855 : Theme.border-subtle;
-                    animate background   { duration: Theme.animations ? 130ms : 0ms; }
-                    animate border-color { duration: Theme.animations ? 130ms : 0ms; }
-                    HorizontalLayout {
-                        padding-left: 7px;
-                        padding-right: 7px;
-                        spacing: 5px;
-                        Image {
-                            source: @image-url("icons/palette.svg");
-                            width: 11px;
-                            height: 11px;
-                            y: (parent.height - self.height) / 2;
-                            colorize: root.preview-own-style ? #38bdf8 : Theme.text-muted;
-                        }
-                        Text {
-                            text: root.preview-style-name + " · " + Math.round(root.preview-text-size) + "px";
-                            color: root.preview-own-style ? #38bdf8 : Theme.text-secondary;
-                            font-size: 9.5px;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
+                HorizontalLayout {
+                    spacing: 5px;
+                    Text {
+                        text: @tr("Enviando señal a:");
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                        font-weight: 700;
                     }
-                    look-ta := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
-                            if (root.inspected-screen-idx == 1) {
-                                root.active-tab = 5;
-                                root.net-subtab = 0;
-                            } else {
-                                root.select-style-target(root.inspected-screen-idx + 1);
-                                root.active-tab = 4;
-                                root.design-subtab = 0;
-                            }
-                        }
+                    Text {
+                        text: root.output-target-mode == 0 ? @tr("Todas las pantallas") : root.screen-matrix-items[root.output-target-mode - 1].name;
+                        color: Theme.accent-strong;
+                        font-size: 11px;
+                        font-weight: 700;
+                        overflow: elide;
+                        horizontal-stretch: 1;
                     }
                 }
-
-                // Clean ProPresenter-style Segmented Output Routing (no emojis!)
-                Rectangle {
-                    height: 22px;
-                    border-radius: 5px;
-                    background: Theme.bg-surface-1;
-                    border-width: 1px;
-                    border-color: Theme.border-subtle;
-                    HorizontalLayout {
-                        padding: 2px;
-                        spacing: 2px;
-                        Rectangle {
-                            border-radius: 3px;
-                            background: root.output-target-mode == 0 ? Theme.live-green.transparentize(0.78) : (rt0.has-hover ? Theme.bg-surface-2 : transparent);
-                            animate background { duration: Theme.animations ? 120ms : 0ms; }
-                            HorizontalLayout {
-                                padding-left: 6px; padding-right: 6px;
-                                Text { text: "Todas"; color: root.output-target-mode == 0 ? Theme.live-green : Theme.text-muted; font-size: 9px; font-weight: 700; vertical-alignment: center; }
-                            }
-                            rt0 := TouchArea { mouse-cursor: pointer; clicked => { root.select-output-target(0); } }
-                        }
-                        Rectangle {
-                            border-radius: 3px;
-                            background: root.output-target-mode == 1 ? Theme.bg-surface-hover : (rt1.has-hover ? Theme.bg-surface-2 : transparent);
-                            animate background { duration: Theme.animations ? 120ms : 0ms; }
-                            HorizontalLayout {
-                                padding-left: 6px; padding-right: 6px;
-                                Text { text: "Púb"; color: root.output-target-mode == 1 ? Theme.text-primary : Theme.text-muted; font-size: 9px; font-weight: 700; vertical-alignment: center; }
-                            }
-                            rt1 := TouchArea { mouse-cursor: pointer; clicked => { root.select-output-target(1); } }
-                        }
-                        Rectangle {
-                            border-radius: 3px;
-                            background: root.output-target-mode == 2 ? #0284c744 : (rt2.has-hover ? Theme.bg-surface-2 : transparent);
-                            animate background { duration: Theme.animations ? 120ms : 0ms; }
-                            HorizontalLayout {
-                                padding-left: 6px; padding-right: 6px;
-                                Text { text: "LAN"; color: root.output-target-mode == 2 ? #38bdf8 : Theme.text-muted; font-size: 9px; font-weight: 700; vertical-alignment: center; }
-                            }
-                            rt2 := TouchArea { mouse-cursor: pointer; clicked => { root.select-output-target(2); } }
-                        }
-                        Rectangle {
-                            border-radius: 3px;
-                            background: root.output-target-mode == 3 ? #d9770644 : (rt3.has-hover ? Theme.bg-surface-2 : transparent);
-                            animate background { duration: Theme.animations ? 120ms : 0ms; }
-                            HorizontalLayout {
-                                padding-left: 6px; padding-right: 6px;
-                                Text { text: "Stg"; color: root.output-target-mode == 3 ? #fbbf24 : Theme.text-muted; font-size: 9px; font-weight: 700; vertical-alignment: center; }
-                            }
-                            rt3 := TouchArea { mouse-cursor: pointer; clicked => { root.select-output-target(3); } }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    BarButton {
+                        icon: @image-url("icons/layers.svg");
+                        label: @tr("Todas");
+                        active: root.output-target-mode == 0;
+                        accent-color: Theme.live-green;
+                        clicked => { root.select-output-target(0); }
+                    }
+                    for scr in root.screen-matrix-items : HorizontalLayout {
+                        if scr.id == 0 || scr.is-live || scr.is-custom-room || root.output-target-mode == scr.id + 1 : BarButton {
+                            icon: scr.id == 0 ? @image-url("icons/tv.svg")
+                                : (scr.id == 1 ? @image-url("icons/wifi.svg") : @image-url("icons/monitor.svg"));
+                            active: root.output-target-mode == scr.id + 1;
+                            accent-color: scr.id == 1 ? #38bdf8 : (scr.id == 2 ? Theme.stage-amber : (scr.id >= 3 ? #a78bfa : Theme.accent-strong));
+                            clicked => { root.select-output-target(scr.id + 1); }
                         }
                     }
                 }
@@ -11320,6 +11262,69 @@ export component MainWindow inherits Window {
         extra-active-label: root.nav-extra-active-label;
         extra-active-icon: root.nav-extra-active-icon;
         action(id) => { root.run-action(id); }
+    }
+
+    // ── Desplegable de pantalla del Preview (solo pantallas activas) ──
+    if root.screen-pick-open : Rectangle {
+        TouchArea { clicked => { root.screen-pick-open = false; } }
+        Rectangle {
+            x: Math.max(8px, Math.min(live-card.x + live-card.width - self.width - 11px, ui-scaled.width - self.width - 8px));
+            y: live-card.y + 44px;
+            width: 210px;
+            height: sp-list.preferred-height;
+            border-radius: 10px;
+            background: Theme.bg-surface-1;
+            border-width: 1px;
+            border-color: Theme.border-medium;
+            drop-shadow-blur: 18px;
+            drop-shadow-color: #00000088;
+            drop-shadow-offset-y: 6px;
+            Rectangle { border-radius: parent.border-radius; background: Theme.bg-root; z: -1; }
+            TouchArea {}
+            sp-list := VerticalLayout {
+                padding: 5px;
+                spacing: 2px;
+                for scr in root.screen-matrix-items : HorizontalLayout {
+                    if scr.id == 0 || scr.is-live || scr.is-custom-room || root.inspected-screen-idx == scr.id : Rectangle {
+                        height: 32px;
+                        border-radius: 7px;
+                        background: root.inspected-screen-idx == scr.id ? Theme.accent-soft : (spi-ta.has-hover ? Theme.bg-surface-hover : transparent);
+                        HorizontalLayout {
+                            padding-left: 9px;
+                            padding-right: 9px;
+                            spacing: 8px;
+                            Image {
+                                source: scr.id == 0 ? @image-url("icons/tv.svg") : (scr.id == 1 ? @image-url("icons/wifi.svg") : @image-url("icons/monitor.svg"));
+                                width: 14px;
+                                height: 14px;
+                                y: (parent.height - self.height) / 2;
+                                colorize: root.inspected-screen-idx == scr.id ? Theme.accent-strong : Theme.text-secondary;
+                            }
+                            Text {
+                                text: scr.name;
+                                color: Theme.text-primary;
+                                font-size: 11.5px;
+                                font-weight: root.inspected-screen-idx == scr.id ? 700 : 500;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                            if scr.is-live : Rectangle {
+                                width: 7px;
+                                height: 7px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: 3.5px;
+                                background: Theme.live-green;
+                            }
+                        }
+                        spi-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.inspect-screen(scr.id); root.screen-pick-open = false; }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // ── MENÚS DE LA BARRA SUPERIOR (Archivo, Editar, Ver…) ──
