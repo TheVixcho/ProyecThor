@@ -10270,6 +10270,12 @@ export component MainWindow inherits Window {
                                 clicked => { root.run-action("live.next"); }
                             }
                         }
+                        Text {
+                            text: @tr("Eliminar:");
+                            color: Theme.text-secondary;
+                            font-size: 11px;
+                            font-weight: 700;
+                        }
                         // Quitar capas
                         HorizontalLayout {
                             spacing: 5px;

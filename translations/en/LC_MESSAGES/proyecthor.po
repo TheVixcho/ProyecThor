@@ -2742,3 +2742,6 @@ msgstr "Playlists…"
 
 msgid "Guardar playlist"
 msgstr "Save playlist"
+
+msgid "Eliminar:"
+msgstr "Clear:"
