@@ -45,12 +45,14 @@ function App() {
 
   return (
     <>
-      <Navbar
-        strings={strings}
-        language={language}
-        setLanguage={setLanguage}
-        labels={languageLabels}
-      />
+      {route !== 'docs' && (
+        <Navbar
+          strings={strings}
+          language={language}
+          setLanguage={setLanguage}
+          labels={languageLabels}
+        />
+      )}
       <main>
         {route === 'home' && (
           <>
@@ -64,7 +66,13 @@ function App() {
         {route === 'caracteristicas' && <Features strings={strings} />}
         {route === 'plataformas' && <Platforms strings={strings} />}
         {route === 'comunidad' && <Community strings={strings} />}
-        {route === 'docs' && <DocsApp pageKey={parseDocsHash() ?? ''} language={language} />}
+        {route === 'docs' && <DocsApp
+            pageKey={parseDocsHash() ?? ''}
+            language={language}
+            setLanguage={setLanguage}
+            labels={languageLabels}
+            links={strings.nav.links}
+          />}
       </main>
       <Footer strings={strings} />
       {route !== 'docs' && <FloatingIsland strings={strings} />}

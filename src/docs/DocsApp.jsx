@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { docsHref, flatList, getPage, getTree, localized, searchIndex } from './content'
 import { renderMarkdown } from './markdown'
+import logo from '../assets/logo.png'
 import './docs.css'
 
 const UI = {
@@ -147,7 +148,7 @@ function Toc({ toc, ui }) {
   }, [toc])
   if (!toc.length) return null
   return (
-    <aside className="sticky top-[88px] hidden max-h-[calc(100vh-110px)] overflow-y-auto text-[13.5px] xl:block" aria-label={ui.onThisPage}>
+    <aside className="sticky top-7 hidden max-h-[calc(100vh-56px)] overflow-y-auto text-[13.5px] xl:block" aria-label={ui.onThisPage}>
       <div className="mb-2.5 text-xs font-extrabold uppercase tracking-wider text-faint">{ui.onThisPage}</div>
       <ul className="border-l border-line">
         {toc.map((t) => (
@@ -284,7 +285,43 @@ function Article({ pageKey, language, ui, tree }) {
   )
 }
 
-export default function DocsApp({ pageKey, language }) {
+function SiteNav({ links, language, setLanguage, labels, onNavigate }) {
+  return (
+    <div className="mb-5 border-b border-line pb-4">
+      <a href="#home" className="mb-3 flex items-center gap-2.5 text-[17px] font-bold tracking-[-0.01em]">
+        <img src={logo} alt="" className="size-[28px] rounded-sm object-cover" />
+        <span>ProyecThor</span>
+      </a>
+      <nav className="flex flex-col gap-0.5">
+        {links.map((l) => {
+          const active = l.href.startsWith('#/docs')
+          return (
+            <a
+              key={l.href}
+              href={l.href}
+              onClick={onNavigate}
+              className={`rounded-md px-2.5 py-1.5 text-[14px] transition-colors ${active ? 'bg-soft font-semibold text-blue' : 'text-dim hover:bg-soft hover:text-ink'}`}
+            >
+              {l.label}
+            </a>
+          )
+        })}
+      </nav>
+      <select
+        aria-label="Language"
+        value={language}
+        onChange={(e) => setLanguage(e.target.value)}
+        className="mt-3 w-full cursor-pointer rounded-md border border-line-strong bg-soft px-2.5 py-1.5 text-[13px] font-semibold text-ink outline-none"
+      >
+        {Object.entries(labels).map(([code, label]) => (
+          <option key={code} value={code}>{label}</option>
+        ))}
+      </select>
+    </div>
+  )
+}
+
+export default function DocsApp({ pageKey, language, setLanguage, labels, links }) {
   const ui = UI[language === 'es' ? 'es' : 'en']
   const tree = useMemo(() => getTree(language), [language])
   const [drawer, setDrawer] = useState(false)
@@ -294,7 +331,8 @@ export default function DocsApp({ pageKey, language }) {
       <button type="button" className="mt-3.5 w-fit cursor-pointer rounded-md border border-line-strong bg-white px-3.5 py-2 font-semibold lg:hidden" onClick={() => setDrawer((v) => !v)}>
         ☰ {ui.menu}
       </button>
-      <div className={`pb-1.5 lg:sticky lg:top-[72px] lg:col-start-1 lg:block lg:max-h-[calc(100vh-88px)] lg:overflow-y-auto lg:pb-6 lg:pt-7 ${drawer ? 'block' : 'hidden'}`}>
+      <div className={`pb-1.5 lg:sticky lg:top-0 lg:col-start-1 lg:block lg:max-h-screen lg:overflow-y-auto lg:pb-6 lg:pt-7 ${drawer ? 'block' : 'hidden'}`}>
+        <SiteNav links={links} language={language} setLanguage={setLanguage} labels={labels} onNavigate={() => setDrawer(false)} />
         <Explorer tree={tree} activeKey={pageKey} language={language} ui={ui} onNavigate={() => setDrawer(false)} />
         {language === 'pt' && <p className="mt-[18px] text-xs text-faint">{UI.en.ptNote}</p>}
       </div>
