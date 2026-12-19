@@ -49,7 +49,7 @@ const UI = {
 
 function Explorer({ tree, activeKey, language, ui, onNavigate }) {
   const [query, setQuery] = useState('')
-  const [open, setOpen] = useState(() => Object.fromEntries(tree.map((s) => [s.id, true])))
+  const [open, setOpen] = useState(() => Object.fromEntries(tree.map((s) => [s.id, activeKey.startsWith(s.id + '/')])))
   const index = useMemo(() => searchIndex(language), [language])
   const results = useMemo(() => {
     const q = query.trim().toLowerCase()
