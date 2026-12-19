@@ -2,7 +2,7 @@ import { ScrollView, ListView, LineEdit, TextEdit, Slider } from "std-widgets.sl
 import { Theme } from "theme.slint";
 import { GlassCard, GlassButton, IconButton, IslandIconButton, ItemRowActionBtn, ItemMoreBtn, SlideTile, SwitchRow, PadTile, ThemeSwatchButton, StyleGalleryCard, StyleScreenTarget, ScrubBar, SupportLinkCard, Toast, EmptyState, FilterChip, PanelHeader, SectionLabel, CountBadge, SegmentBar, SegmentTab, SearchField, ListRow, EqBand, FxSlider , PanelFrame, PanelGrip, PanelSplitter} from "components.slint";
 import { TopBar } from "topbar.slint";
-import { NavIsland, MenuDropdown, LiveKeyButton, MenuEntry, NavEntry, ShortcutItem } from "navigation.slint";
+import { NavIsland, MenuDropdown, LiveKeyButton, OutputToggle, MenuEntry, NavEntry, ShortcutItem } from "navigation.slint";
 import { BibleSearchField, BibleSuggestionList, Segmented, ChapterGrid, VerseRow, WordHitRow, BibleSuggestion, BibleWordHitItem } from "bible_components.slint";
 import { StyledTextBlock, CustomOverlayView, OverlayCanvasView, OverlayElementItem } from "projector_window.slint";
 import { AppleSettingsView, MonitorDisplayItem } from "settings_view.slint";
@@ -2001,17 +2001,11 @@ export component MainWindow inherits Window {
             logo-image: root.logo-image;
             has-logo: root.has-logo;
             section-title: root.section-title;
-            audience-live: root.audience-live;
-            stage-live: root.stage-live;
-            lan-running: root.lan-running;
             bg-scale-mode: root.bg-scale-mode;
             scale-menu-open <=> root.scale-menu-open;
             toolbar-config: root.toolbar-config;
             menu-titles: root.menu-titles;
             menu-open <=> root.menu-open;
-            toggle-audience => { root.toggle-audience(); }
-            toggle-stage => { root.toggle-stage(); }
-            toggle-lan => { root.toggle-lan-stream(); }
             open-kofi-donations => { root.open-kofi-donations(); }
             open-settings => { root.go-tab(7); }
             update-available: root.update-available;
@@ -9589,6 +9583,37 @@ export component MainWindow inherits Window {
                             clicked => { root.run-action("view.pin-live"); }
                         }
                     }
+                }
+            }
+
+            // Salidas: abrir/cerrar Público, Stage y LAN (antes vivían en la barra superior).
+            HorizontalLayout {
+                spacing: 6px;
+                OutputToggle {
+                    horizontal-stretch: 1;
+                    label: @tr("Público");
+                    icon: @image-url("icons/tv.svg");
+                    on: root.audience-live;
+                    tooltip: root.audience-live ? @tr("Salida Público EN VIVO — clic para cerrarla") : @tr("Abrir la salida Público (proyector)");
+                    clicked => { root.toggle-audience(); }
+                }
+                if root.toolbar-config.show-stage : OutputToggle {
+                    horizontal-stretch: 1;
+                    label: @tr("Stage");
+                    icon: @image-url("icons/monitor.svg");
+                    on: root.stage-live;
+                    on-color: Theme.stage-amber;
+                    tooltip: root.stage-live ? @tr("Stage Display activo — clic para cerrarlo") : @tr("Abrir el Stage Display (monitor del escenario)");
+                    clicked => { root.toggle-stage(); }
+                }
+                OutputToggle {
+                    horizontal-stretch: 1;
+                    label: @tr("LAN");
+                    icon: @image-url("icons/wifi.svg");
+                    on: root.lan-running;
+                    on-color: #38bdf8;
+                    tooltip: root.lan-running ? @tr("Transmisión LAN activa — clic para detenerla") : @tr("Iniciar la transmisión LAN");
+                    clicked => { root.toggle-lan-stream(); }
                 }
             }
 

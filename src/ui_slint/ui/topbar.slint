@@ -4,15 +4,12 @@
 import { Theme } from "theme.slint";
 import { BarButton } from "components.slint";
 import { ToolbarConfig } from "toolbar_types.slint";
-import { MenuTitle, OutputToggle } from "navigation.slint";
+import { MenuTitle } from "navigation.slint";
 
 export component TopBar inherits Rectangle {
     in property <image> logo-image;
     in property <bool> has-logo: false;
     in property <string> section-title;
-    in property <bool> audience-live: false;
-    in property <bool> stage-live: false;
-    in property <bool> lan-running: false;
     in property <int> bg-scale-mode: 0; // 0=Recortar/Llenar, 1=Estirar, 2=Original
     in-out property <bool> scale-menu-open: false;
     in property <ToolbarConfig> toolbar-config;
@@ -29,9 +26,6 @@ export component TopBar inherits Rectangle {
     // Texto de ayuda del botón bajo el puntero (lo dibuja main_window bajo la barra).
     out property <string> hover-tip: "";
 
-    callback toggle-audience();
-    callback toggle-stage();
-    callback toggle-lan();
     callback open-kofi-donations();
     callback open-settings();
     // Hay una versión más nueva en GitHub Releases (comprobación automática al iniciar)
@@ -42,7 +36,7 @@ export component TopBar inherits Rectangle {
     height: 52px;
     background: Theme.bg-glass;
     // Barra estrecha: los botones secundarios pierden la etiqueta y quedan solo con icono.
-    property <bool> tight: root.width < 1560px;
+    property <bool> tight: root.width < 1480px;
 
     Rectangle {
         y: parent.height - 1px;
@@ -100,39 +94,6 @@ export component TopBar inherits Rectangle {
         width: self.preferred-width;
         height: parent.height;
         spacing: 6px;
-
-        // Salidas (clic = abrir/cerrar la pantalla). Punto verde = en directo.
-        OutputToggle {
-            y: (parent.height - self.height) / 2;
-            label: root.tight ? "" : @tr("Público");
-            icon: @image-url("icons/tv.svg");
-            on: root.audience-live;
-            tooltip: root.audience-live ? @tr("Salida Público EN VIVO — clic para cerrarla") : @tr("Abrir la salida Público (proyector)");
-            clicked => { root.toggle-audience(); }
-            hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
-        }
-        if root.toolbar-config.show-stage : OutputToggle {
-            y: (parent.height - self.height) / 2;
-            label: root.tight ? "" : @tr("Stage");
-            icon: @image-url("icons/monitor.svg");
-            on: root.stage-live;
-            on-color: Theme.stage-amber;
-            tooltip: root.stage-live ? @tr("Stage Display activo — clic para cerrarlo") : @tr("Abrir el Stage Display (monitor del escenario)");
-            clicked => { root.toggle-stage(); }
-            hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
-        }
-        OutputToggle {
-            y: (parent.height - self.height) / 2;
-            label: root.tight ? "" : @tr("LAN");
-            icon: @image-url("icons/wifi.svg");
-            on: root.lan-running;
-            on-color: #38bdf8;
-            tooltip: root.lan-running ? @tr("Transmisión LAN activa — clic para detenerla") : @tr("Iniciar la transmisión LAN");
-            clicked => { root.toggle-lan(); }
-            hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
-        }
-
-        Rectangle { width: 1px; height: 22px; y: (parent.height - self.height) / 2; background: Theme.border-subtle; }
 
         if root.toolbar-config.show-scale : BarButton {
             y: (parent.height - self.height) / 2;
