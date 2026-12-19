@@ -1657,45 +1657,59 @@ export component BarButton inherits Rectangle {
     }
 }
 
-// Pad compacto (bajo el Preview): lanzar si tiene escena; si está vacío, guardar aquí.
+// Pad estilo controlador MIDI / mesa de sonido (bajo el Preview): cuadrícula de colores.
+// Con escena asignada se "enciende" con el color y un brillo; vacío queda tenue con un "+".
 export component PadChip inherits Rectangle {
     in property <string> name;
     in property <string> summary;
     in property <bool> assigned: false;
+    in property <int> number: 1;
+    in property <color> pad-color: Theme.accent-strong;
     callback trigger();
     callback save-here();
 
-    height: 34px;
-    border-radius: 7px;
+    height: 54px;
+    border-radius: 9px;
     background: root.assigned
-        ? (pc-ta.pressed ? Theme.accent-soft : (pc-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-2))
-        : (pc-ta.has-hover ? Theme.bg-surface-2 : Theme.bg-surface-1);
-    border-width: 1px;
-    border-color: root.assigned ? Theme.border-accent : (pc-ta.has-hover ? Theme.border-medium : Theme.border-subtle);
-    animate background   { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
-    animate border-color { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+        ? (pc-ta.pressed ? root.pad-color : root.pad-color.transparentize(pc-ta.has-hover ? 0.15 : 0.3))
+        : root.pad-color.transparentize(pc-ta.pressed ? 0.7 : (pc-ta.has-hover ? 0.82 : 0.9));
+    border-width: 1.5px;
+    border-color: root.assigned ? root.pad-color.brighter(0.3) : root.pad-color.transparentize(0.55);
+    drop-shadow-blur: root.assigned ? (pc-ta.has-hover ? 14px : 9px) : 0px;
+    drop-shadow-color: root.pad-color.transparentize(0.45);
+    animate background   { duration: Theme.animations ? 90ms : 0ms; easing: ease-out; }
+    animate border-color { duration: Theme.animations ? 90ms : 0ms; easing: ease-out; }
+    animate drop-shadow-blur { duration: Theme.animations ? 120ms : 0ms; }
 
-    HorizontalLayout {
-        padding-left: 6px;
-        padding-right: 6px;
-        spacing: 4px;
-        alignment: center;
-        if !root.assigned : Image {
-            source: @image-url("icons/plus.svg");
-            width: 11px;
-            height: 11px;
-            y: (parent.height - self.height) / 2;
-            colorize: Theme.text-muted;
-        }
-        Text {
-            text: root.name;
-            color: root.assigned ? Theme.text-primary : Theme.text-muted;
-            font-size: 10.5px;
-            font-weight: 700;
-            vertical-alignment: center;
-            horizontal-alignment: center;
-            overflow: elide;
-        }
+    // Número del pad (esquina superior izquierda)
+    Text {
+        x: 6px;
+        y: 4px;
+        text: root.number;
+        color: root.assigned ? #ffffffcc : root.pad-color.transparentize(0.25);
+        font-size: 9.5px;
+        font-weight: 800;
+    }
+    if !root.assigned : Image {
+        source: @image-url("icons/plus.svg");
+        width: 14px;
+        height: 14px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        colorize: root.pad-color.transparentize(0.25);
+    }
+    if root.assigned : Text {
+        x: 4px;
+        y: parent.height - 20px;
+        width: parent.width - 8px;
+        height: 16px;
+        text: root.name;
+        color: #ffffff;
+        font-size: 10.5px;
+        font-weight: 800;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
     }
 
     pc-ta := TouchArea {

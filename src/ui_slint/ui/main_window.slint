@@ -9349,7 +9349,7 @@ export component MainWindow inherits Window {
                         animate background { duration: Theme.animations ? 180ms : 0ms; easing: ease-out; }
                     }
                     Text {
-                        text: root.audience-frozen ? "Freeze" : (root.audience-live ? "En Vivo" : "Monitor");
+                        text: root.audience-frozen ? "Freeze" : (root.audience-live ? "En Vivo" : "");
                         color: root.audience-frozen ? #38bdf8 : (root.audience-live ? Theme.text-primary : Theme.text-secondary);
                         font-size: 12px;
                         font-weight: 700;
@@ -10254,6 +10254,8 @@ export component MainWindow inherits Window {
                         spacing: 5px;
                         for idx in [0, 1, 2, 3] : PadChip {
                             horizontal-stretch: 1;
+                            number: idx + 1;
+                            pad-color: [#ef4444, #f97316, #eab308, #22c55e, #14b8a6, #3b82f6, #8b5cf6, #ec4899][idx];
                             name: root.pads[idx].name;
                             summary: root.pads[idx].summary;
                             assigned: root.pads[idx].assigned;
@@ -10265,6 +10267,8 @@ export component MainWindow inherits Window {
                         spacing: 5px;
                         for idx in [4, 5, 6, 7] : PadChip {
                             horizontal-stretch: 1;
+                            number: idx + 1;
+                            pad-color: [#ef4444, #f97316, #eab308, #22c55e, #14b8a6, #3b82f6, #8b5cf6, #ec4899][idx];
                             name: root.pads[idx].name;
                             summary: root.pads[idx].summary;
                             assigned: root.pads[idx].assigned;
