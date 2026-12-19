@@ -5988,7 +5988,7 @@ void SlintApp::LoadPersistedState() {
         // baja arrancamos con la vista previa limitada a 15 FPS por defecto:
         // suficiente para operar, deja CPU/GPU para la salida pública.
         m_Main->set_preview_enabled(j.value("previewEnabled", true));
-        m_Main->set_live_pinned(true);  // la Vista en vivo ahora siempre va fija (aloja el panel de secciones)
+        m_Main->set_live_pinned(j.value("livePinned", false));
         m_Main->set_alert_anim_mode(std::clamp(j.value("alertAnimMode", 1), 0, 3));
         m_Main->set_alert_position(std::clamp(j.value("alertPosition", 0), 0, 1));
         m_Main->set_alert_theme(std::clamp(j.value("alertTheme", 0), 0, 3));

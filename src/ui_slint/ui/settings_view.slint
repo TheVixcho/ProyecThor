@@ -1909,6 +1909,15 @@ export component AppleSettingsView inherits Rectangle {
                             }
                         }
 
+                        AppleDivider {}
+
+                        AppleSwitchRow {
+                            title: @tr("Vista previa siempre visible");
+                            subtitle: @tr("Deja la Vista en vivo fija como panel encima de Contenido");
+                            active-color: #0a84ff;
+                            checked <=> root.live-pinned;
+                            toggled(v) => { root.visual-effects-changed(); }
+                        }
                     }
 
                     // ── Controles de Efectos Visuales Liquid Glass ──
