@@ -1,6 +1,6 @@
 import { ScrollView, ListView, LineEdit, TextEdit, Slider } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { GlassCard, GlassButton, IconButton, IslandIconButton, ItemRowActionBtn, ItemMoreBtn, SlideTile, SwitchRow, PadTile, PadChip, ThemeSwatchButton, StyleGalleryCard, StyleScreenTarget, ScrubBar, SupportLinkCard, Toast, EmptyState, FilterChip, PanelHeader, SectionLabel, CountBadge, SegmentBar, SegmentTab, SearchField, ListRow, EqBand, FxSlider , PanelFrame, PanelGrip, PanelSplitter} from "components.slint";
+import { GlassCard, GlassButton, IconButton, IslandIconButton, ItemRowActionBtn, ItemMoreBtn, SlideTile, SwitchRow, PadTile, PadChip, ThemeSwatchButton, StyleGalleryCard, StyleScreenTarget, ScrubBar, SupportLinkCard, Toast, EmptyState, FilterChip, PanelHeader, SectionLabel, CountBadge, SegmentBar, SegmentTab, SearchField, ListRow, EqBand, FxSlider , PanelFrame, PanelGrip, PanelSplitter, BarButton} from "components.slint";
 import { TopBar } from "topbar.slint";
 import { NavIsland, MenuDropdown, LiveKeyButton, OutputToggle, MenuEntry, NavEntry, ShortcutItem } from "navigation.slint";
 import { BibleSearchField, BibleSuggestionList, Segmented, ChapterGrid, VerseRow, WordHitRow, BibleSuggestion, BibleWordHitItem } from "bible_components.slint";
@@ -4484,7 +4484,7 @@ export component MainWindow inherits Window {
                                     }
                                 }
 
-                                // Selector de Pantalla Destino para Estilos de Letra + Estado actual por pantalla
+                                // Destino del estilo: a qué salida se envía el estilo que se elige/edita.
                                 Rectangle {
                                     border-radius: Theme.radius-md;
                                     background: Theme.bg-surface-1;
@@ -4496,62 +4496,38 @@ export component MainWindow inherits Window {
                                         spacing: 8px;
 
                                         HorizontalLayout {
-                                            spacing: 6px;
+                                            spacing: 5px;
                                             Text {
-                                                text: @tr("Enviar estilo a:");
+                                                text: @tr("Enviando señal a:");
                                                 color: Theme.text-secondary;
                                                 font-size: 11px;
                                                 font-weight: 700;
-                                                vertical-alignment: center;
                                             }
-                                            GlassButton {
-                                                label: @tr("Todas");
-                                                compact: true;
-                                                primary: root.style-target-mode == 0;
-                                                clicked => { root.select-style-target(0); }
-                                            }
-                                            for scr in root.screen-matrix-items : GlassButton {
-                                                label: scr.id == 0 ? "Público" : (scr.id == 1 ? "LAN" : (scr.id == 2 ? "Stage" : scr.name));
-                                                compact: true;
-                                                primary: root.style-target-mode == (scr.id + 1);
-                                                clicked => { root.select-style-target(scr.id + 1); }
+                                            Text {
+                                                text: root.style-target-label;
+                                                color: Theme.accent-strong;
+                                                font-size: 11px;
+                                                font-weight: 700;
                                             }
                                         }
-
                                         HorizontalLayout {
                                             spacing: 6px;
-                                            Text {
-                                                text: @tr("Activo:");
-                                                color: Theme.text-muted;
-                                                font-size: 10px;
-                                                font-weight: 700;
-                                                vertical-alignment: center;
+                                            alignment: start;
+                                            BarButton {
+                                                icon: @image-url("icons/layers.svg");
+                                                label: @tr("Todas");
+                                                tooltip: @tr("Aplicar a todas las pantallas");
+                                                active: root.style-target-mode == 0;
+                                                clicked => { root.select-style-target(0); }
                                             }
-                                            for scr in root.screen-matrix-items : Rectangle {
-                                                height: 22px;
-                                                border-radius: 4px;
-                                                background: root.style-target-mode == (scr.id + 1) ? Theme.accent-soft : Theme.bg-surface-0;
-                                                border-width: 1px;
-                                                border-color: root.style-target-mode == (scr.id + 1) ? Theme.border-accent : Theme.border-subtle;
-                                                animate background   { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
-                                                animate border-color { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
-                                                HorizontalLayout {
-                                                    padding-left: 7px;
-                                                    padding-right: 7px;
-                                                    Text {
-                                                        text: (scr.id == 0 ? "Público" : (scr.id == 1 ? "LAN" : (scr.id == 2 ? "Stage" : scr.name)))
-                                                            + ": " + scr.style-name + " (" + Math.round(scr.text-size) + "px)"
-                                                            + (scr.use-own-style ? " · Propio" : "");
-                                                        color: scr.use-own-style ? #38bdf8 : Theme.text-secondary;
-                                                        font-size: 10px;
-                                                        font-weight: 600;
-                                                        vertical-alignment: center;
-                                                    }
-                                                }
-                                                TouchArea {
-                                                    mouse-cursor: pointer;
-                                                    clicked => { root.select-style-target(scr.id + 1); }
-                                                }
+                                            for scr in root.screen-matrix-items : BarButton {
+                                                icon: scr.id == 0 ? @image-url("icons/tv.svg")
+                                                    : (scr.id == 1 ? @image-url("icons/wifi.svg") : @image-url("icons/monitor.svg"));
+                                                label: scr.id >= 3 ? scr.name : "";
+                                                tooltip: scr.id == 0 ? @tr("Público") : (scr.id == 1 ? @tr("LAN") : (scr.id == 2 ? @tr("Stage") : scr.name));
+                                                accent-color: scr.id == 1 ? #38bdf8 : (scr.id == 2 ? Theme.stage-amber : (scr.id >= 3 ? #a78bfa : Theme.accent-strong));
+                                                active: root.style-target-mode == (scr.id + 1);
+                                                clicked => { root.select-style-target(scr.id + 1); }
                                             }
                                         }
                                     }
@@ -9443,6 +9419,30 @@ export component MainWindow inherits Window {
                             colorize: root.active-tab == 14 ? #38bdf8 : Theme.text-secondary;
                         }
                         pv-salas := TouchArea { mouse-cursor: pointer; clicked => { root.active-tab = 14; } }
+                    }
+
+                    // Escala del fondo/medios en la salida (antes en la barra superior)
+                    if root.toolbar-config.show-scale : Rectangle {
+                        width: 24px;
+                        height: 24px;
+                        border-radius: 6px;
+                        background: (root.scale-menu-open || root.bg-scale-mode != 0) ? #c084fc2e : (pv-scale.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1);
+                        border-width: 1px;
+                        border-color: (root.scale-menu-open || root.bg-scale-mode != 0) ? #c084fc88 : Theme.border-subtle;
+                        animate background   { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
+                        animate border-color { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
+                        Image {
+                            source: @image-url("icons/maximize.svg");
+                            width: 13px;
+                            height: 13px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            colorize: (root.scale-menu-open || root.bg-scale-mode != 0) ? #c084fc : Theme.text-secondary;
+                        }
+                        pv-scale := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.menu-open = -1; root.scale-menu-open = !root.scale-menu-open; }
+                        }
                     }
 
                     // Fijar la Vista en vivo en la columna derecha / volver a la isla

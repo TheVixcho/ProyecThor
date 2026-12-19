@@ -2667,3 +2667,9 @@ msgstr "No active layers on "
 
 msgid "Proyecta letras, vídeo, música o tiempo para comenzar."
 msgstr "Project lyrics, video, music or a timer to get started."
+
+msgid "Enviando señal a:"
+msgstr "Sending signal to:"
+
+msgid "Aplicar a todas las pantallas"
+msgstr "Apply to all screens"

@@ -3675,16 +3675,15 @@ void SlintApp::ApplyStyleToScreen(int screenIdx, const SavedTextStyle& st, int s
 void SlintApp::ApplyCustomStyleToScreen(int styleIdx, int screenIdx) {
     if (styleIdx < 0 || styleIdx >= static_cast<int>(m_SavedStyles.size())) return;
     const auto& st = m_SavedStyles[styleIdx];
-    if (screenIdx <= 0) {
-        // Público (0) o Todas (<0): actualiza Público y todas las pantallas enlazadas (!useOwnStyle),
-        // protegiendo las pantallas con estilo propio independiente (ej. LAN con letras gigantes).
+    if (screenIdx < 0) {
+        // Todas: el estilo se aplica a todas las pantallas.
+        for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
+            ApplyStyleToScreen(i, st, styleIdx);
+        }
+    } else if (screenIdx == 0) {
+        // Público: solo cambia el estilo de Público; el resto de pantallas no se toca.
         if (!m_Screens.empty()) {
             ApplyStyleToScreen(0, st, styleIdx);
-        }
-        for (int i = 1; i < static_cast<int>(m_Screens.size()); ++i) {
-            if (!m_Screens[i].useOwnStyle) {
-                ApplyStyleToScreen(i, st, styleIdx);
-            }
         }
     } else if (screenIdx < static_cast<int>(m_Screens.size())) {
         // Pantalla secundaria específica (LAN, Stage, Sala Extra): activa estilo independiente
@@ -3775,11 +3774,9 @@ void SlintApp::SaveStyleEditor(const std::string& rawName) {
 
     // Apply saved style to targeted screen(s) AND refresh any screen already using this edited style
     if (m_StyleTargetMode <= 1) {
-        if (!m_Screens.empty()) {
-            ApplyStyleToScreen(0, st, savedIdx);
-        }
-        for (int i = 1; i < static_cast<int>(m_Screens.size()); ++i) {
-            if (!m_Screens[i].useOwnStyle || (m_EditingStyleIdx >= 0 && m_Screens[i].assignedStyleIdx == savedIdx)) {
+        // 0 = Todas (todas las pantallas), 1 = solo Público (más las que ya usaban este estilo al editarlo)
+        for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
+            if (m_StyleTargetMode == 0 || i == 0 || (m_EditingStyleIdx >= 0 && m_Screens[i].assignedStyleIdx == savedIdx)) {
                 ApplyStyleToScreen(i, st, savedIdx);
             }
         }
