@@ -8,13 +8,15 @@ import Features from './components/Features'
 import Platforms from './components/Platforms'
 import DownloadCta from './components/DownloadCta'
 import Community from './components/Community'
+import Issues from './components/Issues'
+import TopBar from './components/TopBar'
 import Footer from './components/Footer'
 import FloatingIsland from './components/FloatingIsland'
 import DocsApp, { SiteSidebar } from './docs/DocsApp'
 import { parseDocsHash } from './docs/content'
 import { LANGUAGES, defaultLanguage, languageLabels, translations } from './translations'
 
-const routeNames = ['home', 'caracteristicas', 'plataformas', 'comunidad']
+const routeNames = ['home', 'caracteristicas', 'plataformas', 'comunidad', 'issues']
 
 function getRouteFromHash() {
   if (typeof window === 'undefined') return 'home'
@@ -86,6 +88,7 @@ function App() {
       </aside>
 
       <div className="min-w-0">
+        <TopBar language={language} />
         <main>
           {route === 'home' && (
             <>
@@ -99,6 +102,7 @@ function App() {
           {route === 'caracteristicas' && <Features strings={strings} />}
           {route === 'plataformas' && <Platforms strings={strings} />}
           {route === 'comunidad' && <Community strings={strings} />}
+          {route === 'issues' && <Issues language={language} />}
           {route === 'docs' && <DocsApp pageKey={pageKey} language={language} />}
         </main>
         <Footer strings={strings} />
