@@ -11,11 +11,11 @@ export const translations = {
   en: {
     nav: {
       links: [
+        { href: '#/docs', label: 'Docs' },
         { href: '#home', label: 'Home' },
         { href: '#caracteristicas', label: 'Features' },
         { href: '#plataformas', label: 'Platforms' },
         { href: '#comunidad', label: 'Community' },
-        { href: '#/docs', label: 'Docs' },
       ],
       github: 'GitHub',
       download: 'Download',
@@ -235,11 +235,11 @@ export const translations = {
   es: {
     nav: {
       links: [
+        { href: '#/docs', label: 'Docs' },
         { href: '#home', label: 'Inicio' },
         { href: '#caracteristicas', label: 'Características' },
         { href: '#plataformas', label: 'Plataformas' },
         { href: '#comunidad', label: 'Comunidad' },
-        { href: '#/docs', label: 'Docs' },
       ],
       github: 'GitHub',
       download: 'Descargar',
@@ -452,11 +452,11 @@ export const translations = {
   pt: {
     nav: {
       links: [
+        { href: '#/docs', label: 'Docs' },
         { href: '#home', label: 'Início' },
         { href: '#caracteristicas', label: 'Recursos' },
         { href: '#plataformas', label: 'Plataformas' },
         { href: '#comunidad', label: 'Comunidade' },
-        { href: '#/docs', label: 'Docs' },
       ],
       github: 'GitHub',
       download: 'Baixar',
