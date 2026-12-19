@@ -61,6 +61,9 @@ export struct QueueItem {
     title: string,
     kind: string,
     current: bool,   // último elemento activado (letras) / en pantalla (overlays)
+    tab: int,        // origen: 0 canción · 1 Biblia · 9 música · 10 documento
+    prev-idx: int,   // elemento anterior de la misma categoría (-1 = ninguno)
+    next-idx: int,   // siguiente de la misma categoría (-1 = ninguno)
 }
 
 export struct PadItem {
@@ -661,7 +664,13 @@ export component MainWindow inherits Window {
     in-out property <bool> music-seeking: false;
 
     in property <[QueueItem]> queue-items: [];
-    in-out property <int> queue-category: 0; // 0=Letras, 1=Videos, 2=Overlays
+    in-out property <int> queue-category: 0; // 0=Letras, 1=Videos, 2=Overlays, 3=Biblias, 4=Documentos
+    in property <int> queue-count-songs: 0;
+    in property <int> queue-count-bible: 0;
+    in property <int> queue-count-docs: 0;
+    callback clear-queue-kind(int);
+    pure function q-cat(tab: int) -> int { return tab == 1 ? 3 : (tab == 10 ? 4 : 0); }
+    pure function q-count(cat: int) -> int { return cat == 3 ? root.queue-count-bible : (cat == 4 ? root.queue-count-docs : root.queue-count-songs); }
     in property <[QueueItem]> overlay-queue-items: [];
 
     // Song Playlists state
@@ -2511,47 +2520,56 @@ export component MainWindow inherits Window {
                                 icon: @image-url("icons/next.svg");
                                 clicked => { root.next-video-queue(); }
                             }
-                            if (root.queue-category == 0 && root.queue-items.length > 0)
+                            if (root.queue-category != 1 && root.queue-category != 2 && root.q-count(root.queue-category) > 0)
                                 || (root.queue-category == 1 && root.video-queue-items.length > 0)
                                 || (root.queue-category == 2 && root.overlay-queue-items.length > 0) : IconButton {
                                 icon: @image-url("icons/trash.svg");
                                 danger: true;
                                 clicked => {
-                                    if (root.queue-category == 0) { root.clear-queue(); }
-                                    else if (root.queue-category == 1) { root.clear-video-queue(); }
-                                    else { root.clear-overlay-queue(); }
+                                    if (root.queue-category == 1) { root.clear-video-queue(); }
+                                    else if (root.queue-category == 2) { root.clear-overlay-queue(); }
+                                    else { root.clear-queue-kind(root.queue-category); }
                                 }
                             }
                         }
 
-                        // Categorías: Letras | Videos | Overlays
+                        // Categorías (solo iconos): Letras | Biblias | Documentos | Videos | Overlays
                         SegmentBar {
                             SegmentTab {
-                                label: @tr("Letras");
-                                count: root.queue-items.length;
+                                icon: @image-url("icons/music.svg"); has-icon: true;
                                 selected: root.queue-category == 0;
                                 clicked => { root.queue-category = 0; }
                             }
                             SegmentTab {
-                                label: @tr("Videos");
-                                count: root.video-queue-items.length;
+                                icon: @image-url("icons/book.svg"); has-icon: true;
+                                selected: root.queue-category == 3;
+                                clicked => { root.queue-category = 3; }
+                            }
+                            SegmentTab {
+                                icon: @image-url("icons/file_text.svg"); has-icon: true;
+                                selected: root.queue-category == 4;
+                                clicked => { root.queue-category = 4; }
+                            }
+                            SegmentTab {
+                                icon: @image-url("icons/film.svg"); has-icon: true;
                                 selected: root.queue-category == 1;
                                 clicked => { root.queue-category = 1; }
                             }
                             SegmentTab {
-                                label: @tr("Overlays");
-                                count: root.overlay-queue-items.length;
+                                icon: @image-url("icons/layers.svg"); has-icon: true;
                                 selected: root.queue-category == 2;
                                 clicked => { root.queue-category = 2; }
                             }
                         }
 
                         // Estados vacíos
-                        if root.queue-category == 0 && root.queue-items.length == 0 : EmptyState {
+                        if root.queue-category != 1 && root.queue-category != 2 && root.q-count(root.queue-category) == 0 : EmptyState {
                             vertical-stretch: 1; compact: true;
-                            icon: @image-url("icons/list.svg");
-                            title: @tr("La cola está vacía");
-                            body: @tr("Añade canciones con «Cola» o envía una playlist.");
+                            icon: root.queue-category == 3 ? @image-url("icons/book.svg") : (root.queue-category == 4 ? @image-url("icons/file_text.svg") : @image-url("icons/list.svg"));
+                            title: root.queue-category == 3 ? @tr("Sin pasajes en cola") : (root.queue-category == 4 ? @tr("Sin documentos en cola") : @tr("La cola está vacía"));
+                            body: root.queue-category == 3 ? @tr("En Biblia, usa «Cola» para añadir capítulos o citas.")
+                                : (root.queue-category == 4 ? @tr("En Documentos, usa «Cola» para añadir presentaciones y PDF.")
+                                : @tr("Añade canciones con «Cola» o envía una playlist."));
                         }
                         if root.queue-category == 1 && root.video-queue-items.length == 0 : EmptyState {
                             vertical-stretch: 1; compact: true;
@@ -2567,12 +2585,14 @@ export component MainWindow inherits Window {
                         }
 
                         // Categoría 0: Letras / Canciones / Playlists
-                        if root.queue-category == 0 && root.queue-items.length > 0 : ScrollView {
+                        if root.queue-category != 1 && root.queue-category != 2 && root.q-count(root.queue-category) > 0 : ScrollView {
                             vertical-stretch: 1;
                             VerticalLayout {
                                 alignment: start;
-                                spacing: Theme.space-xxs;
-                                for qitem[qidx] in root.queue-items : q-row := ListRow {
+                                spacing: 0px;
+                                for qitem[qidx] in root.queue-items : VerticalLayout {
+                                  padding-bottom: root.q-cat(qitem.tab) == root.queue-category ? Theme.space-xxs : 0px;
+                                  if root.q-cat(qitem.tab) == root.queue-category : q-row := ListRow {
                                     height: Theme.control-h;
                                     selected: qitem.current;
                                     clicked => { root.queue-item-clicked(qidx); }
@@ -2580,12 +2600,12 @@ export component MainWindow inherits Window {
                                         padding-left: Theme.space-sm;
                                         padding-right: Theme.space-xs;
                                         spacing: Theme.space-sm;
-                                        Text {
-                                            text: (qidx + 1);
-                                            min-width: 14px;
-                                            color: qitem.current ? Theme.accent-strong : Theme.text-muted;
-                                            font-size: Theme.font-meta;
-                                            vertical-alignment: center;
+                                        Image {
+                                            source: qitem.tab == 1 ? @image-url("icons/book.svg") : (qitem.tab == 10 ? @image-url("icons/file_text.svg") : (qitem.tab == 9 ? @image-url("icons/headphones.svg") : @image-url("icons/music.svg")));
+                                            width: 14px;
+                                            height: 14px;
+                                            y: (parent.height - self.height) / 2;
+                                            colorize: qitem.current ? Theme.accent-strong : Theme.text-muted;
                                         }
                                         Text {
                                             text: qitem.title;
@@ -2596,23 +2616,16 @@ export component MainWindow inherits Window {
                                             vertical-alignment: center;
                                             horizontal-stretch: 1;
                                         }
-                                        if !q-row.hovered : Text {
-                                            text: qitem.kind;
-                                            color: Theme.text-muted;
-                                            font-size: 9.5px;
-                                            font-weight: 700;
-                                            vertical-alignment: center;
-                                        }
                                         // Acciones de la fila (solo al pasar el ratón)
-                                        if q-row.hovered && qidx > 0 : ItemRowActionBtn {
+                                        if q-row.hovered && qitem.prev-idx >= 0 : ItemRowActionBtn {
                                             y: (parent.height - self.height) / 2;
                                             icon: @image-url("icons/chevron-up.svg");
-                                            clicked => { root.queue-move-item(0, qidx, qidx - 1); }
+                                            clicked => { root.queue-move-item(0, qidx, qitem.prev-idx); }
                                         }
-                                        if q-row.hovered && qidx < root.queue-items.length - 1 : ItemRowActionBtn {
+                                        if q-row.hovered && qitem.next-idx >= 0 : ItemRowActionBtn {
                                             y: (parent.height - self.height) / 2;
                                             icon: @image-url("icons/chevron-down.svg");
-                                            clicked => { root.queue-move-item(0, qidx, qidx + 1); }
+                                            clicked => { root.queue-move-item(0, qidx, qitem.next-idx); }
                                         }
                                         if q-row.hovered : ItemRowActionBtn {
                                             y: (parent.height - self.height) / 2;
@@ -2621,6 +2634,7 @@ export component MainWindow inherits Window {
                                             clicked => { root.queue-remove-item(0, qidx); }
                                         }
                                     }
+                                  }
                                 }
                             }
                         }

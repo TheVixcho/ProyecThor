@@ -1319,6 +1319,9 @@ export component SegmentBar inherits Rectangle {
 export component SegmentTab inherits Rectangle {
     in property <string> label;
     in property <string> count: "";
+    // Solo icono (sin texto ni contador)
+    in property <image> icon;
+    in property <bool> has-icon: false;
     in property <bool> selected: false;
     callback clicked();
 
@@ -1335,7 +1338,14 @@ export component SegmentTab inherits Rectangle {
         spacing: Theme.space-xs;
         padding-left: Theme.space-xs;
         padding-right: Theme.space-xs;
-        Text {
+        if root.has-icon : Image {
+            source: root.icon;
+            width: 16px;
+            height: 16px;
+            y: (parent.height - self.height) / 2;
+            colorize: root.selected ? Theme.accent-strong : Theme.text-secondary;
+        }
+        if !root.has-icon : Text {
             text: root.label;
             color: root.selected ? Theme.text-primary : Theme.text-secondary;
             font-size: 11px;
@@ -1343,7 +1353,7 @@ export component SegmentTab inherits Rectangle {
             vertical-alignment: center;
             overflow: elide;
         }
-        if root.count != "" : Text {
+        if !root.has-icon && root.count != "" : Text {
             text: root.count;
             color: root.selected ? Theme.accent-strong : Theme.text-muted;
             font-size: 10px;

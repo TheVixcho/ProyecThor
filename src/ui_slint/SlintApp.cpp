@@ -1481,6 +1481,26 @@ void SlintApp::BindCallbacks() {
                        RefreshQueueModel();
                    });
     });
+    // Vaciar solo una pestaña de la cola (0 letras/música, 3 Biblia, 4 documentos)
+    m_Main->on_clear_queue_kind([this](int cat) {
+        auto catOf = [](int tab) { return tab == 1 ? 3 : (tab == 10 ? 4 : 0); };
+        const int cnt = static_cast<int>(std::count_if(m_Queue.begin(), m_Queue.end(),
+            [&](const ServiceQueueEntry& e) { return catOf(e.tab) == cat; }));
+        if (cnt == 0) return;
+        AskConfirm("Vaciar cola", "Se quitarán " + std::to_string(cnt) + " elementos de esta pestaña. ¿Continuar?",
+                   "Vaciar", true, [this, cat, catOf]() {
+                       const std::string curTitle = (m_QueueCurrentIdx >= 0 && m_QueueCurrentIdx < static_cast<int>(m_Queue.size()))
+                           ? m_Queue[m_QueueCurrentIdx].path : std::string();
+                       m_Queue.erase(std::remove_if(m_Queue.begin(), m_Queue.end(),
+                           [&](const ServiceQueueEntry& e) { return catOf(e.tab) == cat; }), m_Queue.end());
+                       m_QueueCurrentIdx = -1;
+                       if (!curTitle.empty()) {
+                           for (int i = 0; i < static_cast<int>(m_Queue.size()); ++i)
+                               if (m_Queue[i].path == curTitle) { m_QueueCurrentIdx = i; break; }
+                       }
+                       RefreshQueueModel();
+                   });
+    });
     m_Main->on_add_overlay_to_queue([this]() { AddSelectedOverlayToQueue(); });
     m_Main->on_overlay_queue_clicked([this](int idx) { ToggleOverlayQueueItem(idx); });
     m_Main->on_clear_overlay_queue([this]() {
@@ -5109,7 +5129,15 @@ void SlintApp::ActivateQueueItem(int index) {
 void SlintApp::RefreshQueueModel() {
     MarkServiceDirty();
     m_QueueModel->clear();
-    for (const auto& q : m_Queue) {
+    // Categoría de cada elemento (0 letras/música, 3 Biblia, 4 documentos): permite filtrar y
+    // reordenar dentro de cada pestaña de la cola.
+    auto catOf = [](int tab) { return tab == 1 ? 3 : (tab == 10 ? 4 : 0); };
+    const int n = static_cast<int>(m_Queue.size());
+    int counts[5] = {0, 0, 0, 0, 0};
+    for (int i = 0; i < n; ++i) {
+        const auto& q = m_Queue[i];
+        const int cat = catOf(q.tab);
+        ++counts[cat];
         QueueItem item;
         item.title = slint::SharedString(q.title);
         if (q.fromNote) {
@@ -5117,9 +5145,17 @@ void SlintApp::RefreshQueueModel() {
         } else {
             item.kind = slint::SharedString(q.kind);
         }
-        item.current = (static_cast<int>(m_QueueModel->row_count()) == m_QueueCurrentIdx);
+        item.tab = q.tab;
+        item.prev_idx = -1;
+        item.next_idx = -1;
+        for (int j = i - 1; j >= 0; --j) if (catOf(m_Queue[j].tab) == cat) { item.prev_idx = j; break; }
+        for (int j = i + 1; j < n; ++j)  if (catOf(m_Queue[j].tab) == cat) { item.next_idx = j; break; }
+        item.current = (i == m_QueueCurrentIdx);
         m_QueueModel->push_back(item);
     }
+    m_Main->set_queue_count_songs(counts[0]);
+    m_Main->set_queue_count_bible(counts[3]);
+    m_Main->set_queue_count_docs(counts[4]);
 }
 
 // Marca el elemento activado de la cola sin reconstruir el modelo (ni marcar el culto como modificado).

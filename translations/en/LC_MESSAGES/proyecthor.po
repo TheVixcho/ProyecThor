@@ -2688,3 +2688,15 @@ msgstr "More sections"
 
 msgid "Menos secciones"
 msgstr "Fewer sections"
+
+msgid "Sin pasajes en cola"
+msgstr "No passages queued"
+
+msgid "Sin documentos en cola"
+msgstr "No documents queued"
+
+msgid "En Biblia, usa «Cola» para añadir capítulos o citas."
+msgstr "In Bible, use “Queue” to add chapters or verses."
+
+msgid "En Documentos, usa «Cola» para añadir presentaciones y PDF."
+msgstr "In Documents, use “Queue” to add presentations and PDFs."
