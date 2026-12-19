@@ -334,9 +334,9 @@ export function SiteSidebar({ route, pageKey, language, setLanguage, labels, lin
       <SiteNav links={links} route={route} language={language} setLanguage={setLanguage} labels={labels} onNavigate={onNavigate} />
       <Explorer tree={tree} activeKey={pageKey} language={language} ui={ui} onNavigate={onNavigate} />
       {language === 'pt' && <p className="mt-[18px] text-xs text-faint">{UI.en.ptNote}</p>}
-      <div className="mt-6 flex flex-col gap-2 border-t border-line pt-4">
+      <div className="mt-6 flex flex-col items-stretch gap-2 border-t border-line pt-4">
         <a className="btn btn-ghost" href={LINKS.repo} target="_blank" rel="noreferrer">{strings.nav.github}</a>
-        <OsDownloadCta variant="compact" label={strings.nav.download} />
+        <OsDownloadCta variant="compact" label={strings.nav.download} className="w-full" menuClassName="top-auto! bottom-[calc(100%+8px)] left-0 right-0 min-w-0!" />
       </div>
     </div>
   )

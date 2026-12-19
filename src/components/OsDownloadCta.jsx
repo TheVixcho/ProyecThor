@@ -57,7 +57,7 @@ function DownloadMenu({ entries, onClose, className = 'left-0' }) {
   )
 }
 
-export default function OsDownloadCta({ variant = 'buttons', label = 'Windows, Linux, Mac', className = '' }) {
+export default function OsDownloadCta({ variant = 'buttons', label = 'Windows, Linux, Mac', className = '', menuClassName = 'right-0' }) {
   const downloads = useLatestDownloads()
   const [menuOpen, setMenuOpen] = useState(false)
   const [isWinArm64, setIsWinArm64] = useState(false)
@@ -150,7 +150,7 @@ export default function OsDownloadCta({ variant = 'buttons', label = 'Windows, L
       <div className={`relative inline-flex ${className}`.trim()} ref={wrapRef}>
         <button
           type="button"
-          className="btn btn-primary gap-2.5 px-[15px] py-2.5"
+          className="btn btn-primary gap-2.5 px-[15px] py-2.5 flex-1"
           aria-expanded={menuOpen}
           aria-label={label}
           title={orderedItems.map((i) => i.label).join(' • ')}
@@ -165,7 +165,7 @@ export default function OsDownloadCta({ variant = 'buttons', label = 'Windows, L
           <DownloadMenu
             entries={quickEntries}
             onClose={() => setMenuOpen(false)}
-            className="right-0"
+            className={menuClassName}
           />
         )}
       </div>

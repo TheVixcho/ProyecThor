@@ -7,6 +7,7 @@ export const SECTIONS = [
   { id: 'content', es: 'Contenido', en: 'Content' },
   { id: 'design', es: 'Diseño y en vivo', en: 'Design & live' },
   { id: 'outputs', es: 'Salidas y red', en: 'Outputs & network' },
+  { id: 'guides', es: 'Guías paso a paso', en: 'Step-by-step guides' },
 ]
 
 function parseFrontMatter(raw) {
