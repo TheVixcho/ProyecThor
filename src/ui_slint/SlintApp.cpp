@@ -5174,6 +5174,13 @@ void SlintApp::MoveQueueItem(int cat, int from, int to) {
         if (m_QueueCurrentIdx == from)    m_QueueCurrentIdx = to;
         else if (m_QueueCurrentIdx == to) m_QueueCurrentIdx = from;
         RefreshQueueModel();
+    } else if (cat == 1) {
+        const int n = static_cast<int>(m_VideoQueue.size());
+        if (from < 0 || from >= n || to < 0 || to >= n || from == to) return;
+        std::swap(m_VideoQueue[from], m_VideoQueue[to]);
+        if (m_VideoQueueCurrentIdx == from)    m_VideoQueueCurrentIdx = to;
+        else if (m_VideoQueueCurrentIdx == to) m_VideoQueueCurrentIdx = from;
+        RefreshVideoQueueModel();
     } else if (cat == 2) {
         const int n = static_cast<int>(m_OverlayQueue.size());
         if (from < 0 || from >= n || to < 0 || to >= n || from == to) return;

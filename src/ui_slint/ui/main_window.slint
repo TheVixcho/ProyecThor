@@ -2647,7 +2647,7 @@ export component MainWindow inherits Window {
                             VerticalLayout {
                                 alignment: start;
                                 spacing: Theme.space-xxs;
-                                for vq[vqi] in root.video-queue-items : ListRow {
+                                for vq[vqi] in root.video-queue-items : vq-row := ListRow {
                                     height: Theme.control-h;
                                     live: vq.playing;
                                     clicked => { root.play-video-queue-item(vqi); }
@@ -2675,6 +2675,23 @@ export component MainWindow inherits Window {
                                             overflow: elide;
                                             vertical-alignment: center;
                                             horizontal-stretch: 1;
+                                        }
+                                        // Reordenar / quitar (al pasar el ratón)
+                                        if vq-row.hovered && vqi > 0 : ItemRowActionBtn {
+                                            y: (parent.height - self.height) / 2;
+                                            icon: @image-url("icons/chevron-up.svg");
+                                            clicked => { root.queue-move-item(1, vqi, vqi - 1); }
+                                        }
+                                        if vq-row.hovered && vqi < root.video-queue-items.length - 1 : ItemRowActionBtn {
+                                            y: (parent.height - self.height) / 2;
+                                            icon: @image-url("icons/chevron-down.svg");
+                                            clicked => { root.queue-move-item(1, vqi, vqi + 1); }
+                                        }
+                                        if vq-row.hovered : ItemRowActionBtn {
+                                            y: (parent.height - self.height) / 2;
+                                            icon: @image-url("icons/x.svg");
+                                            danger: true;
+                                            clicked => { root.remove-video-queue-item(vqi); }
                                         }
                                     }
                                 }
