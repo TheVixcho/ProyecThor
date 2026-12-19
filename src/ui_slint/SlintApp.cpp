@@ -2952,8 +2952,8 @@ void SlintApp::RefreshLibraryModel() {
         std::string sub = e.subtitle;
         if (matchedStanza >= 0) {
             sub = sub.empty()
-                ? ("★ Estrofa " + std::to_string(matchedStanza + 1))
-                : (sub + " • ★ Estrofa " + std::to_string(matchedStanza + 1));
+                ? ("Estrofa " + std::to_string(matchedStanza + 1))
+                : (sub + " • Estrofa " + std::to_string(matchedStanza + 1));
         }
         item.subtitle = slint::SharedString(sub);
         item.path     = slint::SharedString(e.path);
@@ -3012,7 +3012,7 @@ void SlintApp::SelectLibraryItem(int filteredIdx) {
             std::string badge = (i < labels.size() && !labels[i].empty())
                 ? labels[i] : ("Estrofa " + std::to_string(i + 1));
             if (static_cast<int>(i) == matchedStanza) {
-                badge += " • ★ Coincide";
+                badge += " • Coincide";
             }
             s.badge    = slint::SharedString(badge);
             s.body     = slint::SharedString(stanzas[i]);
@@ -5113,7 +5113,7 @@ void SlintApp::RefreshQueueModel() {
         QueueItem item;
         item.title = slint::SharedString(q.title);
         if (q.fromNote) {
-            item.kind = slint::SharedString(m_BibleNoteShown.count(q.bibleRef) ? "✓ CITA" : "CITA");
+            item.kind = slint::SharedString(m_BibleNoteShown.count(q.bibleRef) ? "CITA •" : "CITA");
         } else {
             item.kind = slint::SharedString(q.kind);
         }
@@ -5628,7 +5628,7 @@ void SlintApp::RefreshOverlayQueueModel() {
         item.title = slint::SharedString(o.title);
         bool isOn = o.isCustom ? (hasCovLive && activeCovPath == o.path)
                                : (hasImgLive && activeImgPath == o.path);
-        item.kind  = slint::SharedString(isOn ? "● ON" : (o.isCustom ? "TIEMPO" : "PNG"));
+        item.kind  = slint::SharedString(isOn ? "• ON" : (o.isCustom ? "TIEMPO" : "PNG"));
         item.current = isOn;
         m_OverlayQueueModel->push_back(item);
     }
@@ -10080,7 +10080,7 @@ void SlintApp::RefreshOverlayLayers() {
 
         MediaEntry m;
         m.title            = cov.name;
-        m.subtitle         = isOn ? "● ACTIVO" : modeTag(cov);
+        m.subtitle         = isOn ? "• ACTIVO" : modeTag(cov);
         m.path             = cov.path;
         m.isOverlay        = true;
         m.isCustomOverlay  = true;
@@ -10116,7 +10116,7 @@ void SlintApp::RefreshOverlayLayers() {
 
             MediaEntry m;
             m.title     = PathToUtf8(entry.path().stem());
-            m.subtitle  = (live && activePath == fullPath) ? "● ACTIVO" : "Overlay PNG";
+            m.subtitle  = (live && activePath == fullPath) ? "• ACTIVO" : "Overlay PNG";
             m.path      = fullPath;
             m.isOverlay = true;
             m_OverlayLayerEntries.push_back(m);
@@ -10658,7 +10658,7 @@ void SlintApp::CastToSmartTv(int index) {
                 m_ActiveSmartTvIdx = index;
                 RefreshSmartTvModel();
                 m_Main->set_smart_tv_status(slint::SharedString(
-                    "● Enviando en vivo a " + tv.name + " (" + tv.ip + "). También disponible en navegador: " + baseUrl));
+                    "• Enviando en vivo a " + tv.name + " (" + tv.ip + "). También disponible en navegador: " + baseUrl));
             } else {
                 m_Main->set_smart_tv_status(slint::SharedString(
                     "El TV (" + tv.name + ") rechazó DLNA (" + err + "). Abre " + baseUrl + " en el navegador del Smart TV."));
@@ -10709,7 +10709,7 @@ void SlintApp::CastToSmartTvIp(const std::string& rawIp) {
                 m_ActiveSmartTvIdx = foundIdx;
                 RefreshSmartTvModel();
                 m_Main->set_smart_tv_status(slint::SharedString(
-                    "● Transmitiendo a " + dev.name + " (" + dev.ip + ")"));
+                    "• Transmitiendo a " + dev.name + " (" + dev.ip + ")"));
             } else {
                 RefreshSmartTvModel();
                 m_Main->set_smart_tv_status(slint::SharedString(
@@ -13527,7 +13527,7 @@ void SlintApp::SyncLanFromScreenState() {
     }
     if (!lan.alertText.empty()) {
         if (!composedText.empty()) composedText += "\n";
-        composedText += "★ " + lan.alertText + " ★";
+        composedText += lan.alertText;
     }
 
     static const int kFontWeights[] = { 400, 700, 900 };

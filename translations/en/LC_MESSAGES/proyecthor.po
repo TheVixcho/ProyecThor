@@ -2673,3 +2673,9 @@ msgstr "Sending signal to:"
 
 msgid "Aplicar a todas las pantallas"
 msgstr "Apply to all screens"
+
+msgid "Izq."
+msgstr "Left"
+
+msgid "Der."
+msgstr "Right"
