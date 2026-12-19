@@ -2655,3 +2655,15 @@ msgstr "Reload"
 
 msgid "Más"
 msgstr "More"
+
+msgid "Capas Activas"
+msgstr "Active Layers"
+
+msgid "Añadir Capa"
+msgstr "Add Layer"
+
+msgid "Sin capas activas en "
+msgstr "No active layers on "
+
+msgid "Proyecta letras, vídeo, música o tiempo para comenzar."
+msgstr "Project lyrics, video, music or a timer to get started."

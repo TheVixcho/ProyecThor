@@ -1656,3 +1656,50 @@ export component BarButton inherits Rectangle {
         changed has-hover => { root.hovered-changed(self.has-hover, root.tooltip); }
     }
 }
+
+// Pad compacto (bajo el Preview): lanzar si tiene escena; si está vacío, guardar aquí.
+export component PadChip inherits Rectangle {
+    in property <string> name;
+    in property <string> summary;
+    in property <bool> assigned: false;
+    callback trigger();
+    callback save-here();
+
+    height: 34px;
+    border-radius: 7px;
+    background: root.assigned
+        ? (pc-ta.pressed ? Theme.accent-soft : (pc-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-2))
+        : (pc-ta.has-hover ? Theme.bg-surface-2 : Theme.bg-surface-1);
+    border-width: 1px;
+    border-color: root.assigned ? Theme.border-accent : (pc-ta.has-hover ? Theme.border-medium : Theme.border-subtle);
+    animate background   { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+    animate border-color { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 4px;
+        alignment: center;
+        if !root.assigned : Image {
+            source: @image-url("icons/plus.svg");
+            width: 11px;
+            height: 11px;
+            y: (parent.height - self.height) / 2;
+            colorize: Theme.text-muted;
+        }
+        Text {
+            text: root.name;
+            color: root.assigned ? Theme.text-primary : Theme.text-muted;
+            font-size: 10.5px;
+            font-weight: 700;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    pc-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { if (root.assigned) { root.trigger(); } else { root.save-here(); } }
+    }
+}
