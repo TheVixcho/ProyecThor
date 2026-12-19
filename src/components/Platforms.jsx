@@ -1,13 +1,12 @@
 import { useMemo } from 'react'
 import { detectUserOS } from '../utils/detectOs'
 import SectionHead from './SectionHead'
-import { IconWindows, IconLinux, IconMac, IconMobile, IconCheck } from './Icons'
+import { IconWindows, IconLinux, IconMac, IconCheck } from './Icons'
 
 const OS_ICON_MAP = {
   windows: IconWindows,
   linux: IconLinux,
   mac: IconMac,
-  android: IconMobile,
 }
 
 export default function Platforms({ strings }) {

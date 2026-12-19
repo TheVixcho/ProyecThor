@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { docsHref, flatList, getPage, getTree, localized, searchIndex } from './content'
 import { renderMarkdown } from './markdown'
 import logo from '../assets/logo.png'
+import { LINKS } from '../links'
+import OsDownloadCta from '../components/OsDownloadCta'
 import './docs.css'
 
 const UI = {
@@ -15,6 +17,7 @@ const UI = {
     prev: 'Anterior',
     next: 'Siguiente',
     home: 'Inicio',
+    overview: 'Resumen',
     docs: 'Docs',
     related: 'En esta sección',
     notFound: 'Página no encontrada',
@@ -33,6 +36,7 @@ const UI = {
     prev: 'Previous',
     next: 'Next',
     home: 'Home',
+    overview: 'Overview',
     docs: 'Docs',
     related: 'In this section',
     notFound: 'Page not found',
@@ -97,7 +101,7 @@ function Explorer({ tree, activeKey, language, ui, onNavigate }) {
       ) : (
         <div className="mt-3.5">
           <a href={docsHref()} className={`block rounded-sm px-2.5 py-1.5 text-sm font-semibold ${activeKey === '' ? 'bg-blue/10 text-blue' : 'text-dim hover:bg-surface-2'}`} onClick={onNavigate}>
-            {ui.home}
+            {ui.overview}
           </a>
           {tree.map((s) => (
             <div className="mt-2.5" key={s.id}>
@@ -285,22 +289,22 @@ function Article({ pageKey, language, ui, tree }) {
   )
 }
 
-function SiteNav({ links, language, setLanguage, labels, onNavigate }) {
+function SiteNav({ links, route, language, setLanguage, labels, onNavigate }) {
   return (
     <div className="mb-5 border-b border-line pb-4">
-      <a href="#home" className="mb-3 flex items-center gap-2.5 text-[17px] font-bold tracking-[-0.01em]">
-        <img src={logo} alt="" className="size-[28px] rounded-sm object-cover" />
+      <a href="#home" onClick={onNavigate} className="mb-4 flex items-center gap-2.5 text-[19px] font-bold tracking-[-0.01em]">
+        <img src={logo} alt="" className="size-[34px] rounded-sm object-cover" />
         <span>ProyecThor</span>
       </a>
       <nav className="flex flex-col gap-0.5">
         {links.map((l) => {
-          const active = l.href.startsWith('#/docs')
+          const active = l.href.startsWith('#/docs') ? route === 'docs' : l.href === `#${route}`
           return (
             <a
               key={l.href}
               href={l.href}
               onClick={onNavigate}
-              className={`rounded-md px-2.5 py-1.5 text-[14px] transition-colors ${active ? 'bg-soft font-semibold text-blue' : 'text-dim hover:bg-soft hover:text-ink'}`}
+              className={`rounded-md px-2.5 py-1.5 text-[14.5px] transition-colors ${active ? 'bg-soft font-semibold text-blue' : 'text-dim hover:bg-soft hover:text-ink'}`}
             >
               {l.label}
             </a>
@@ -321,24 +325,29 @@ function SiteNav({ links, language, setLanguage, labels, onNavigate }) {
   )
 }
 
-export default function DocsApp({ pageKey, language, setLanguage, labels, links }) {
+/* Barra lateral única del sitio: navegación + explorador de la documentación. */
+export function SiteSidebar({ route, pageKey, language, setLanguage, labels, links, strings, onNavigate }) {
   const ui = UI[language === 'es' ? 'es' : 'en']
   const tree = useMemo(() => getTree(language), [language])
-  const [drawer, setDrawer] = useState(false)
-
   return (
-    <div className="mx-auto grid max-w-[1320px] grid-cols-1 items-start gap-x-10 px-4 pb-16 md:px-6 lg:grid-cols-[270px_minmax(0,1fr)]">
-      <button type="button" className="mt-3.5 w-fit cursor-pointer rounded-md border border-line-strong bg-white px-3.5 py-2 font-semibold lg:hidden" onClick={() => setDrawer((v) => !v)}>
-        ☰ {ui.menu}
-      </button>
-      <div className={`pb-1.5 lg:sticky lg:top-0 lg:col-start-1 lg:block lg:max-h-screen lg:overflow-y-auto lg:pb-6 lg:pt-7 ${drawer ? 'block' : 'hidden'}`}>
-        <SiteNav links={links} language={language} setLanguage={setLanguage} labels={labels} onNavigate={() => setDrawer(false)} />
-        <Explorer tree={tree} activeKey={pageKey} language={language} ui={ui} onNavigate={() => setDrawer(false)} />
-        {language === 'pt' && <p className="mt-[18px] text-xs text-faint">{UI.en.ptNote}</p>}
+    <div className="pb-6">
+      <SiteNav links={links} route={route} language={language} setLanguage={setLanguage} labels={labels} onNavigate={onNavigate} />
+      <Explorer tree={tree} activeKey={pageKey} language={language} ui={ui} onNavigate={onNavigate} />
+      {language === 'pt' && <p className="mt-[18px] text-xs text-faint">{UI.en.ptNote}</p>}
+      <div className="mt-6 flex flex-col gap-2 border-t border-line pt-4">
+        <a className="btn btn-ghost" href={LINKS.repo} target="_blank" rel="noreferrer">{strings.nav.github}</a>
+        <OsDownloadCta variant="compact" label={strings.nav.download} />
       </div>
-      <div className="grid min-w-0 grid-cols-1 items-start gap-x-10 pt-7 lg:col-start-2 xl:grid-cols-[minmax(0,1fr)_210px]">
-        {pageKey === '' ? <DocsHome tree={tree} ui={ui} /> : <Article pageKey={pageKey} language={language} ui={ui} tree={tree} />}
-      </div>
+    </div>
+  )
+}
+
+export default function DocsApp({ pageKey, language }) {
+  const ui = UI[language === 'es' ? 'es' : 'en']
+  const tree = useMemo(() => getTree(language), [language])
+  return (
+    <div className="mx-auto grid max-w-[1100px] min-w-0 grid-cols-1 items-start gap-x-10 px-5 pt-7 pb-16 xl:grid-cols-[minmax(0,1fr)_210px]">
+      {pageKey === '' ? <DocsHome tree={tree} ui={ui} /> : <Article pageKey={pageKey} language={language} ui={ui} tree={tree} />}
     </div>
   )
 }

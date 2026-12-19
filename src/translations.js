@@ -183,15 +183,6 @@ export const translations = {
             { label: 'Recommended', specs: [['Chip', 'Apple M2 / M3 / M4'], ['GPU', 'Metal Hardware Renderer'], ['RAM', '16 GB Unified'], ['Storage', 'SSD']] },
           ],
         },
-        {
-          os: 'android',
-          name: 'Android (closed beta)',
-          status: 'Available on Google Play',
-          note: 'The mobile app is in closed beta; join the test program for remote control access.',
-          tiers: [
-            { label: 'Recommended', specs: [['OS', 'Android 12 or newer'], ['RAM', '4 GB'], ['Network', 'Wi-Fi or local network'], ['Storage', '100 MB free']] },
-          ],
-        },
       ],
     },
     community: {
@@ -202,6 +193,11 @@ export const translations = {
           title: 'WhatsApp channel',
           text: 'Announcements and quick alerts delivered directly to your phone.',
           cta: 'Join channel',
+        },
+        discord: {
+          title: 'Discord server',
+          text: 'Chat with the community, get help and share your setups.',
+          cta: 'Join server',
         },
         github: {
           title: 'GitHub',
@@ -220,7 +216,6 @@ export const translations = {
       releases: 'Downloads',
       wiki: 'Wiki',
       issues: 'Report an issue',
-      mobileApp: 'Mobile app',
       whatsapp: 'WhatsApp',
       discord: 'Discord',
       donations: 'Donations',
@@ -400,15 +395,6 @@ export const translations = {
             { label: 'Recomendado', specs: [['Chip', 'Apple M2 / M3 / M4'], ['GPU', 'Renderizado nativo Metal'], ['RAM', '16 GB Unificada'], ['Almacenamiento', 'SSD']] },
           ],
         },
-        {
-          os: 'android',
-          name: 'Android (beta cerrada)',
-          status: 'Disponible en Google Play',
-          note: 'La app móvil está en beta cerrada; únete al programa de prueba para acceder al control remoto.',
-          tiers: [
-            { label: 'Recomendado', specs: [['SO', 'Android 12 o superior'], ['RAM', '4 GB'], ['Red', 'Wi-Fi o red local'], ['Almacenamiento', '100 MB libres']] },
-          ],
-        },
       ],
     },
     community: {
@@ -419,6 +405,11 @@ export const translations = {
           title: 'Canal de WhatsApp',
           text: 'Novedades y avisos rápidos, directo a tu teléfono.',
           cta: 'Seguir el canal',
+        },
+        discord: {
+          title: 'Servidor de Discord',
+          text: 'Habla con la comunidad, pide ayuda y comparte tus configuraciones.',
+          cta: 'Unirse al servidor',
         },
         github: {
           title: 'GitHub',
@@ -437,7 +428,6 @@ export const translations = {
       releases: 'Descargas',
       wiki: 'Wiki',
       issues: 'Reportar un error',
-      mobileApp: 'App móvil',
       whatsapp: 'WhatsApp',
       discord: 'Discord',
       donations: 'Donaciones',
@@ -624,15 +614,6 @@ export const translations = {
             { label: 'Recomendado', specs: [['Chip', 'Apple M2 / M3 / M4'], ['GPU', 'Renderização nativa Metal'], ['RAM', '16 GB Unificada'], ['Armazenamento', 'SSD']] },
           ],
         },
-        {
-          os: 'android',
-          name: 'Android (beta fechada)',
-          status: 'Disponível no Google Play',
-          note: 'O app móvel está em beta fechada; entre no programa de testes para acessar o controle remoto.',
-          tiers: [
-            { label: 'Recomendado', specs: [['SO', 'Android 12 ou superior'], ['RAM', '4 GB'], ['Rede', 'Wi-Fi ou rede local'], ['Armazenamento', '100 MB livres']] },
-          ],
-        },
       ],
     },
     community: {
@@ -643,6 +624,11 @@ export const translations = {
           title: 'Canal WhatsApp',
           text: 'Novidades e alertas rápidos entregues diretamente ao seu telefone.',
           cta: 'Entrar no canal',
+        },
+        discord: {
+          title: 'Servidor do Discord',
+          text: 'Converse com a comunidade, peça ajuda e compartilhe suas configurações.',
+          cta: 'Entrar no servidor',
         },
         github: {
           title: 'GitHub',
@@ -661,7 +647,6 @@ export const translations = {
       releases: 'Downloads',
       wiki: 'Wiki',
       issues: 'Reportar um problema',
-      mobileApp: 'App móvel',
       whatsapp: 'WhatsApp',
       discord: 'Discord',
       donations: 'Doações',

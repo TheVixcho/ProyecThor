@@ -28,7 +28,6 @@ export default function Footer({ strings }) {
           </div>
           <div>
             <h4 className="mb-3.5 text-[13px] tracking-[0.05em] text-faint uppercase">{footer.community}</h4>
-            <a className={LINK} href={LINKS.playStore} target="_blank" rel="noreferrer">{footer.mobileApp}</a>
             <a className={LINK} href={LINKS.whatsapp} target="_blank" rel="noreferrer">{footer.whatsapp}</a>
             <a className={LINK} href={LINKS.discord} target="_blank" rel="noreferrer">{footer.discord}</a>
             <a className={LINK} href={LINKS.kofi} target="_blank" rel="noreferrer">{footer.donations}</a>

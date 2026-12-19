@@ -1,11 +1,18 @@
 import { LINKS } from '../links'
 import SectionHead from './SectionHead'
 import { CARD_TEXT, CARD_TITLE, ICON_POP, ICON_TILE } from './ui'
-import { IconWhatsapp, IconGithub, IconHeart, IconArrowRight } from './Icons'
+import { IconDiscord, IconWhatsapp, IconGithub, IconHeart, IconArrowRight } from './Icons'
 
 export default function Community({ strings }) {
   const { community } = strings
   const channels = [
+    {
+      icon: IconDiscord,
+      title: community.channels.discord.title,
+      text: community.channels.discord.text,
+      href: LINKS.discord,
+      cta: community.channels.discord.cta,
+    },
     {
       icon: IconWhatsapp,
       title: community.channels.whatsapp.title,

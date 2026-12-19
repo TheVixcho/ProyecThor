@@ -6,5 +6,4 @@ export const LINKS = {
   discord: 'https://discord.gg/FKqgPDZpBF',
   whatsapp: 'https://whatsapp.com/channel/0029Vb7e9tj3WHTdNivIxR19',
   kofi: 'https://ko-fi.com/vixcho',
-  playStore: 'https://play.google.com/apps/testing/the.proyecthor.mobile',
 }
