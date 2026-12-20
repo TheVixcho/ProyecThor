@@ -2302,6 +2302,11 @@ void SlintApp::BindCallbacks() {
         SyncScreenOutputs();
     });
     m_Main->on_alert_config_changed([this]() { SyncAlertConfig(); SavePersistedState(); });
+    m_Main->on_queue_settings_changed([this]() {
+        // Con el avance automático apagado cancelamos el disparo pendiente de la imagen actual.
+        if (!m_Main->get_queue_auto_advance()) m_VideoQueueImageTimer.stop();
+        SavePersistedState();
+    });
     m_Main->on_clear_alerts([this]() {
         for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
             if (!IsScreenTargeted(i)) continue;
@@ -6068,6 +6073,8 @@ void SlintApp::LoadPersistedState() {
         // suficiente para operar, deja CPU/GPU para la salida pública.
         m_Main->set_preview_enabled(j.value("previewEnabled", true));
         m_Main->set_live_pinned(true);  // la Vista en vivo siempre va fija (aloja los controles en vivo)
+        m_Main->set_queue_auto_advance(j.value("queueAutoAdvance", true));
+        m_Main->set_queue_image_secs(std::clamp(j.value("queueImageSecs", 10), 2, 300));
         m_Main->set_alert_anim_mode(std::clamp(j.value("alertAnimMode", 1), 0, 3));
         m_Main->set_alert_position(std::clamp(j.value("alertPosition", 0), 0, 1));
         m_Main->set_alert_theme(std::clamp(j.value("alertTheme", 0), 0, 3));
@@ -6344,6 +6351,8 @@ void SlintApp::SavePersistedState() {
     j["performanceMode"] = m_Main->get_performance_mode();
     j["previewEnabled"]    = m_Main->get_preview_enabled();
     j["livePinned"]        = m_Main->get_live_pinned();
+    j["queueAutoAdvance"]  = m_Main->get_queue_auto_advance();
+    j["queueImageSecs"]    = m_Main->get_queue_image_secs();
     j["alertAnimMode"]     = m_Main->get_alert_anim_mode();
     j["alertPosition"]     = m_Main->get_alert_position();
     j["alertTheme"]        = m_Main->get_alert_theme();
@@ -6589,7 +6598,8 @@ void SlintApp::OnTick() {
 
     // 2. Auto-advance Video Queue when libmpv reaches natural EOF
     if (m_VideoQueuePlaying && m_Player.ConsumeEndReached()) {
-        AdvanceVideoQueue();
+        if (m_Main->get_queue_auto_advance()) AdvanceVideoQueue();
+        else { m_VideoQueuePlaying = false; m_Main->set_video_queue_playing(false); RefreshVideoQueueModel(); }
     }
 
     // 3. Sync transport position & time label (respects ScrubBar drag + throttled writes)
@@ -8250,10 +8260,15 @@ void SlintApp::PlayVideoQueueIndex(int idx) {
         if (!anyVid) { m_Player.Stop(); m_HasVideoBg = false; }
         m_HasStaticImage = m_Screens[0].bgIsStatic;
         if (IsScreenTargeted(1) && IsLanRunning()) UpdateLanStaticFrame(img);
-        // Las imágenes no tienen fin: avanzan tras 10 s (un solo disparo, sin sondeo).
-        m_VideoQueueImageTimer.start(slint::TimerMode::SingleShot, std::chrono::seconds(10), [this, idx]() {
-            if (m_VideoQueuePlaying && m_VideoQueueCurrentIdx == idx && !OutputLockBlocks()) AdvanceVideoQueue();
-        });
+        // Las imágenes no tienen fin: avanzan tras N s (un solo disparo, sin sondeo) si el avance automático está activo.
+        if (m_Main->get_queue_auto_advance()) {
+            const int secs = std::clamp(m_Main->get_queue_image_secs(), 2, 300);
+            m_VideoQueueImageTimer.start(slint::TimerMode::SingleShot, std::chrono::seconds(secs), [this, idx]() {
+                if (m_VideoQueuePlaying && m_VideoQueueCurrentIdx == idx && !OutputLockBlocks() && m_Main->get_queue_auto_advance()) AdvanceVideoQueue();
+            });
+        } else {
+            m_VideoQueueImageTimer.stop();
+        }
     } else {
         m_VideoQueueImageTimer.stop();
         StopHoverVideoPreview();

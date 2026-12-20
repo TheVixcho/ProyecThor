@@ -975,6 +975,11 @@ export component MainWindow inherits Window {
     in property <[VideoQueueItem]> video-queue-items: [];
     in-out property <bool> video-queue-playing: false;
     in-out property <bool> video-queue-loop: false;
+    // Ajustes de la cola (engranaje): avance automático y tiempo por imagen.
+    in-out property <bool> queue-auto-advance: true;
+    in-out property <int> queue-image-secs: 10;
+    in-out property <bool> queue-settings-open: false;
+    callback queue-settings-changed();
 
     // Shaders & Video/Audio Filters (libmpv)
     in-out property <float> shader-brightness: 0.0;
@@ -2509,6 +2514,12 @@ export component MainWindow inherits Window {
                                 active: root.service-dialog-open;
                                 clicked => { root.run-action("file.services"); }
                             }
+                            // Engranaje: avance automático de la cola y tiempo por imagen
+                            IconButton {
+                                icon: @image-url("icons/settings.svg");
+                                active: root.queue-settings-open;
+                                clicked => { root.queue-settings-open = !root.queue-settings-open; }
+                            }
                             if root.queue-category == 1 && root.video-queue-items.length > 0 : IconButton {
                                 icon: @image-url("icons/prev.svg");
                                 clicked => { root.prev-video-queue(); }
@@ -2531,6 +2542,39 @@ export component MainWindow inherits Window {
                                     if (root.queue-category == 1) { root.clear-video-queue(); }
                                     else if (root.queue-category == 2) { root.clear-overlay-queue(); }
                                     else { root.clear-queue-kind(root.queue-category); }
+                                }
+                            }
+                        }
+
+                        if root.queue-settings-open : Rectangle {
+                            background: Theme.bg-surface-1;
+                            border-radius: Theme.radius-md;
+                            border-width: 1px;
+                            border-color: Theme.border-subtle;
+                            VerticalLayout {
+                                padding: Theme.space-sm;
+                                spacing: Theme.space-xs;
+                                SwitchRow {
+                                    title: @tr("Avance automático");
+                                    subtitle: @tr("Pasa solo al siguiente vídeo o imagen de la cola");
+                                    checked <=> root.queue-auto-advance;
+                                    toggled(v) => { root.queue-settings-changed(); }
+                                }
+                                if root.queue-auto-advance : VerticalLayout {
+                                    spacing: Theme.space-xs;
+                                    Text {
+                                        text: @tr("Tiempo por imagen (segundos)");
+                                        color: Theme.text-muted;
+                                        font-size: 11px;
+                                        horizontal-alignment: center;
+                                    }
+                                    SegmentBar {
+                                        SegmentTab { label: "5"; selected: root.queue-image-secs == 5; clicked => { root.queue-image-secs = 5; root.queue-settings-changed(); } }
+                                        SegmentTab { label: "10"; selected: root.queue-image-secs == 10; clicked => { root.queue-image-secs = 10; root.queue-settings-changed(); } }
+                                        SegmentTab { label: "15"; selected: root.queue-image-secs == 15; clicked => { root.queue-image-secs = 15; root.queue-settings-changed(); } }
+                                        SegmentTab { label: "30"; selected: root.queue-image-secs == 30; clicked => { root.queue-image-secs = 30; root.queue-settings-changed(); } }
+                                        SegmentTab { label: "60"; selected: root.queue-image-secs == 60; clicked => { root.queue-image-secs = 60; root.queue-settings-changed(); } }
+                                    }
                                 }
                             }
                         }
