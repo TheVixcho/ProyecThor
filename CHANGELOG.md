@@ -11,7 +11,7 @@ Primera versión estable de ProyecThor. Reúne todo lo probado durante las betas
 - Rediseño completo: isla de secciones superior con iconos sobre etiqueta, menú **Más**, barra de menús clásica y escalado automático de toda la interfaz en ventanas pequeñas (válida desde 1280x720).
 - **Vista previa** siempre acoplada a la derecha: monitor, "Enviando señal a" (Todas, Público, LAN, Stage), controles en vivo (anterior/siguiente, Eliminar texto/fondo/overlay/todo, Congelar, Bloquear, Aviso), reproductor de música y **Pads** como rejilla de colores estilo MIDI. Sustituye a la antigua Barra En Vivo.
 - Interruptores de salida Público, Stage y LAN y botón de escala en la cabecera de la Vista previa; selector de pantalla con las pantallas activas.
-- **Capas activas** bajo el panel Contenido, con estado vacío y acceso rápido para añadir capas.
+- **Capas activas** en la parte superior del panel Contenido, con estado vacío y acceso rápido para añadir capas.
 - Paneles acoplables y redimensionables, con tres disposiciones predefinidas.
 - Lista de estilos simplificada: un clic aplica el estilo a la pantalla inspeccionada; el editor permite elegir "Enviar estilo a" (todas o solo Público).
 - Iconos SVG en lugar de glifos de texto, para que se vean igual en Windows, Linux y macOS.
