@@ -6,7 +6,7 @@ ProyecThor is a high-performance, open-source multimedia playback and projection
 
 [![Latest release](https://img.shields.io/github/v/release/TheVixcho/ProyecThor?include_prereleases&label=version)](https://github.com/TheVixcho/ProyecThor/releases) [![Build](https://img.shields.io/github/actions/workflow/status/TheVixcho/ProyecThor/release.yml?branch=beta&label=beta%20build)](https://github.com/TheVixcho/ProyecThor/actions)
 
-> **Current version: 1.0.0-beta (pre-release).** See [`CHANGELOG.md`](./CHANGELOG.md) for what's new.
+> **Current version: 1.0.0 (stable).** See [`CHANGELOG.md`](./CHANGELOG.md) for what's new.
 
 [Website](https://thevixcho.github.io/ProyecThor/) &nbsp;•&nbsp; [Download Release](https://github.com/TheVixcho/ProyecThor/releases) &nbsp;•&nbsp; [Discord Community](https://discord.gg/QJ6wGHQjs6) &nbsp;•&nbsp; [Report a Bug](https://github.com/TheVixcho/ProyecThor/issues)
 

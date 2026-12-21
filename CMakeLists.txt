@@ -93,7 +93,7 @@ endif()
 
 # Canal por defecto de las compilaciones locales. Única fuente de la versión:
 # project(VERSION) + este sufijo (CI los sobrescribe desde el tag/rama).
-set(PROYECTHOR_DEFAULT_SUFFIX "-beta")
+set(PROYECTHOR_DEFAULT_SUFFIX "")
 if(NOT DEFINED PROYECTHOR_VERSION_SUFFIX)
     set(PROYECTHOR_VERSION_SUFFIX "${PROYECTHOR_DEFAULT_SUFFIX}")
 endif()
