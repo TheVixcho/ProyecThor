@@ -158,6 +158,8 @@ private:
         // Imagen
         std::string imagePath;
         float       opacity = 1.0f;
+        int         imageFit = 0;       // 0=contener, 1=cubrir, 2=estirar
+        bool        locked = false;     // bloqueado en el editor
         // Reloj/Timer (reusa semántica de CustomOverlayConfig)
         int         clockMode  = 0;
         int         timeFormat = 0;
@@ -459,6 +461,13 @@ private:
     void OvCanvasMoveElementZ(int idx, int dir);
     void OvCanvasSetGeometry(int idx, float x, float y, float w, float h);
     void OvCanvasProject();
+    void OvCanvasSendToEdge(int idx, bool toFront);
+    void OvCanvasFitBoxToImage(int idx);
+    void OvCanvasUndo();
+    void OvPushUndo(const char* key);          // instantánea para deshacer (se agrupa por clave)
+    void UpdateOvRow(int idx);                 // actualiza solo una fila del modelo (sin reconstruir ni recargar imágenes)
+    void RefreshOvClockRows();                 // tick: solo el texto de los relojes del lienzo
+    std::string UniqueOverlayName(const std::string& base, int ignoreIdx) const;
     void RefreshOvCanvasModel();
     void PushOvSelectedToUi();
     void FillOvElementModel(std::shared_ptr<slint::VectorModel<OverlayElementItem>>& model, const CustomOverlayConfig& cfg);
@@ -744,6 +753,7 @@ private:
     std::shared_ptr<slint::VectorModel<ActiveLayerItem>>     m_ActiveLayersModel;
     std::shared_ptr<slint::VectorModel<OverlayElementItem>>  m_OvCanvasModel;
     std::shared_ptr<slint::VectorModel<OverlayElementItem>>  m_ProjOvCanvasModel;
+    std::shared_ptr<slint::VectorModel<OverlayElementItem>>  m_PreviewOvCanvasModel;
     std::shared_ptr<slint::VectorModel<ScreenMatrixItem>>    m_ScreenMatrixModel;
     std::shared_ptr<slint::VectorModel<float>>               m_MusicLiveWaveModel;
     std::shared_ptr<slint::VectorModel<float>>               m_MusicTrackWaveModel;
@@ -795,6 +805,9 @@ private:
     std::vector<CustomOverlayConfig> m_CustomOverlays;
     CustomOverlayConfig              m_EditingOverlay;
     int                              m_EditingOverlayIdx  = -1;
+    std::vector<std::vector<OverlayElement>> m_OvUndo;   // pila de deshacer del editor de overlays
+    std::string                      m_OvUndoKey;
+    std::chrono::steady_clock::time_point m_OvUndoTime{};
     bool                             m_OverlayEditorOpen  = false;
     std::vector<SavedTextStyle>      m_SavedStyles;
     SavedTextStyle               m_StyleBeforeEdit;

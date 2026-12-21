@@ -2784,3 +2784,51 @@ msgstr "Turn on"
 
 msgid "Apagar"
 msgstr "Turn off"
+
+msgid "Sin guardar"
+msgstr "Unsaved"
+
+msgid "Posición y tamaño"
+msgstr "Position and size"
+
+msgid "Al frente"
+msgstr "To front"
+
+msgid "Al fondo"
+msgstr "To back"
+
+msgid "Desbloquear"
+msgstr "Unlock"
+
+msgid "Opacidad"
+msgstr "Opacity"
+
+msgid "Tamaño de letra"
+msgstr "Font size"
+
+msgid "Formato de hora"
+msgstr "Time format"
+
+msgid "Ajuste de imagen"
+msgstr "Image fit"
+
+msgid "Contener"
+msgstr "Contain"
+
+msgid "Cubrir"
+msgstr "Cover"
+
+msgid "Estirar"
+msgstr "Stretch"
+
+msgid "Ajustar caja a la imagen"
+msgstr "Fit box to image"
+
+msgid "Bloqueado: desbloquéalo para moverlo o redimensionarlo."
+msgstr "Locked: unlock it to move or resize it."
+
+msgid "Las esquinas conservan la proporción; mantén Mayús para deformar."
+msgstr "Corners keep the aspect ratio; hold Shift to distort."
+
+msgid "Supr borra · flechas mueven 1 % (Mayús 5 %) · Ctrl+Z deshace"
+msgstr "Del deletes · arrows move 1 % (Shift 5 %) · Ctrl+Z undoes"

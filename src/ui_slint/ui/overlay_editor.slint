@@ -1,0 +1,464 @@
+import { Theme } from "theme.slint";
+import { OverlayElementItem } from "projector_window.slint";
+
+// ── Editor de Overlays (lienzo 16:9) ──────────────────────────────────────────
+// Toda la interacción (mover, redimensionar, teclado, guías) vive aquí. Durante un gesto la
+// geometría se mantiene SOLO en propiedades locales (live-*); al soltar se confirma una vez con
+// `commit`, así el arrastre es fluido y no depende de ningún viaje a C++ por cada píxel.
+
+// Asa de redimensionado. kind: 0=sup-izq 1=arriba 2=sup-der 3=derecha 4=inf-der 5=abajo 6=inf-izq 7=izquierda
+component OvHandle inherits Rectangle {
+    in property <int> kind: 0;
+    in property <length> ox: 0px;     // posición del elemento dentro del lienzo
+    in property <length> oy: 0px;
+    callback begin(length, length, bool);   // (x, y en coordenadas del lienzo, shift)
+    callback drag(length, length, bool);
+    callback finish();
+
+    width: 20px;
+    height: 20px;
+    background: transparent;
+
+    Rectangle {
+        width: (root.kind == 0 || root.kind == 2 || root.kind == 4 || root.kind == 6) ? 10px : 8px;
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 2px;
+        background: ta.has-hover || ta.pressed ? #38bdf8 : #ffffff;
+        border-width: 1.5px;
+        border-color: #38bdf8;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: (root.kind == 0 || root.kind == 4) ? MouseCursor.nwse-resize
+            : (root.kind == 2 || root.kind == 6) ? MouseCursor.nesw-resize
+            : (root.kind == 1 || root.kind == 5) ? MouseCursor.ns-resize : MouseCursor.ew-resize;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                root.begin(root.ox + root.x + self.mouse-x, root.oy + root.y + self.mouse-y, ev.modifiers.shift);
+            } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                root.finish();
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.drag(root.ox + root.x + self.mouse-x, root.oy + root.y + self.mouse-y, false);
+            }
+        }
+    }
+}
+
+export component OverlayEditorStage inherits Rectangle {
+    in property <[OverlayElementItem]> elements: [];
+    in property <int> selected: -1;
+    callback select(int);                              // -1 = deseleccionar
+    callback commit(int, float, float, float, float);  // (idx, cx, cy, w, h) normalizado, centro + tamaño
+    callback delete-element(int);
+    callback duplicate-element(int);
+    callback undo();
+
+    public function focus-stage() { keys.focus(); }
+
+    // ── Estado de un gesto en curso ──
+    property <int> drag-idx: -1;
+    property <float> live-x: 0.5;
+    property <float> live-y: 0.5;
+    property <float> live-w: 0.1;
+    property <float> live-h: 0.1;
+    property <bool> guide-v: false;
+    property <bool> guide-h: false;
+    property <int> s-kind: -1;          // -1 = mover; 0..7 = asa de redimensionado
+    property <float> s-l: 0;            // bordes del elemento al empezar el gesto
+    property <float> s-t: 0;
+    property <float> s-r: 0;
+    property <float> s-b: 0;
+    property <float> s-ar: 1;           // proporción ancho/alto (normalizada)
+    property <bool> s-lock: false;      // conservar proporción (imágenes por defecto)
+    property <float> g-x: 0;            // desfase puntero → referencia (evita saltos al agarrar)
+    property <float> g-y: 0;
+    property <float> min-size: 0.03;
+
+    background: #060609;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border-medium;
+    clip: true;
+
+    function begin-move(i: int, x: float, y: float, w: float, h: float, px: float, py: float) {
+        root.drag-idx = i;
+        root.s-kind = -1;
+        root.live-x = x; root.live-y = y; root.live-w = w; root.live-h = h;
+        root.g-x = px - x;
+        root.g-y = py - y;
+    }
+
+    function do-move(mx: float, my: float) {
+        let tol-x = 8px / stage.width;
+        let tol-y = 8px / stage.height;
+        let w2 = root.live-w / 2;
+        let h2 = root.live-h / 2;
+        let nx = Math.clamp(mx - root.g-x, w2, 1 - w2);
+        let ny = Math.clamp(my - root.g-y, h2, 1 - h2);
+        let cv = Math.abs(nx - 0.5) < tol-x;
+        let ch = Math.abs(ny - 0.5) < tol-y;
+        root.guide-v = cv;
+        root.guide-h = ch;
+        root.live-x = cv ? 0.5 : nx;
+        root.live-y = ch ? 0.5 : ny;
+    }
+
+    function begin-resize(i: int, kind: int, x: float, y: float, w: float, h: float, mx: float, my: float, lock: bool) {
+        root.drag-idx = i;
+        root.s-kind = kind;
+        root.s-l = x - w / 2; root.s-r = x + w / 2;
+        root.s-t = y - h / 2; root.s-b = y + h / 2;
+        root.s-ar = w / Math.max(h, 0.0001);
+        root.s-lock = lock;
+        root.live-x = x; root.live-y = y; root.live-w = w; root.live-h = h;
+        // desfase entre el puntero y el borde que se arrastra
+        root.g-x = ((kind == 0 || kind == 6 || kind == 7) ? root.s-l : ((kind == 2 || kind == 3 || kind == 4) ? root.s-r : mx)) - mx;
+        root.g-y = ((kind == 0 || kind == 1 || kind == 2) ? root.s-t : ((kind == 4 || kind == 5 || kind == 6) ? root.s-b : my)) - my;
+    }
+
+    function do-resize(px: float, py: float, shift: bool) {
+        let mx = px + root.g-x;
+        let my = py + root.g-y;
+        let k = root.s-kind;
+        let left = k == 0 || k == 6 || k == 7;
+        let right = k == 2 || k == 3 || k == 4;
+        let top = k == 0 || k == 1 || k == 2;
+        let bottom = k == 4 || k == 5 || k == 6;
+        let mn = root.min-size;
+        let nl = left ? Math.clamp(mx, 0, root.s-r - mn) : root.s-l;
+        let nr = right ? Math.clamp(mx, root.s-l + mn, 1) : root.s-r;
+        let nt = top ? Math.clamp(my, 0, root.s-b - mn) : root.s-t;
+        let nb = bottom ? Math.clamp(my, root.s-t + mn, 1) : root.s-b;
+        // Esquinas con proporción fija: el ancho manda, el alto se deduce y todo cabe en el lienzo.
+        let corner = (left || right) && (top || bottom);
+        let use-lock = corner && root.s-lock;
+        let aw = left ? root.s-r : 1 - root.s-l;
+        let ah = top ? root.s-b : 1 - root.s-t;
+        let w0 = Math.max(Math.min(Math.min(nr - nl, aw), ah * root.s-ar), Math.max(mn, mn * root.s-ar));
+        let h0 = w0 / root.s-ar;
+        let fl = use-lock ? (left ? root.s-r - w0 : root.s-l) : nl;
+        let fr = use-lock ? (left ? root.s-r : root.s-l + w0) : nr;
+        let ft = use-lock ? (top ? root.s-b - h0 : root.s-t) : nt;
+        let fb = use-lock ? (top ? root.s-b : root.s-t + h0) : nb;
+        root.live-x = (fl + fr) / 2;
+        root.live-y = (ft + fb) / 2;
+        root.live-w = fr - fl;
+        root.live-h = fb - ft;
+    }
+
+    function end-drag() {
+        if (root.drag-idx >= 0) {
+            let i = root.drag-idx;
+            root.drag-idx = -1;
+            root.guide-v = false;
+            root.guide-h = false;
+            root.commit(i, root.live-x, root.live-y, root.live-w, root.live-h);
+        }
+    }
+
+    keys := FocusScope {
+        width: 0px;
+        height: 0px;
+        key-pressed(event) => {
+            if (event.modifiers.control && (event.text == "z" || event.text == "Z")) {
+                root.undo();
+                return accept;
+            }
+            if (root.selected < 0 || root.selected >= root.elements.length) {
+                return reject;
+            }
+            let el = root.elements[root.selected];
+            if (event.modifiers.control && (event.text == "d" || event.text == "D")) {
+                root.duplicate-element(root.selected);
+                return accept;
+            }
+            if (event.text == Key.Delete || event.text == Key.Backspace) {
+                root.delete-element(root.selected);
+                return accept;
+            }
+            let step = event.modifiers.shift ? 0.05 : 0.01;
+            if (event.text == Key.LeftArrow) { root.commit(root.selected, el.x - step, el.y, el.w, el.h); return accept; }
+            if (event.text == Key.RightArrow) { root.commit(root.selected, el.x + step, el.y, el.w, el.h); return accept; }
+            if (event.text == Key.UpArrow) { root.commit(root.selected, el.x, el.y - step, el.w, el.h); return accept; }
+            if (event.text == Key.DownArrow) { root.commit(root.selected, el.x, el.y + step, el.w, el.h); return accept; }
+            if (event.text == Key.Escape) { root.select(-1); return accept; }
+            return reject;
+        }
+    }
+
+    // Lienzo 16:9 centrado y proporcionado
+    stage := Rectangle {
+        height: parent.height - 32px;
+        width: Math.min(parent.width - 32px, self.height * 16 / 9);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: #0b0b10;
+        border-width: 1px;
+        border-color: #ffffff2a;
+
+        // Fondo: clic en el vacío deselecciona
+        TouchArea {
+            pointer-event(ev) => {
+                if (ev.kind == PointerEventKind.down) {
+                    keys.focus();
+                    if (root.selected >= 0) { root.select(-1); }
+                }
+            }
+        }
+
+        if root.elements.length == 0 : Text {
+            text: @tr("Lienzo 16:9 — agrega elementos desde la izquierda");
+            color: #ffffff2c;
+            font-size: 13px;
+            font-weight: 800;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+
+        // Guías de centrado (aparecen al acercarse al centro durante el arrastre)
+        if root.guide-v : Rectangle { x: parent.width / 2 - 0.5px; y: 0px; width: 1px; height: parent.height; background: #f472b6; }
+        if root.guide-h : Rectangle { x: 0px; y: parent.height / 2 - 0.5px; width: parent.width; height: 1px; background: #f472b6; }
+
+        for el[ci] in root.elements : el-rect := Rectangle {
+            property <bool> live: root.drag-idx == ci;
+            width: (live ? root.live-w : el.w) * stage.width;
+            height: (live ? root.live-h : el.h) * stage.height;
+            x: (live ? root.live-x : el.x) * stage.width - self.width / 2;
+            y: (live ? root.live-y : el.y) * stage.height - self.height / 2;
+
+            // Contenido (la opacidad del elemento no debe afectar al marco ni a las asas)
+            Rectangle {
+                width: 100%;
+                height: 100%;
+                opacity: Math.clamp(el.opacity, 0.0, 1.0);
+
+            if el.type == 1 && el.has-image : Image {
+                width: 100%;
+                height: 100%;
+                source: el.image;
+                image-fit: el.image-fit == 1 ? cover : (el.image-fit == 2 ? fill : contain);
+            }
+            if el.type == 0 : Text {
+                width: 100%;
+                height: 100%;
+                text: el.text;
+                color: el.text-color;
+                font-size: Math.max(6px, el.font-size * (stage.width / 1920px) * 1px);
+                font-weight: el.bold ? 800 : 500;
+                horizontal-alignment: el.align == 0 ? left : (el.align == 2 ? right : center);
+                vertical-alignment: center;
+                wrap: word-wrap;
+                overflow: clip;
+            }
+            if el.type == 2 : Text {
+                width: 100%;
+                height: 100%;
+                text: el.clock-text;
+                color: el.text-color;
+                font-size: Math.max(8px, el.font-size * (stage.width / 1920px) * 1px);
+                font-weight: el.bold ? 800 : 600;
+                horizontal-alignment: el.align == 0 ? left : (el.align == 2 ? right : center);
+                vertical-alignment: center;
+                overflow: clip;
+            }
+            }
+
+            // Marco de selección (coincide exactamente con la caja del elemento)
+            Rectangle {
+                width: 100%;
+                height: 100%;
+                background: transparent;
+                border-width: root.selected == ci ? 1.5px : (body.has-hover ? 1px : 0px);
+                border-color: el.locked ? Theme.stage-amber : #38bdf8;
+            }
+
+            // Cuerpo: seleccionar y mover. El desfase de agarre se fija al empezar a arrastrar.
+            body := TouchArea {
+                mouse-cursor: root.drag-idx == ci ? MouseCursor.grabbing
+                    : (el.locked ? MouseCursor.default : (root.selected == ci ? MouseCursor.move : MouseCursor.pointer));
+                pointer-event(ev) => {
+                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                        keys.focus();
+                        if (root.selected != ci) { root.select(ci); }
+                    } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                        root.end-drag();
+                    }
+                }
+                moved => {
+                    if (self.pressed && !el.locked) {
+                        if (root.drag-idx != ci) {
+                            if (Math.abs(self.mouse-x - self.pressed-x) < 3px && Math.abs(self.mouse-y - self.pressed-y) < 3px) {
+                                return;
+                            }
+                            root.begin-move(ci, el.x, el.y, el.w, el.h,
+                                (el-rect.x + self.pressed-x) / stage.width,
+                                (el-rect.y + self.pressed-y) / stage.height);
+                        }
+                        root.do-move((el-rect.x + self.mouse-x) / stage.width, (el-rect.y + self.mouse-y) / stage.height);
+                    }
+                }
+            }
+
+            // Candado
+            if root.selected == ci && el.locked : Image {
+                source: @image-url("icons/lock.svg");
+                x: 4px; y: 4px; width: 12px; height: 12px;
+                colorize: Theme.stage-amber;
+            }
+
+            // Etiqueta con medidas durante el gesto
+            if live : Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: parent.height + 6px;
+                width: lbl.preferred-width + 14px;
+                height: 18px;
+                border-radius: 9px;
+                background: #000000cc;
+                lbl := Text {
+                    text: root.s-kind < 0
+                        ? Math.round(root.live-x * 100) + "%, " + Math.round(root.live-y * 100) + "%"
+                        : Math.round(root.live-w * 100) + " × " + Math.round(root.live-h * 100) + " %";
+                    color: #ffffff;
+                    font-size: 10px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            // Asas de redimensionado (4 esquinas + 4 lados)
+            if root.selected == ci && !el.locked : Rectangle {
+                width: parent.width;
+                height: parent.height;
+                for k in [0, 1, 2, 3, 4, 5, 6, 7] : OvHandle {
+                    kind: k;
+                    ox: el-rect.x;
+                    oy: el-rect.y;
+                    visible: (k == 0 || k == 2 || k == 4 || k == 6) || (k == 1 || k == 5 ? el-rect.width > 56px : el-rect.height > 44px);
+                    x: (k == 0 || k == 6 || k == 7) ? -self.width / 2 : ((k == 1 || k == 5) ? (parent.width - self.width) / 2 : parent.width - self.width / 2);
+                    y: (k == 0 || k == 1 || k == 2) ? -self.height / 2 : ((k == 3 || k == 7) ? (parent.height - self.height) / 2 : parent.height - self.height / 2);
+                    begin(sx, sy, shift) => {
+                        // Las imágenes conservan proporción por defecto; Mayús invierte el comportamiento.
+                        root.begin-resize(ci, k, el.x, el.y, el.w, el.h, sx / stage.width, sy / stage.height, (el.type == 1) != shift);
+                    }
+                    drag(sx, sy, shift) => {
+                        root.do-resize(sx / stage.width, sy / stage.height, shift);
+                    }
+                    finish() => { root.end-drag(); }
+                }
+            }
+        }
+    }
+}
+
+// Campo numérico compacto con pasos ‹ ›. `value` y lo que emite `edited` están en las mismas unidades.
+export component OvNumField inherits Rectangle {
+    in property <string> label;
+    in property <float> value: 0;
+    in property <float> step: 1;
+    in property <float> min-value: 0;
+    in property <float> max-value: 100;
+    in property <bool> enabled: true;
+    callback edited(float);
+
+    height: 30px;
+    border-radius: Theme.radius-sm;
+    background: Theme.bg-input;
+    border-width: 1px;
+    border-color: field.has-focus ? Theme.border-accent : Theme.border-subtle;
+    opacity: root.enabled ? 1.0 : 0.5;
+
+    function show() { field.text = "" + Math.round(root.value * 10) / 10; }
+    function apply() {
+        if (field.text.is-float()) {
+            root.edited(Math.clamp(field.text.to-float(), root.min-value, root.max-value));
+        }
+        root.show();
+    }
+    init => { root.show(); }
+    changed value => { if (!field.has-focus) { root.show(); } }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 2px;
+        spacing: 3px;
+        Text {
+            text: root.label;
+            color: Theme.text-muted;
+            font-size: 10px;
+            font-weight: 800;
+            vertical-alignment: center;
+            width: 13px;
+        }
+        field := TextInput {
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            color: Theme.text-primary;
+            font-size: 12px;
+            single-line: true;
+            enabled: root.enabled;
+            accepted => { root.apply(); }
+            changed has-focus => { if (!self.has-focus) { root.apply(); } }
+        }
+        Rectangle {
+            width: 16px;
+            background: dec-ta.has-hover ? Theme.bg-surface-hover : transparent;
+            border-radius: 3px;
+            Image {
+                source: @image-url("icons/chevron-left.svg");
+                width: 10px; height: 10px;
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                colorize: Theme.text-secondary;
+            }
+            dec-ta := TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: pointer;
+                clicked => { root.edited(Math.clamp(root.value - root.step, root.min-value, root.max-value)); }
+            }
+        }
+        Rectangle {
+            width: 16px;
+            background: inc-ta.has-hover ? Theme.bg-surface-hover : transparent;
+            border-radius: 3px;
+            Image {
+                source: @image-url("icons/chevron-right.svg");
+                width: 10px; height: 10px;
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                colorize: Theme.text-secondary;
+            }
+            inc-ta := TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: pointer;
+                clicked => { root.edited(Math.clamp(root.value + root.step, root.min-value, root.max-value)); }
+            }
+        }
+    }
+}
+
+// Paleta rápida de colores de texto
+export component OvSwatches inherits HorizontalLayout {
+    in property <color> current: #ffffff;
+    callback picked(int, int, int);   // RGB 0..255
+    spacing: 5px;
+    for c in [
+        { r: 255, g: 255, b: 255 }, { r: 251, g: 191, b: 36 }, { r: 56, g: 189, b: 248 },
+        { r: 34, g: 197, b: 94 }, { r: 239, g: 68, b: 68 }, { r: 167, g: 139, b: 250 },
+        { r: 244, g: 114, b: 182 }, { r: 10, g: 10, b: 12 },
+    ] : Rectangle {
+        height: 24px;
+        horizontal-stretch: 1;
+        border-radius: 5px;
+        background: rgb(c.r, c.g, c.b);
+        border-width: root.current == rgb(c.r, c.g, c.b) ? 2px : 1px;
+        border-color: root.current == rgb(c.r, c.g, c.b) ? Theme.accent-strong : Theme.border-medium;
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.picked(c.r, c.g, c.b); }
+        }
+    }
+}

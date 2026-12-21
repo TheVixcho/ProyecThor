@@ -14,6 +14,8 @@ export struct OverlayElementItem {
     has-image: bool,
     opacity: float,
     clock-text: string,  // texto ya formateado para elementos tipo reloj/timer
+    image-fit: int,      // imagen: 0=contener, 1=cubrir (recorta), 2=estirar
+    locked: bool,        // bloqueado en el editor (no se mueve ni se redimensiona)
 }
 
 export component StyledTextBlock inherits Rectangle {
@@ -301,14 +303,14 @@ export component OverlayCanvasView inherits Rectangle {
         y: el.y * root.container-h - self.height / 2;
         width: el.w * root.container-w;
         height: el.h * root.container-h;
+        opacity: Math.clamp(el.opacity, 0.0, 1.0);   // vale para imagen, texto y reloj
 
         // Imagen PNG
         if el.type == 1 && el.has-image : Image {
             width: 100%;
             height: 100%;
             source: el.image;
-            image-fit: contain;
-            opacity: Math.clamp(el.opacity, 0.0, 1.0);
+            image-fit: el.image-fit == 1 ? cover : (el.image-fit == 2 ? fill : contain);
         }
 
         // Texto

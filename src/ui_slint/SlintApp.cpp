@@ -545,6 +545,7 @@ SlintApp::SlintApp()
     , m_ActiveLayersModel(std::make_shared<slint::VectorModel<ActiveLayerItem>>())
     , m_OvCanvasModel(std::make_shared<slint::VectorModel<OverlayElementItem>>())
     , m_ProjOvCanvasModel(std::make_shared<slint::VectorModel<OverlayElementItem>>())
+    , m_PreviewOvCanvasModel(std::make_shared<slint::VectorModel<OverlayElementItem>>())
     , m_ScreenMatrixModel(std::make_shared<slint::VectorModel<ScreenMatrixItem>>())
     , m_MusicLiveWaveModel(std::make_shared<slint::VectorModel<float>>())
     , m_MusicTrackWaveModel(std::make_shared<slint::VectorModel<float>>())
@@ -2398,58 +2399,77 @@ void SlintApp::BindCallbacks() {
         m_EditingOverlay.name = std::string(s);
         m_Main->set_ov_canvas_dirty(true);
     });
-    m_Main->on_ov_sel_text_changed([this](slint::SharedString s) {
+    m_Main->on_ov_canvas_undo([this]() { OvCanvasUndo(); });
+    m_Main->on_ov_canvas_send_edge([this](int idx, bool front) { OvCanvasSendToEdge(idx, front); });
+    m_Main->on_ov_canvas_fit_box([this](int idx) { OvCanvasFitBoxToImage(idx); });
+    // Edita una propiedad del elemento seleccionado: instantánea (agrupada por clave) + solo su fila.
+    auto editSel = [this](const char* undoKey, auto&& fn) {
         int i = m_Main->get_ov_canvas_selected();
-        if (i >= 0 && i < static_cast<int>(m_EditingOverlay.elements.size())) {
-            m_EditingOverlay.elements[i].text = std::string(s);
-            RefreshOvCanvasModel();
-        }
+        if (i < 0 || i >= static_cast<int>(m_EditingOverlay.elements.size())) return;
+        auto& e = m_EditingOverlay.elements[i];
+        OvPushUndo(undoKey);
+        fn(e);
+        UpdateOvRow(i);
+    };
+    m_Main->on_ov_sel_text_changed([editSel](slint::SharedString s) {
+        editSel("text", [&](OverlayElement& e) { e.text = std::string(s); });
     });
-    m_Main->on_ov_sel_font_size_changed([this](float v) {
-        int i = m_Main->get_ov_canvas_selected();
-        if (i >= 0 && i < static_cast<int>(m_EditingOverlay.elements.size())) {
-            m_EditingOverlay.elements[i].fontSize = v;
-            RefreshOvCanvasModel();
-        }
+    m_Main->on_ov_sel_font_size_changed([editSel](float v) {
+        editSel("fsize", [&](OverlayElement& e) { e.fontSize = std::clamp(v, 6.0f, 400.0f); });
     });
-    m_Main->on_ov_sel_align_changed([this](int a) {
-        int i = m_Main->get_ov_canvas_selected();
-        if (i >= 0 && i < static_cast<int>(m_EditingOverlay.elements.size())) {
-            m_EditingOverlay.elements[i].align = std::clamp(a, 0, 2);
-            m_Main->set_ov_sel_align(a);
-            RefreshOvCanvasModel();
-        }
+    m_Main->on_ov_sel_align_changed([this, editSel](int a) {
+        editSel("align", [&](OverlayElement& e) { e.align = std::clamp(a, 0, 2); });
+        m_Main->set_ov_sel_align(std::clamp(a, 0, 2));
     });
-    m_Main->on_ov_sel_bold_toggled([this](bool b) {
-        int i = m_Main->get_ov_canvas_selected();
-        if (i >= 0 && i < static_cast<int>(m_EditingOverlay.elements.size())) {
-            m_EditingOverlay.elements[i].bold = b;
-            m_Main->set_ov_sel_bold(b);
-            RefreshOvCanvasModel();
-        }
+    m_Main->on_ov_sel_bold_toggled([this, editSel](bool b) {
+        editSel("bold", [&](OverlayElement& e) { e.bold = b; });
+        m_Main->set_ov_sel_bold(b);
     });
-    m_Main->on_ov_sel_opacity_changed([this](float v) {
-        int i = m_Main->get_ov_canvas_selected();
-        if (i >= 0 && i < static_cast<int>(m_EditingOverlay.elements.size())) {
-            m_EditingOverlay.elements[i].opacity = v;
-            RefreshOvCanvasModel();
-        }
+    m_Main->on_ov_sel_opacity_changed([editSel](float v) {
+        editSel("opacity", [&](OverlayElement& e) { e.opacity = std::clamp(v, 0.0f, 1.0f); });
     });
-    m_Main->on_ov_sel_clock_mode_changed([this](int m) {
-        int i = m_Main->get_ov_canvas_selected();
-        if (i >= 0 && i < static_cast<int>(m_EditingOverlay.elements.size())) {
-            m_EditingOverlay.elements[i].clockMode = std::clamp(m, 0, 2);
-            m_Main->set_ov_sel_clock_mode(m);
-            RefreshOvCanvasModel();
-        }
+    m_Main->on_ov_sel_clock_mode_changed([this, editSel](int m) {
+        editSel(nullptr, [&](OverlayElement& e) {
+            e.clockMode = std::clamp(m, 0, 2);
+            e.currentSec = (e.clockMode == 1) ? e.initialSec : 0;
+            e.timerRunning = true;
+        });
+        m_Main->set_ov_sel_clock_mode(std::clamp(m, 0, 2));
     });
-    m_Main->on_ov_sel_color_changed([this](int r, int g, int b) {
+    m_Main->on_ov_sel_time_format_changed([this, editSel](int f) {
+        editSel(nullptr, [&](OverlayElement& e) { e.timeFormat = std::clamp(f, 0, 4); });
+        m_Main->set_ov_sel_time_format(std::clamp(f, 0, 4));
+    });
+    m_Main->on_ov_sel_initial_min_changed([this, editSel](int mins) {
+        const int mm = std::clamp(mins, 1, 600);
+        editSel("initmin", [&](OverlayElement& e) {
+            e.initialSec = mm * 60;
+            e.currentSec = (e.clockMode == 1) ? e.initialSec : 0;
+        });
+        m_Main->set_ov_sel_initial_min(mm);
+    });
+    m_Main->on_ov_sel_fit_changed([this, editSel](int f) {
+        editSel(nullptr, [&](OverlayElement& e) { e.imageFit = std::clamp(f, 0, 2); });
+        m_Main->set_ov_sel_fit(std::clamp(f, 0, 2));
+    });
+    m_Main->on_ov_sel_lock_toggled([this](bool lk) {
+        int i = m_Main->get_ov_canvas_selected();
+        if (i < 0 || i >= static_cast<int>(m_EditingOverlay.elements.size())) return;
+        OvPushUndo(nullptr);
+        m_EditingOverlay.elements[i].locked = lk;
+        UpdateOvRow(i);
+        m_Main->set_ov_sel_locked(lk);
+    });
+    m_Main->on_ov_sel_color_changed([this, editSel](int r, int g, int b) {
+        editSel("color", [&](OverlayElement& e) {
+            e.textR = static_cast<uint8_t>(std::clamp(r, 0, 255));
+            e.textG = static_cast<uint8_t>(std::clamp(g, 0, 255));
+            e.textB = static_cast<uint8_t>(std::clamp(b, 0, 255));
+        });
         int i = m_Main->get_ov_canvas_selected();
         if (i >= 0 && i < static_cast<int>(m_EditingOverlay.elements.size())) {
-            auto& e = m_EditingOverlay.elements[i];
-            e.textR = static_cast<uint8_t>(r); e.textG = static_cast<uint8_t>(g); e.textB = static_cast<uint8_t>(b);
+            const auto& e = m_EditingOverlay.elements[i];
             m_Main->set_ov_sel_color(slint::Color::from_rgb_uint8(e.textR, e.textG, e.textB));
-            RefreshOvCanvasModel();
         }
     });
     m_Main->on_select_output_target([this](int mode) {
@@ -6672,7 +6692,7 @@ void SlintApp::OnTick() {
         }
         // Refrescar el lienzo del editor si está abierto, para ver el conteo en vivo.
         if (m_ActiveTab == 15 && !m_EditingOverlay.elements.empty()) {
-            FillOvElementModel(m_OvCanvasModel, m_EditingOverlay);
+            RefreshOvClockRows();   // solo relojes: reconstruir el modelo cada segundo rompía el arrastre
         }
         if (m_InspectedScreenIdx >= 0 && m_InspectedScreenIdx < static_cast<int>(m_Screens.size()) &&
             m_Screens[m_InspectedScreenIdx].hasCustomOverlay) {
@@ -9666,6 +9686,17 @@ std::string SlintApp::FormatOverlayClockText(const CustomOverlayConfig& cfg) con
     return std::string(buf);
 }
 
+// Un overlay de canvas (con elementos) NO es un overlay clásico: el reloj/título/subtítulo clásicos
+// (showClock=true por defecto) se dibujarían ADEMÁS de los elementos (p. ej. reloj sobre una imagen).
+template <class Cfg>
+static void NormalizeCanvasOverlay(Cfg& c) {
+    if (c.elements.empty()) return;
+    c.showClock = false;
+    c.timerRunning = false;
+    c.titleText.clear();
+    c.subText.clear();
+}
+
 void SlintApp::LoadCustomOverlaysFromDisk() {
     m_CustomOverlays.clear();
     fs::path dir(ProyecThor::OverlaysPath());
@@ -9802,6 +9833,8 @@ void SlintApp::LoadCustomOverlaysFromDisk() {
                     e.bold     = je.value("bold", true);
                     e.imagePath= je.value("imagePath", std::string());
                     e.opacity  = std::clamp(je.value("opacity", 1.0f), 0.0f, 1.0f);
+                    e.imageFit = std::clamp(je.value("imageFit", 0), 0, 2);
+                    e.locked   = je.value("locked", false);
                     e.clockMode  = std::clamp(je.value("clockMode", 0), 0, 2);
                     e.timeFormat = std::clamp(je.value("timeFormat", 0), 0, 4);
                     e.initialSec = std::max(0, je.value("initialSec", 300));
@@ -9810,6 +9843,7 @@ void SlintApp::LoadCustomOverlaysFromDisk() {
                     ov.elements.push_back(std::move(e));
                 }
             }
+            NormalizeCanvasOverlay(ov);
             m_CustomOverlays.push_back(std::move(ov));
         } catch (...) {}
     }
@@ -9880,6 +9914,8 @@ bool SlintApp::SaveCustomOverlayToDisk(CustomOverlayConfig& cfg) {
         je["bold"]     = e.bold;
         je["imagePath"]= e.imagePath;
         je["opacity"]  = e.opacity;
+        je["imageFit"] = e.imageFit;
+        je["locked"]   = e.locked;
         je["clockMode"]  = e.clockMode;
         je["timeFormat"] = e.timeFormat;
         je["initialSec"] = e.initialSec;
@@ -10192,6 +10228,7 @@ void SlintApp::RefreshOverlayLayers() {
     const std::string activeCovName = covLive ? m_Screens[refScr].customOverlay.name : "";
 
     auto modeTag = [](const CustomOverlayConfig& ov) -> std::string {
+        if (!ov.elements.empty()) return "Canvas";
         if (!ov.showClock) return "Texto / Pleca";
         if (ov.clockMode == 1) {
             int rem = ov.initialSec % 60;
@@ -13882,6 +13919,9 @@ void SlintApp::SyncInspectedScreenToPreview() {
     m_Main->set_preview_clock_text(slint::SharedString(clk));
 
     m_Main->set_preview_ov_active(sc.hasCustomOverlay);
+    static const CustomOverlayConfig kNoOverlay{};
+    FillOvElementModel(m_PreviewOvCanvasModel, sc.hasCustomOverlay ? cov : kNoOverlay);
+    m_Main->set_preview_ov_canvas_elements(m_PreviewOvCanvasModel);
     m_Main->set_preview_ov_show_clock(cov.showClock);
     m_Main->set_preview_ov_clock_text(slint::SharedString(clk));
     m_Main->set_preview_ov_title(slint::SharedString(cov.titleText));
@@ -14313,6 +14353,8 @@ void SlintApp::FillOvElementModel(std::shared_ptr<slint::VectorModel<OverlayElem
         it.align      = e.align;
         it.bold       = e.bold;
         it.opacity    = e.opacity;
+        it.image_fit  = e.imageFit;
+        it.locked     = e.locked;
         it.has_image  = false;
         if (e.type == 1 && !e.imagePath.empty()) {
             it.image = slint::Image::load_from_path(slint::SharedString(e.imagePath));
@@ -14334,8 +14376,90 @@ void SlintApp::FillOvElementModel(std::shared_ptr<slint::VectorModel<OverlayElem
 void SlintApp::RefreshOvCanvasModel() {
     FillOvElementModel(m_OvCanvasModel, m_EditingOverlay);
     m_Main->set_ov_canvas_name(slint::SharedString(m_EditingOverlay.name));
-    m_Main->set_ov_canvas_dirty(true);
+    m_Main->set_ov_canvas_saved_count(static_cast<int>(m_CustomOverlays.size()));
+    m_Main->set_ov_canvas_editing_idx(m_EditingOverlayIdx);
+    m_Main->set_ov_canvas_can_undo(!m_OvUndo.empty());
     PushOvSelectedToUi();
+}
+
+// Instantánea para "Deshacer". Con clave, las ediciones seguidas de la misma propiedad
+// (sliders, flechas del teclado) se agrupan en una sola entrada. Marca el overlay como modificado.
+void SlintApp::OvPushUndo(const char* key) {
+    const auto now = std::chrono::steady_clock::now();
+    const bool coalesce = key && !m_OvUndoKey.empty() && m_OvUndoKey == key &&
+                          (now - m_OvUndoTime) < std::chrono::milliseconds(900);
+    m_OvUndoTime = now;
+    m_OvUndoKey  = key ? key : "";
+    if (!coalesce) {
+        m_OvUndo.push_back(m_EditingOverlay.elements);
+        if (m_OvUndo.size() > 50) m_OvUndo.erase(m_OvUndo.begin());
+    }
+    m_Main->set_ov_canvas_dirty(true);
+    m_Main->set_ov_canvas_can_undo(true);
+}
+
+void SlintApp::OvCanvasUndo() {
+    if (m_OvUndo.empty()) return;
+    m_EditingOverlay.elements = std::move(m_OvUndo.back());
+    m_OvUndo.pop_back();
+    m_OvUndoKey.clear();
+    int sel = m_Main->get_ov_canvas_selected();
+    if (sel >= static_cast<int>(m_EditingOverlay.elements.size())) m_Main->set_ov_canvas_selected(-1);
+    RefreshOvCanvasModel();
+    m_Main->set_ov_canvas_dirty(true);
+}
+
+// Actualiza una sola fila del modelo del lienzo (no reconstruye ni recarga la imagen del disco).
+void SlintApp::UpdateOvRow(int idx) {
+    if (idx < 0 || idx >= static_cast<int>(m_EditingOverlay.elements.size())) return;
+    if (idx >= static_cast<int>(m_OvCanvasModel->row_count())) return;
+    auto row = m_OvCanvasModel->row_data(idx);
+    if (!row) return;
+    const auto& e = m_EditingOverlay.elements[idx];
+    OverlayElementItem it = *row;
+    it.type       = e.type;
+    it.x = e.x; it.y = e.y; it.w = e.w; it.h = e.h;
+    it.text       = slint::SharedString(e.text);
+    it.font_size  = e.fontSize;
+    it.text_color = slint::Color::from_rgb_uint8(e.textR, e.textG, e.textB);
+    it.align      = e.align;
+    it.bold       = e.bold;
+    it.opacity    = e.opacity;
+    it.image_fit  = e.imageFit;
+    it.locked     = e.locked;
+    if (e.type == 2) {
+        CustomOverlayConfig tmp;
+        tmp.showClock  = true;
+        tmp.clockMode  = e.clockMode;
+        tmp.timeFormat = e.timeFormat;
+        tmp.initialSec = e.initialSec;
+        tmp.currentSec = e.currentSec;
+        it.clock_text  = slint::SharedString(FormatOverlayClockText(tmp));
+    }
+    m_OvCanvasModel->set_row_data(idx, it);
+}
+
+// Tick de 1 s: solo refresca el texto de los relojes del lienzo (sin tocar el resto de filas,
+// para no interrumpir un arrastre en curso ni recargar imágenes).
+void SlintApp::RefreshOvClockRows() {
+    const int n = std::min(static_cast<int>(m_EditingOverlay.elements.size()),
+                           static_cast<int>(m_OvCanvasModel->row_count()));
+    for (int i = 0; i < n; ++i) {
+        const auto& e = m_EditingOverlay.elements[i];
+        if (e.type != 2) continue;
+        auto row = m_OvCanvasModel->row_data(i);
+        if (!row) continue;
+        CustomOverlayConfig tmp;
+        tmp.showClock  = true;
+        tmp.clockMode  = e.clockMode;
+        tmp.timeFormat = e.timeFormat;
+        tmp.initialSec = e.initialSec;
+        tmp.currentSec = e.currentSec;
+        slint::SharedString txt(FormatOverlayClockText(tmp));
+        if (row->clock_text == txt) continue;
+        row->clock_text = txt;
+        m_OvCanvasModel->set_row_data(i, *row);
+    }
 }
 
 void SlintApp::PushOvSelectedToUi() {
@@ -14352,17 +14476,47 @@ void SlintApp::PushOvSelectedToUi() {
     m_Main->set_ov_sel_bold(e.bold);
     m_Main->set_ov_sel_opacity(e.opacity);
     m_Main->set_ov_sel_clock_mode(e.clockMode);
+    m_Main->set_ov_sel_time_format(e.timeFormat);
+    m_Main->set_ov_sel_initial_min(std::max(1, e.initialSec / 60));
+    m_Main->set_ov_sel_fit(e.imageFit);
+    m_Main->set_ov_sel_locked(e.locked);
     m_Main->set_ov_sel_color(slint::Color::from_rgb_uint8(e.textR, e.textG, e.textB));
+    std::string imgName;
+    if (e.type == 1 && !e.imagePath.empty()) {
+        std::error_code ec;
+        imgName = PathToUtf8(fs::path(e.imagePath).filename());
+    }
+    m_Main->set_ov_sel_image_name(slint::SharedString(imgName));
+}
+
+// Nombre único entre los overlays guardados ("Nombre", "Nombre (2)", ...).
+std::string SlintApp::UniqueOverlayName(const std::string& base, int ignoreIdx) const {
+    auto taken = [&](const std::string& n) {
+        for (int i = 0; i < static_cast<int>(m_CustomOverlays.size()); ++i) {
+            if (i == ignoreIdx) continue;
+            if (m_CustomOverlays[i].name == n) return true;
+        }
+        return false;
+    };
+    if (!taken(base)) return base;
+    for (int n = 2; n < 1000; ++n) {
+        std::string cand = base + " (" + std::to_string(n) + ")";
+        if (!taken(cand)) return cand;
+    }
+    return base;
 }
 
 void SlintApp::OvCanvasNew() {
     m_EditingOverlay = CustomOverlayConfig{};
-    m_EditingOverlay.name = "Nuevo Overlay " + std::to_string(m_CustomOverlays.size() + 1);
+    m_EditingOverlay.name = UniqueOverlayName("Nuevo Overlay", -1);
     m_EditingOverlay.path.clear();
     m_EditingOverlay.id.clear();
     m_EditingOverlay.elements.clear();
+    m_EditingOverlay.showClock = false;   // lienzo vacío: sin reloj clásico implícito
     m_EditingOverlayIdx = -1;
+    m_OvUndo.clear(); m_OvUndoKey.clear();
     m_Main->set_ov_canvas_selected(-1);
+    m_Main->set_ov_canvas_dirty(false);
     RefreshOvCanvasModel();
 }
 
@@ -14370,6 +14524,7 @@ void SlintApp::OvCanvasOpen(int overlayIdx) {
     if (overlayIdx < 0 || overlayIdx >= static_cast<int>(m_CustomOverlays.size())) return;
     m_EditingOverlay = m_CustomOverlays[overlayIdx];
     m_EditingOverlayIdx = overlayIdx;
+    m_OvUndo.clear(); m_OvUndoKey.clear();
     if (m_EditingOverlay.elements.empty()) {
         if (m_EditingOverlay.showClock) {
             OverlayElement e;
@@ -14391,11 +14546,15 @@ void SlintApp::OvCanvasOpen(int overlayIdx) {
         }
     }
     m_Main->set_ov_canvas_selected(-1);
+    m_Main->set_ov_canvas_dirty(false);
     RefreshOvCanvasModel();
 }
 
 void SlintApp::OvCanvasSave() {
     if (m_EditingOverlay.name.empty()) m_EditingOverlay.name = "Overlay Sin Título";
+    // Nombre único: no dejar dos overlays guardados con el mismo nombre.
+    m_EditingOverlay.name = UniqueOverlayName(m_EditingOverlay.name, m_EditingOverlayIdx);
+    NormalizeCanvasOverlay(m_EditingOverlay);
     SaveCustomOverlayToDisk(m_EditingOverlay);
     if (m_EditingOverlayIdx >= 0 && m_EditingOverlayIdx < static_cast<int>(m_CustomOverlays.size())) {
         m_CustomOverlays[m_EditingOverlayIdx] = m_EditingOverlay;
@@ -14403,11 +14562,20 @@ void SlintApp::OvCanvasSave() {
         m_CustomOverlays.push_back(m_EditingOverlay);
         m_EditingOverlayIdx = static_cast<int>(m_CustomOverlays.size()) - 1;
     }
+    // Pantallas que ya proyectan este overlay: actualizar a la versión guardada.
+    for (auto& sc : m_Screens) {
+        if (sc.hasCustomOverlay && !m_EditingOverlay.path.empty() && sc.customOverlay.path == m_EditingOverlay.path)
+            sc.customOverlay = m_EditingOverlay;
+    }
     RefreshOverlayLayers();
+    m_Main->set_ov_canvas_name(slint::SharedString(m_EditingOverlay.name));
+    m_Main->set_ov_canvas_saved_count(static_cast<int>(m_CustomOverlays.size()));
+    m_Main->set_ov_canvas_editing_idx(m_EditingOverlayIdx);
     m_Main->set_ov_canvas_dirty(false);
 }
 
 void SlintApp::OvCanvasAddText() {
+    OvPushUndo(nullptr);
     OverlayElement e;
     e.type = 0;
     e.text = "Texto";
@@ -14419,6 +14587,7 @@ void SlintApp::OvCanvasAddText() {
 }
 
 void SlintApp::OvCanvasAddClock() {
+    OvPushUndo(nullptr);
     OverlayElement e;
     e.type = 2;
     e.x = 0.85f; e.y = 0.1f; e.w = 0.22f; e.h = 0.1f;
@@ -14450,10 +14619,20 @@ void SlintApp::OvCanvasAddImage() {
         std::string path = sel;
         slint::invoke_from_event_loop([this, aliveFlag, path]() {
             if (!aliveFlag || !aliveFlag->load(std::memory_order_acquire)) return;
+            OvPushUndo(nullptr);
             OverlayElement e;
             e.type = 1;
             e.imagePath = path;
             e.x = 0.5f; e.y = 0.5f; e.w = 0.4f; e.h = 0.4f;
+            // Caja con la proporción real de la imagen (el marco de selección coincide con la imagen).
+            auto img = slint::Image::load_from_path(slint::SharedString(path));
+            auto sz = img.size();
+            if (sz.width > 0 && sz.height > 0) {
+                const float ar = static_cast<float>(sz.width) / static_cast<float>(sz.height);   // ancho/alto en px
+                const float k  = 16.0f / 9.0f;                                                    // lienzo 16:9
+                e.w = std::min(0.4f, 0.6f * ar / k);
+                e.h = e.w * k / ar;
+            }
             m_EditingOverlay.elements.push_back(e);
             m_Main->set_ov_canvas_selected(static_cast<int>(m_EditingOverlay.elements.size()) - 1);
             RefreshOvCanvasModel();
@@ -14461,8 +14640,29 @@ void SlintApp::OvCanvasAddImage() {
     }).detach();
 }
 
+void SlintApp::OvCanvasFitBoxToImage(int idx) {
+    if (idx < 0 || idx >= static_cast<int>(m_EditingOverlay.elements.size())) return;
+    auto& e = m_EditingOverlay.elements[idx];
+    if (e.type != 1 || e.imagePath.empty()) return;
+    auto img = slint::Image::load_from_path(slint::SharedString(e.imagePath));
+    auto sz = img.size();
+    if (sz.width <= 0 || sz.height <= 0) return;
+    OvPushUndo(nullptr);
+    const float ar = static_cast<float>(sz.width) / static_cast<float>(sz.height);
+    const float k  = 16.0f / 9.0f;
+    float w = e.w;
+    float h = w * k / ar;
+    if (h > 1.0f) { h = 1.0f; w = h * ar / k; }
+    e.w = std::clamp(w, 0.02f, 1.0f);
+    e.h = std::clamp(h, 0.02f, 1.0f);
+    e.x = std::clamp(e.x, e.w * 0.5f, 1.0f - e.w * 0.5f);
+    e.y = std::clamp(e.y, e.h * 0.5f, 1.0f - e.h * 0.5f);
+    UpdateOvRow(idx);
+}
+
 void SlintApp::OvCanvasDeleteElement(int idx) {
     if (idx < 0 || idx >= static_cast<int>(m_EditingOverlay.elements.size())) return;
+    OvPushUndo(nullptr);
     m_EditingOverlay.elements.erase(m_EditingOverlay.elements.begin() + idx);
     m_Main->set_ov_canvas_selected(-1);
     RefreshOvCanvasModel();
@@ -14470,9 +14670,11 @@ void SlintApp::OvCanvasDeleteElement(int idx) {
 
 void SlintApp::OvCanvasDuplicateElement(int idx) {
     if (idx < 0 || idx >= static_cast<int>(m_EditingOverlay.elements.size())) return;
+    OvPushUndo(nullptr);
     OverlayElement e = m_EditingOverlay.elements[idx];
-    e.x = std::clamp(e.x + 0.03f, 0.0f, 1.0f);
-    e.y = std::clamp(e.y + 0.03f, 0.0f, 1.0f);
+    e.x = std::clamp(e.x + 0.03f, e.w * 0.5f, 1.0f - e.w * 0.5f);
+    e.y = std::clamp(e.y + 0.03f, e.h * 0.5f, 1.0f - e.h * 0.5f);
+    e.locked = false;
     m_EditingOverlay.elements.insert(m_EditingOverlay.elements.begin() + idx + 1, e);
     m_Main->set_ov_canvas_selected(idx + 1);
     RefreshOvCanvasModel();
@@ -14483,26 +14685,40 @@ void SlintApp::OvCanvasMoveElementZ(int idx, int dir) {
     if (idx < 0 || idx >= n) return;
     int target = (dir < 0) ? idx + 1 : idx - 1;
     if (target < 0 || target >= n) return;
+    OvPushUndo(nullptr);
     std::swap(m_EditingOverlay.elements[idx], m_EditingOverlay.elements[target]);
     m_Main->set_ov_canvas_selected(target);
     RefreshOvCanvasModel();
 }
 
+// Traer al frente (último de la lista) / enviar al fondo (primero).
+void SlintApp::OvCanvasSendToEdge(int idx, bool toFront) {
+    int n = static_cast<int>(m_EditingOverlay.elements.size());
+    if (idx < 0 || idx >= n) return;
+    if ((toFront && idx == n - 1) || (!toFront && idx == 0)) return;
+    OvPushUndo(nullptr);
+    OverlayElement e = std::move(m_EditingOverlay.elements[idx]);
+    m_EditingOverlay.elements.erase(m_EditingOverlay.elements.begin() + idx);
+    int target = toFront ? n - 1 : 0;
+    m_EditingOverlay.elements.insert(m_EditingOverlay.elements.begin() + target, std::move(e));
+    m_Main->set_ov_canvas_selected(target);
+    RefreshOvCanvasModel();
+}
+
+// Geometría normalizada: (x,y) = centro, (w,h) = tamaño. Se mantiene siempre dentro del lienzo.
 void SlintApp::OvCanvasSetGeometry(int idx, float x, float y, float w, float h) {
     if (idx < 0 || idx >= static_cast<int>(m_EditingOverlay.elements.size())) return;
     auto& e = m_EditingOverlay.elements[idx];
-    e.x = std::clamp(x, 0.0f, 1.0f);
-    e.y = std::clamp(y, 0.0f, 1.0f);
-    e.w = std::clamp(w, 0.02f, 1.0f);
-    e.h = std::clamp(h, 0.02f, 1.0f);
-    // Actualiza SOLO la fila afectada (sin rebuild completo) para no romper el arrastre en curso.
-    if (idx < static_cast<int>(m_OvCanvasModel->row_count())) {
-        if (auto it = m_OvCanvasModel->row_data(idx)) {
-            it->x = e.x; it->y = e.y; it->w = e.w; it->h = e.h;
-            m_OvCanvasModel->set_row_data(idx, *it);
-        }
-    }
-    m_Main->set_ov_canvas_dirty(true);
+    if (e.locked) { UpdateOvRow(idx); return; }
+    const float nw = std::clamp(w, 0.02f, 1.0f);
+    const float nh = std::clamp(h, 0.02f, 1.0f);
+    const float nx = std::clamp(x, nw * 0.5f, 1.0f - nw * 0.5f);
+    const float ny = std::clamp(y, nh * 0.5f, 1.0f - nh * 0.5f);
+    if (std::fabs(nx - e.x) < 1e-5f && std::fabs(ny - e.y) < 1e-5f &&
+        std::fabs(nw - e.w) < 1e-5f && std::fabs(nh - e.h) < 1e-5f) return;
+    OvPushUndo("geo");
+    e.x = nx; e.y = ny; e.w = nw; e.h = nh;
+    UpdateOvRow(idx);   // solo la fila afectada
 }
 
 void SlintApp::OvCanvasProject() {
