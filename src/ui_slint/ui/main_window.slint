@@ -8140,469 +8140,424 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    // ── Mode 14: MATRIZ MULTI-PANTALLA Y SALAS (Control Independiente tipo ProPresenter) ──
+                    // ── Mode 14: PANTALLAS Y SALAS — monitorizar y crear salidas (no envía contenido al Preview) ──
                     if root.active-tab == 14 : VerticalLayout {
-                        spacing: 10px;
+                        spacing: 12px;
                         vertical-stretch: 1;
 
-                        // Top Routing & New Room Bar (clean studio style, no emojis)
-                        Rectangle {
-                            height: 48px;
-                            border-radius: Theme.radius-md;
-                            background: Theme.bg-surface-1;
-                            border-width: 1px;
-                            border-color: Theme.border-subtle;
+                        // Cabecera: título + descripción a la izquierda, crear sala a la derecha
+                        // (en paneles estrechos el campo baja a una segunda fila).
+                        scr-head := Rectangle {
+                            property <bool> wide: self.width >= 640px;
+                            height: self.wide ? 48px : 92px;
 
-                            HorizontalLayout {
-                                padding-left: 12px;
-                                padding-right: 12px;
-                                spacing: 8px;
-
+                            VerticalLayout {
+                                x: 0px;
+                                y: 0px;
+                                width: scr-head.wide ? parent.width - 340px : parent.width;
+                                height: 44px;
+                                spacing: 3px;
+                                alignment: center;
                                 Text {
-                                    text: @tr("DESTINO:");
-                                    color: Theme.text-muted;
-                                    font-size: 10px;
+                                    text: @tr("Pantallas y salas");
+                                    color: Theme.text-primary;
+                                    font-size: 17px;
                                     font-weight: 800;
-                                    vertical-alignment: center;
+                                    overflow: elide;
                                 }
+                                Text {
+                                    text: @tr("Monitorea y crea las salidas del proyector");
+                                    color: Theme.text-muted;
+                                    font-size: 11.5px;
+                                    overflow: elide;
+                                }
+                            }
 
-                                GlassButton {
-                                    label: @tr("Todas");
-                                    compact: true;
-                                    primary: root.output-target-mode == 0;
-                                    clicked => { root.select-output-target(0); }
-                                }
-                                GlassButton {
-                                    label: @tr("Público");
-                                    icon: @image-url("icons/tv.svg");
-                                    has-icon: true;
-                                    compact: true;
-                                    primary: root.output-target-mode == 1;
-                                    clicked => { root.select-output-target(1); }
-                                }
-                                GlassButton {
-                                    label: @tr("LAN");
-                                    icon: @image-url("icons/wifi.svg");
-                                    has-icon: true;
-                                    compact: true;
-                                    primary: root.output-target-mode == 2;
-                                    clicked => { root.select-output-target(2); }
-                                }
-                                GlassButton {
-                                    label: @tr("Stage");
-                                    icon: @image-url("icons/monitor.svg");
-                                    has-icon: true;
-                                    compact: true;
-                                    primary: root.output-target-mode == 3;
-                                    clicked => { root.select-output-target(3); }
-                                }
-
-                                Rectangle { horizontal-stretch: 1; }
-
-                                LineEdit {
-                                    width: 170px;
-                                    placeholder-text: @tr("Nueva sala (ej. Sala Niños)...");
-                                    text <=> root.new-room-name;
-                                    accepted(v) => {
-                                        if (v != "") {
-                                            root.create-extra-screen(v);
-                                            root.new-room-name = "";
+                            Rectangle {
+                                x: scr-head.wide ? parent.width - 320px : 0px;
+                                y: scr-head.wide ? 8px : 54px;
+                                width: scr-head.wide ? 320px : parent.width;
+                                height: 32px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    LineEdit {
+                                        horizontal-stretch: 1;
+                                        height: 32px;
+                                        placeholder-text: @tr("Nombre de la sala…");
+                                        text <=> root.new-room-name;
+                                        accepted(v) => {
+                                            if (v != "") {
+                                                root.create-extra-screen(v);
+                                                root.new-room-name = "";
+                                            }
                                         }
                                     }
-                                }
-                                GlassButton {
-                                    label: @tr("Nueva Sala");
-                                    icon: @image-url("icons/plus.svg");
-                                    has-icon: true;
-                                    compact: true;
-                                    primary: true;
-                                    clicked => {
-                                        if (root.new-room-name != "") {
+                                    GlassButton {
+                                        label: @tr("Nueva sala");
+                                        icon: @image-url("icons/plus.svg");
+                                        has-icon: true;
+                                        primary: true;
+                                        clicked => {
                                             root.create-extra-screen(root.new-room-name);
                                             root.new-room-name = "";
-                                        } else {
-                                            root.create-extra-screen("");
                                         }
                                     }
                                 }
                             }
                         }
 
-                        // Multi-Screen Studio Cards Scroll Area
-                        ScrollView {
+                        // Rejilla responsiva de tarjetas: 1 / 2 / 3 columnas según el ancho disponible.
+                        scr-area := Rectangle {
                             vertical-stretch: 1;
-                            VerticalLayout {
-                                spacing: 12px;
-                                padding-right: 6px;
+                            property <length> gap: 12px;
+                            property <length> avail: Math.max(220px, self.width - 10px);
+                            property <int> cols: self.avail >= 900px ? 3 : (self.avail >= 580px ? 2 : 1);
+                            property <length> cw: (self.avail - (self.cols - 1) * self.gap) / self.cols;
+                            property <length> thumb-h: self.cw * 9 / 16;
+                            property <length> foot-h: 108px;
+                            property <length> ch: self.thumb-h + self.foot-h;
+                            property <int> rows: Math.ceil(root.screen-matrix-items.length / self.cols);
+
+                            ScrollView {
+                                width: parent.width;
+                                height: parent.height;
+                                viewport-width: scr-area.avail;
+                                viewport-height: Math.max(self.height, scr-area.rows * (scr-area.ch + scr-area.gap));
 
                                 for scr[sidx] in root.screen-matrix-items : Rectangle {
-                                    border-radius: Theme.radius-md;
-                                    background: Theme.bg-surface-1;
-                                    border-width: scr.is-targeted ? 1.5px : 1px;
-                                    border-color: scr.is-targeted ? #38bdf8 : (scr.is-inspected ? Theme.border-accent : Theme.border-subtle);
-                                    animate border-color { duration: Theme.animations ? 150ms : 0ms; easing: ease-out; }
+                                    x: Math.mod(sidx, scr-area.cols) * (scr-area.cw + scr-area.gap);
+                                    y: Math.floor(sidx / scr-area.cols) * (scr-area.ch + scr-area.gap);
+                                    width: scr-area.cw;
+                                    height: scr-area.ch;
+                                    border-radius: Theme.radius-lg;
+                                    background: scr.is-inspected ? Theme.bg-surface-hover : (card-ta.has-hover ? Theme.bg-surface-2 : Theme.bg-surface-1);
+                                    border-width: scr.is-inspected ? 2px : 1px;
+                                    border-color: scr.is-inspected ? Theme.accent : (card-ta.has-hover ? Theme.border-medium : Theme.border-subtle);
+                                    clip: true;
+                                    animate background   { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
+                                    animate border-color { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
 
-                                    VerticalLayout {
-                                        padding: 13px;
-                                        spacing: 10px;
+                                    // Clic en la tarjeta = inspeccionar esa salida
+                                    card-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.inspect-screen(scr.id); }
+                                    }
 
-                                        // Screen Card Header
-                                        HorizontalLayout {
-                                            alignment: space-between;
-                                            spacing: 8px;
+                                    // ── Miniatura 16:9 (salida real de esta pantalla) ──
+                                    Rectangle {
+                                        x: 0px;
+                                        y: 0px;
+                                        width: parent.width;
+                                        height: scr-area.thumb-h;
+                                        background: scr.bg-color;
+                                        clip: true;
 
-                                            HorizontalLayout {
-                                                spacing: 8px;
+                                        if scr.has-bg-image : Image {
+                                            x: 0px;
+                                            y: 0px;
+                                            width: 100%;
+                                            height: 100%;
+                                            source: scr.bg-image;
+                                            image-fit: root.bg-scale-mode == 1 ? fill : (root.bg-scale-mode == 2 ? contain : cover);
+                                        }
+
+                                        if scr.has-overlay-image : Image {
+                                            x: 0px;
+                                            y: 0px;
+                                            width: 100%;
+                                            height: 100%;
+                                            source: scr.overlay-image;
+                                            image-fit: contain;
+                                        }
+
+                                        if scr.live-text != "" : StyledTextBlock {
+                                            width: Math.clamp(scr.lyrics-width, 0.15, 1.0) * parent.width;
+                                            height: Math.clamp(scr.lyrics-height, 0.08, 1.0) * parent.height;
+                                            x: Math.clamp(scr.lyrics-pos-x * parent.width - self.width / 2, 0px, Math.max(0px, parent.width - self.width));
+                                            y: Math.clamp(scr.lyrics-pos-y * parent.height - self.height / 2, 0px, Math.max(0px, parent.height - self.height));
+                                            text-body: scr.live-text;
+                                            text-size: Math.max(5, scr.text-size * (parent.width / 1280px));
+                                            text-align: scr.text-align;
+                                            text-valign: scr.text-valign;
+                                            text-color: scr.text-color;
+                                            font-family-name: scr.font-family-name;
+                                            font-weight-val: scr.font-weight-val;
+                                            text-shadow: scr.text-shadow;
+                                            text-outline: scr.text-outline;
+                                            text-glow: scr.text-glow;
+                                            text-neon: scr.text-neon;
+                                            text-3d: scr.text-3d;
+                                            text-underline: scr.text-underline;
+                                            text-box-bg: scr.text-box-bg;
+                                            box-padding: 3px;
+                                        }
+
+                                        if scr.live-text == "" && !scr.show-clock && !scr.has-bg-image && !scr.has-overlay-image : Image {
+                                            x: (parent.width - self.width) / 2;
+                                            y: (parent.height - self.height) / 2;
+                                            width: 26px;
+                                            height: 26px;
+                                            source: @image-url("icons/monitor.svg");
+                                            colorize: Theme.text-muted.transparentize(0.45);
+                                        }
+
+                                        if scr.show-clock && ((scr.ov-show-clock && scr.clock-text != "") || scr.ov-title != "" || scr.ov-sub != "") : CustomOverlayView {
+                                            container-w: parent.width;
+                                            container-h: parent.height;
+                                            ui-scale: parent.width / 1920px;
+                                            show-clock: scr.ov-show-clock;
+                                            clock-text: scr.clock-text;
+                                            title-text: scr.ov-title;
+                                            sub-text: scr.ov-sub;
+                                            text-color: scr.ov-text-color;
+                                            bg-color: scr.ov-bg-color;
+                                            bg-opacity: scr.ov-bg-opacity;
+                                            show-border: scr.ov-show-border;
+                                            accent-border-color: scr.ov-border-color;
+                                            font-size: scr.ov-font-size;
+                                            radius-px: scr.ov-radius;
+                                            box-padding: scr.ov-box-padding;
+                                            min-box-width: scr.ov-min-width;
+                                            pos-preset: scr.ov-pos-preset;
+                                            norm-x: scr.ov-pos-x;
+                                            norm-y: scr.ov-pos-y;
+                                        }
+
+                                        if scr.alert-text != "" : Rectangle {
+                                            y: root.alert-position == 1 ? 0px : parent.height - 18px;
+                                            width: 100%;
+                                            height: 18px;
+                                            background: #7f1d1df0;
+                                            Text {
+                                                text: scr.alert-text;
+                                                color: #ffffff;
+                                                font-size: 9px;
+                                                font-weight: 700;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                            }
+                                        }
+
+                                        // Estado (esquina superior izquierda)
+                                        Rectangle {
+                                            x: 8px;
+                                            y: 8px;
+                                            height: 20px;
+                                            width: st-row.preferred-width;
+                                            border-radius: 10px;
+                                            background: #000000b0;
+                                            st-row := HorizontalLayout {
+                                                padding-left: 8px;
+                                                padding-right: 9px;
+                                                spacing: 5px;
                                                 Rectangle {
-                                                    height: 22px;
+                                                    width: 6px;
+                                                    height: 6px;
                                                     y: (parent.height - self.height) / 2;
-                                                    border-radius: 4px;
-                                                    background: scr.is-live ? Theme.live-green-soft : Theme.bg-surface-2;
-                                                    border-width: 1px;
-                                                    border-color: scr.is-live ? Theme.live-green.transparentize(0.35) : Theme.border-subtle;
-                                                    HorizontalLayout {
-                                                        padding-left: 7px;
-                                                        padding-right: 7px;
-                                                        spacing: 5px;
-                                                        Rectangle {
-                                                            width: 6px;
-                                                            height: 6px;
-                                                            y: (parent.height - self.height) / 2;
-                                                            border-radius: 3px;
-                                                            background: scr.is-live ? Theme.live-green : Theme.text-muted;
-                                                        }
-                                                        Text {
-                                                            text: scr.is-live ? "ACTIVA" : "LISTA";
-                                                            color: scr.is-live ? Theme.live-green : Theme.text-muted;
-                                                            font-size: 9px;
-                                                            font-weight: 800;
-                                                            vertical-alignment: center;
-                                                        }
-                                                    }
+                                                    border-radius: 3px;
+                                                    background: scr.is-live ? Theme.live-green : Theme.text-muted;
                                                 }
                                                 Text {
-                                                    text: scr.name;
-                                                    color: Theme.text-primary;
-                                                    font-size: 13.5px;
+                                                    text: scr.is-live ? @tr("En vivo") : @tr("Inactiva");
+                                                    color: scr.is-live ? Theme.live-green : Theme.text-secondary;
+                                                    font-size: 10px;
                                                     font-weight: 700;
                                                     vertical-alignment: center;
                                                 }
-                                                Rectangle {
-                                                    height: 20px;
-                                                    y: (parent.height - self.height) / 2;
-                                                    border-radius: 4px;
-                                                    background: Theme.bg-surface-2;
-                                                    HorizontalLayout {
-                                                        padding-left: 7px;
-                                                        padding-right: 7px;
-                                                        Text {
-                                                            text: scr.role-badge;
-                                                            color: Theme.text-muted;
-                                                            font-size: 9px;
-                                                            font-weight: 700;
-                                                            vertical-alignment: center;
-                                                        }
-                                                    }
-                                                }
-                                            }
-
-                                            HorizontalLayout {
-                                                spacing: 6px;
-                                                // Selector de pantalla física — Público (id 0) y Stage / Escenario (id 2).
-                                                // Evita que la salida se abra en el monitor equivocado; por defecto
-                                                // Público prioriza siempre la pantalla secundaria del usuario.
-                                                if scr.id == 0 && root.monitor-names.length > 1 : HorizontalLayout {
-                                                    spacing: 4px;
-                                                    Text {
-                                                        text: @tr("Pantalla:");
-                                                        color: Theme.text-muted;
-                                                        font-size: 10.5px;
-                                                        font-weight: 700;
-                                                        vertical-alignment: center;
-                                                    }
-                                                    for mon[midx] in root.monitor-names : GlassButton {
-                                                        label: "Pantalla " + (midx + 1);
-                                                        compact: true;
-                                                        primary: root.projection-monitor-idx == midx;
-                                                        clicked => {
-                                                            root.projection-monitor-idx = midx;
-                                                            root.projection-monitor-changed(midx);
-                                                        }
-                                                    }
-                                                }
-                                                if scr.id == 2 && root.monitor-names.length > 1 : HorizontalLayout {
-                                                    spacing: 4px;
-                                                    Text {
-                                                        text: @tr("Pantalla:");
-                                                        color: Theme.text-muted;
-                                                        font-size: 10.5px;
-                                                        font-weight: 700;
-                                                        vertical-alignment: center;
-                                                    }
-                                                    for mon[midx] in root.monitor-names : GlassButton {
-                                                        label: "Pantalla " + (midx + 1);
-                                                        compact: true;
-                                                        primary: root.stage-monitor-idx == midx;
-                                                        clicked => {
-                                                            root.stage-monitor-idx = midx;
-                                                            root.stage-monitor-changed(midx);
-                                                        }
-                                                    }
-                                                }
-                                                GlassButton {
-                                                    label: scr.is-targeted ? "Destino Activo" : "Enviar Solo Aquí";
-                                                    compact: true;
-                                                    primary: scr.is-targeted;
-                                                    clicked => { root.select-output-target(scr.id + 1); }
-                                                }
-                                                GlassButton {
-                                                    label: scr.is-inspected ? "En Monitor" : "Ver en Monitor";
-                                                    compact: true;
-                                                    primary: scr.is-inspected;
-                                                    clicked => { root.inspect-screen(scr.id); }
-                                                }
-                                                if scr.is-custom-room : IslandIconButton {
-                                                    y: (parent.height - self.height) / 2;
-                                                    icon: @image-url("icons/trash.svg");
-                                                    danger: true;
-                                                    clicked => { root.delete-extra-screen(scr.id); }
-                                                }
                                             }
                                         }
 
-                                        // Horizontal split: 16:9 Live Mini-Monitor on Left + Layer & Routing Controls on Right
-                                        HorizontalLayout {
-                                            spacing: 12px;
-
-                                            // 16:9 Live Preview Canvas for this Screen/Room
-                                            Rectangle {
-                                                width: 256px;
-                                                height: 144px;
-                                                border-radius: 5px;
-                                                background: scr.bg-color;
-                                                border-width: 1px;
-                                                border-color: scr.is-targeted ? #38bdf8 : (scr.is-live ? Theme.live-green.transparentize(0.35) : Theme.border-medium);
-                                                clip: true;
-                                                animate border-color { duration: Theme.animations ? 150ms : 0ms; }
-
-                                                if scr.has-bg-image : Image {
-                                                    x: 0px;
-                                                    y: 0px;
-                                                    width: 100%;
-                                                    height: 100%;
-                                                    source: scr.bg-image;
-                                                    image-fit: root.bg-scale-mode == 1 ? fill : (root.bg-scale-mode == 2 ? contain : cover);
+                                        // Salida inspeccionada (esquina superior derecha)
+                                        if scr.is-inspected : Rectangle {
+                                            x: parent.width - self.width - 8px;
+                                            y: 8px;
+                                            height: 20px;
+                                            width: ins-row.preferred-width;
+                                            border-radius: 10px;
+                                            background: Theme.accent;
+                                            ins-row := HorizontalLayout {
+                                                padding-left: 7px;
+                                                padding-right: 9px;
+                                                spacing: 4px;
+                                                Image {
+                                                    source: @image-url("icons/check.svg");
+                                                    width: 10px;
+                                                    height: 10px;
+                                                    y: (parent.height - self.height) / 2;
+                                                    colorize: Theme.accent-fg;
                                                 }
-
-                                                if scr.has-overlay-image : Image {
-                                                    x: 0px;
-                                                    y: 0px;
-                                                    width: 100%;
-                                                    height: 100%;
-                                                    source: scr.overlay-image;
-                                                    image-fit: contain;
-                                                }
-
-                                                if scr.live-text != "" : StyledTextBlock {
-                                                    width: Math.clamp(scr.lyrics-width, 0.15, 1.0) * parent.width;
-                                                    height: Math.clamp(scr.lyrics-height, 0.08, 1.0) * parent.height;
-                                                    x: Math.clamp(scr.lyrics-pos-x * parent.width - self.width / 2, 0px, Math.max(0px, parent.width - self.width));
-                                                    y: Math.clamp(scr.lyrics-pos-y * parent.height - self.height / 2, 0px, Math.max(0px, parent.height - self.height));
-                                                    text-body: scr.live-text;
-                                                    text-size: Math.max(6.5, scr.text-size * 0.20);
-                                                    text-align: scr.text-align;
-                                                    text-valign: scr.text-valign;
-                                                    text-color: scr.text-color;
-                                                    font-family-name: scr.font-family-name;
-                                                    font-weight-val: scr.font-weight-val;
-                                                    text-shadow: scr.text-shadow;
-                                                    text-outline: scr.text-outline;
-                                                    text-glow: scr.text-glow;
-                                                    text-neon: scr.text-neon;
-                                                    text-3d: scr.text-3d;
-                                                    text-underline: scr.text-underline;
-                                                    text-box-bg: scr.text-box-bg;
-                                                    box-padding: 3px;
-                                                }
-
-                                                if scr.live-text == "" && !scr.show-clock : Text {
-                                                    text: "Sin texto en " + scr.name;
-                                                    color: Theme.text-muted;
+                                                Text {
+                                                    text: @tr("Monitoreando");
+                                                    color: Theme.accent-fg;
                                                     font-size: 10px;
-                                                    horizontal-alignment: center;
+                                                    font-weight: 700;
                                                     vertical-alignment: center;
                                                 }
+                                            }
+                                        }
+                                    }
 
-                                                if scr.show-clock && ((scr.ov-show-clock && scr.clock-text != "") || scr.ov-title != "" || scr.ov-sub != "") : CustomOverlayView {
-                                                    container-w: parent.width;
-                                                    container-h: parent.height;
-                                                    ui-scale: parent.width / 1920px;
-                                                    show-clock: scr.ov-show-clock;
-                                                    clock-text: scr.clock-text;
-                                                    title-text: scr.ov-title;
-                                                    sub-text: scr.ov-sub;
-                                                    text-color: scr.ov-text-color;
-                                                    bg-color: scr.ov-bg-color;
-                                                    bg-opacity: scr.ov-bg-opacity;
-                                                    show-border: scr.ov-show-border;
-                                                    accent-border-color: scr.ov-border-color;
-                                                    font-size: scr.ov-font-size;
-                                                    radius-px: scr.ov-radius;
-                                                    box-padding: scr.ov-box-padding;
-                                                    min-box-width: scr.ov-min-width;
-                                                    pos-preset: scr.ov-pos-preset;
-                                                    norm-x: scr.ov-pos-x;
-                                                    norm-y: scr.ov-pos-y;
-                                                }
+                                    // ── Pie de la tarjeta ──
+                                    VerticalLayout {
+                                        x: 0px;
+                                        y: scr-area.thumb-h;
+                                        width: parent.width;
+                                        height: scr-area.foot-h;
+                                        padding: 10px;
+                                        spacing: 8px;
 
-                                                if scr.alert-text != "" : Rectangle {
-                                                    y: root.alert-position == 1 ? 0px : parent.height - 20px;
-                                                    width: 100%;
-                                                    height: 20px;
-                                                    background: #7f1d1df0;
+                                        // Nombre + borrar (solo salas creadas por el usuario)
+                                        HorizontalLayout {
+                                            height: 24px;
+                                            spacing: 6px;
+                                            Text {
+                                                text: scr.name;
+                                                color: Theme.text-primary;
+                                                font-size: 13.5px;
+                                                font-weight: 700;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                                horizontal-stretch: 1;
+                                            }
+                                            if scr.is-custom-room : IslandIconButton {
+                                                width: 24px;
+                                                height: 24px;
+                                                icon: @image-url("icons/trash.svg");
+                                                danger: true;
+                                                clicked => { root.delete-extra-screen(scr.id); }
+                                            }
+                                        }
+
+                                        // Tipo de salida + monitor físico (Público y Stage)
+                                        HorizontalLayout {
+                                            height: 20px;
+                                            spacing: 6px;
+                                            Rectangle {
+                                                height: 20px;
+                                                border-radius: 5px;
+                                                background: Theme.bg-surface-2;
+                                                HorizontalLayout {
+                                                    padding-left: 7px;
+                                                    padding-right: 7px;
                                                     Text {
-                                                        text: scr.alert-text;
-                                                        color: #ffffff;
-                                                        font-size: 9.5px;
+                                                        text: scr.role-badge;
+                                                        color: Theme.text-muted;
+                                                        font-size: 9px;
                                                         font-weight: 700;
-                                                        horizontal-alignment: center;
                                                         vertical-alignment: center;
                                                         overflow: elide;
                                                     }
                                                 }
-
-                                                TouchArea {
-                                                    mouse-cursor: pointer;
-                                                    clicked => { root.inspect-screen(scr.id); }
-                                                }
                                             }
-
-                                            // Right Side of Card: Independent Layer Switches & Quick Send Actions
-                                            VerticalLayout {
-                                                horizontal-stretch: 1;
-                                                spacing: 8px;
-                                                alignment: space-between;
-
-                                                // Active Layer Toggles / Pills for this screen
-                                                VerticalLayout {
-                                                    spacing: 5px;
+                                            Rectangle { horizontal-stretch: 1; }
+                                            if (scr.id == 0 || scr.id == 2) && root.monitor-names.length > 1 : Rectangle {
+                                                height: 20px;
+                                                width: mon-row.preferred-width;
+                                                border-radius: 5px;
+                                                background: mon-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-2;
+                                                border-width: 1px;
+                                                border-color: mon-ta.has-hover ? Theme.border-medium : Theme.border-subtle;
+                                                animate background { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+                                                mon-row := HorizontalLayout {
+                                                    padding-left: 6px;
+                                                    padding-right: 7px;
+                                                    spacing: 4px;
+                                                    Image {
+                                                        source: @image-url("icons/monitor.svg");
+                                                        width: 11px;
+                                                        height: 11px;
+                                                        y: (parent.height - self.height) / 2;
+                                                        colorize: Theme.text-secondary;
+                                                    }
                                                     Text {
-                                                        text: @tr("CAPAS ACTIVAS");
-                                                        color: Theme.text-muted;
-                                                        font-size: 9.5px;
-                                                        font-weight: 800;
-                                                    }
-
-                                                    HorizontalLayout {
-                                                        spacing: 5px;
-                                                        GlassButton {
-                                                            label: scr.show-clock ? (scr.clock-text + "  ×") : "Tiempo / Reloj";
-                                                            icon: @image-url("icons/clock.svg");
-                                                            has-icon: true;
-                                                            compact: true;
-                                                            primary: scr.show-clock;
-                                                            horizontal-stretch: 1;
-                                                            clicked => { root.screen-toggle-layer(scr.id, "clock"); }
-                                                        }
-                                                        GlassButton {
-                                                            label: scr.live-text != "" ? "Letras  ×" : "Letras";
-                                                            icon: @image-url("icons/file_text.svg");
-                                                            has-icon: true;
-                                                            compact: true;
-                                                            primary: scr.live-text != "";
-                                                            horizontal-stretch: 1;
-                                                            clicked => { root.screen-toggle-layer(scr.id, "text"); }
-                                                        }
-                                                    }
-
-                                                    HorizontalLayout {
-                                                        spacing: 5px;
-                                                        GlassButton {
-                                                            label: scr.bg-name != "Sin fondo" ? (scr.bg-name + "  ×") : "Fondo";
-                                                            icon: @image-url("icons/film.svg");
-                                                            has-icon: true;
-                                                            compact: true;
-                                                            primary: scr.bg-name != "Sin fondo";
-                                                            horizontal-stretch: 1;
-                                                            clicked => { root.screen-toggle-layer(scr.id, "bg"); }
-                                                        }
-                                                        GlassButton {
-                                                            label: scr.alert-text != "" ? "Aviso  ×" : "Aviso";
-                                                            icon: @image-url("icons/bell.svg");
-                                                            has-icon: true;
-                                                            compact: true;
-                                                            primary: scr.alert-text != "";
-                                                            horizontal-stretch: 1;
-                                                            clicked => { root.screen-toggle-layer(scr.id, "alert"); }
-                                                        }
-                                                    }
-
-                                                    Text {
-                                                        text: scr.queue-summary;
+                                                        text: @tr("Pantalla {}", (scr.id == 0 ? root.projection-monitor-idx : root.stage-monitor-idx) + 1);
                                                         color: Theme.text-secondary;
-                                                        font-size: 10.5px;
-                                                        overflow: elide;
+                                                        font-size: 10px;
+                                                        font-weight: 700;
+                                                        vertical-alignment: center;
                                                     }
                                                 }
-
-                                                // Quick Routing Actions Footer for this screen
-                                                HorizontalLayout {
-                                                    spacing: 6px;
-                                                    GlassButton {
-                                                        label: @tr("Enviar Selección");
-                                                        icon: @image-url("icons/play.svg");
-                                                        has-icon: true;
-                                                        compact: true;
-                                                        primary: true;
-                                                        horizontal-stretch: 1;
-                                                        clicked => { root.screen-send-current(scr.id); }
-                                                    }
-                                                    if scr.id != 0 : GlassButton {
-                                                        label: @tr("Clonar Público");
-                                                        compact: true;
-                                                        clicked => { root.screen-clone-public(scr.id); }
-                                                    }
-                                                    GlassButton {
-                                                        label: @tr("Limpiar");
-                                                        compact: true;
-                                                        danger: true;
-                                                        clicked => { root.screen-clear-all(scr.id); }
+                                                mon-ta := TouchArea {
+                                                    mouse-cursor: pointer;
+                                                    clicked => {
+                                                        let cur = scr.id == 0 ? root.projection-monitor-idx : root.stage-monitor-idx;
+                                                        let nx = cur + 1 < root.monitor-names.length ? cur + 1 : 0;
+                                                        if (scr.id == 0) {
+                                                            root.projection-monitor-idx = nx;
+                                                            root.projection-monitor-changed(nx);
+                                                        } else {
+                                                            root.stage-monitor-idx = nx;
+                                                            root.stage-monitor-changed(nx);
+                                                        }
                                                     }
                                                 }
                                             }
                                         }
 
-                                        // Per-Screen Independent Font Style (ProPresenter "Look" Override directly in each room card!)
-                                        Rectangle {
-                                            border-radius: Theme.radius-sm;
-                                            background: Theme.bg-surface-0;
-                                            border-width: 1px;
-                                            border-color: scr.use-own-style ? #38bdf855 : Theme.border-subtle;
-                                            animate border-color { duration: Theme.animations ? 150ms : 0ms; easing: ease-out; }
+                                        // Estilo (‹ nombre ›) + clonar desde Público
+                                        HorizontalLayout {
+                                            height: 28px;
+                                            spacing: 6px;
 
-                                            VerticalLayout {
-                                                padding: 9px;
-                                                spacing: 7px;
+                                            Rectangle {
+                                                horizontal-stretch: 1;
+                                                height: 28px;
+                                                border-radius: Theme.radius-md;
+                                                background: Theme.bg-surface-2;
+                                                border-width: 1px;
+                                                border-color: Theme.border-subtle;
 
                                                 HorizontalLayout {
-                                                    alignment: space-between;
-                                                    spacing: 8px;
+                                                    padding-left: 2px;
+                                                    padding-right: 2px;
+                                                    spacing: 2px;
+
+                                                    Rectangle {
+                                                        width: 24px;
+                                                        border-radius: 6px;
+                                                        background: stp-prev.has-hover ? Theme.bg-surface-hover : transparent;
+                                                        visible: root.saved-style-cards.length > 0;
+                                                        Image {
+                                                            source: @image-url("icons/chevron-left.svg");
+                                                            width: 12px;
+                                                            height: 12px;
+                                                            x: (parent.width - self.width) / 2;
+                                                            y: (parent.height - self.height) / 2;
+                                                            colorize: stp-prev.has-hover ? Theme.text-primary : Theme.text-secondary;
+                                                        }
+                                                        stp-prev := TouchArea {
+                                                            mouse-cursor: pointer;
+                                                            enabled: root.saved-style-cards.length > 0;
+                                                            clicked => {
+                                                                let cur = (scr.id != 0 && !scr.use-own-style) ? -1 : scr.assigned-style-idx;
+                                                                let n = root.saved-style-cards.length;
+                                                                let raw = cur - 1;
+                                                                let p = raw >= 0 ? raw : ((scr.id != 0 && raw == -1) ? -1 : n - 1);
+                                                                if (p < 0) {
+                                                                    root.set-screen-own-style(scr.id, false);
+                                                                } else {
+                                                                    root.apply-style-to-screen(p, scr.id);
+                                                                }
+                                                            }
+                                                        }
+                                                    }
 
                                                     HorizontalLayout {
-                                                        spacing: 6px;
+                                                        horizontal-stretch: 1;
+                                                        spacing: 5px;
+                                                        alignment: center;
                                                         Image {
                                                             source: @image-url("icons/palette.svg");
-                                                            width: 13px;
-                                                            height: 13px;
+                                                            width: 12px;
+                                                            height: 12px;
                                                             y: (parent.height - self.height) / 2;
-                                                            colorize: (scr.id == 0 || scr.use-own-style) ? #38bdf8 : Theme.text-muted;
+                                                            colorize: (scr.id == 0 || scr.use-own-style) ? Theme.text-primary : Theme.text-muted;
                                                         }
                                                         Text {
-                                                            text: scr.id == 0
-                                                                ? ("Estilo Principal: " + scr.style-name + " (" + Math.round(scr.text-size) + "px)")
-                                                                : (scr.use-own-style
-                                                                    ? ("Estilo propio: " + scr.style-name + " (" + Math.round(scr.text-size) + "px)")
-                                                                    : ("Siguiendo estilo de Público (" + scr.style-name + " · " + Math.round(scr.text-size) + "px)"));
+                                                            text: root.saved-style-cards.length == 0
+                                                                ? @tr("Sin estilos guardados todavía.")
+                                                                : ((scr.id != 0 && !scr.use-own-style) ? @tr("Sigue a Público") : scr.style-name);
                                                             color: (scr.id == 0 || scr.use-own-style) ? Theme.text-primary : Theme.text-muted;
                                                             font-size: 11px;
                                                             font-weight: 600;
@@ -8611,101 +8566,42 @@ export component MainWindow inherits Window {
                                                         }
                                                     }
 
-                                                    if scr.id != 0 : Rectangle {
-                                                        height: 24px;
-                                                        border-radius: 5px;
-                                                        background: scr.use-own-style ? #0284c730 : (own-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-2);
-                                                        border-width: 1px;
-                                                        border-color: scr.use-own-style ? #38bdf8 : Theme.border-subtle;
-                                                        animate background   { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
-                                                        animate border-color { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
-                                                        HorizontalLayout {
-                                                            padding-left: 9px;
-                                                            padding-right: 9px;
-                                                            spacing: 6px;
-                                                            Rectangle {
-                                                                width: 7px;
-                                                                height: 7px;
-                                                                y: (parent.height - self.height) / 2;
-                                                                border-radius: 3.5px;
-                                                                background: scr.use-own-style ? #38bdf8 : Theme.text-muted;
-                                                            }
-                                                            Text {
-                                                                text: scr.use-own-style ? "Estilo propio activo" : "Activar estilo propio";
-                                                                color: scr.use-own-style ? #38bdf8 : Theme.text-secondary;
-                                                                font-size: 10px;
-                                                                font-weight: 700;
-                                                                vertical-alignment: center;
-                                                            }
+                                                    Rectangle {
+                                                        width: 24px;
+                                                        border-radius: 6px;
+                                                        background: stp-next.has-hover ? Theme.bg-surface-hover : transparent;
+                                                        visible: root.saved-style-cards.length > 0;
+                                                        Image {
+                                                            source: @image-url("icons/chevron-right.svg");
+                                                            width: 12px;
+                                                            height: 12px;
+                                                            x: (parent.width - self.width) / 2;
+                                                            y: (parent.height - self.height) / 2;
+                                                            colorize: stp-next.has-hover ? Theme.text-primary : Theme.text-secondary;
                                                         }
-                                                        own-ta := TouchArea {
+                                                        stp-next := TouchArea {
                                                             mouse-cursor: pointer;
-                                                            clicked => { root.set-screen-own-style(scr.id, !scr.use-own-style); }
-                                                        }
-                                                    }
-                                                }
-
-                                                if (scr.id == 0 || scr.use-own-style) && root.saved-style-cards.length > 0 : HorizontalLayout {
-                                                    spacing: 5px;
-                                                    for st[stIdx] in root.saved-style-cards : Rectangle {
-                                                        height: 24px;
-                                                        border-radius: 5px;
-                                                        background: scr.assigned-style-idx == stIdx
-                                                            ? (scr.id == 1 ? #0284c7 : (scr.id == 2 ? #d97706 : Theme.accent))
-                                                            : (rm-st-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-2);
-                                                        border-width: 1px;
-                                                        border-color: scr.assigned-style-idx == stIdx
-                                                            ? (scr.id == 1 ? #38bdf8 : (scr.id == 2 ? #fbbf24 : Theme.accent-strong))
-                                                            : Theme.border-subtle;
-                                                        animate background   { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
-                                                        animate border-color { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
-                                                        HorizontalLayout {
-                                                            padding-left: 8px;
-                                                            padding-right: 8px;
-                                                            spacing: 5px;
-                                                            Rectangle {
-                                                                width: 7px;
-                                                                height: 7px;
-                                                                y: (parent.height - self.height) / 2;
-                                                                border-radius: 3.5px;
-                                                                background: st.text-color;
-                                                            }
-                                                            Text {
-                                                                text: st.name;
-                                                                color: scr.assigned-style-idx == stIdx
-                                                                    ? (scr.id == 0 ? Theme.accent-fg : #ffffff)
-                                                                    : Theme.text-secondary;
-                                                                font-size: 10px;
-                                                                font-weight: 700;
-                                                                vertical-alignment: center;
+                                                            enabled: root.saved-style-cards.length > 0;
+                                                            clicked => {
+                                                                let cur = (scr.id != 0 && !scr.use-own-style) ? -1 : scr.assigned-style-idx;
+                                                                let n = root.saved-style-cards.length;
+                                                                let raw = cur + 1;
+                                                                let nxt = raw < n ? raw : (scr.id == 0 ? 0 : -1);
+                                                                if (nxt < 0) {
+                                                                    root.set-screen-own-style(scr.id, false);
+                                                                } else {
+                                                                    root.apply-style-to-screen(nxt, scr.id);
+                                                                }
                                                             }
                                                         }
-                                                        rm-st-ta := TouchArea {
-                                                            mouse-cursor: pointer;
-                                                            clicked => { root.apply-style-to-screen(stIdx, scr.id); }
-                                                        }
                                                     }
                                                 }
+                                            }
 
-                                                if (scr.id == 0 || scr.use-own-style) && root.saved-style-cards.length == 0 : HorizontalLayout {
-                                                    alignment: space-between;
-                                                    Text {
-                                                        text: @tr("Sin estilos guardados — crea uno en Diseño > Estilos.");
-                                                        color: Theme.text-muted;
-                                                        font-size: 10px;
-                                                        vertical-alignment: center;
-                                                    }
-                                                    GlassButton {
-                                                        label: @tr("Crear Estilo");
-                                                        compact: true;
-                                                        clicked => {
-                                                            root.select-style-target(scr.id + 1);
-                                                            root.active-tab = 4;
-                                                            root.design-subtab = 0;
-                                                            root.open-new-style-editor();
-                                                        }
-                                                    }
-                                                }
+                                            if scr.id != 0 : GlassButton {
+                                                label: @tr("Clonar Público");
+                                                compact: true;
+                                                clicked => { root.screen-clone-public(scr.id); }
                                             }
                                         }
                                     }

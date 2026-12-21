@@ -2754,3 +2754,27 @@ msgstr "Moves on to the next video or image in the queue by itself"
 
 msgid "Tiempo por imagen (segundos)"
 msgstr "Time per image (seconds)"
+
+msgid "Monitorea y crea las salidas del proyector"
+msgstr "Monitor and create the projector outputs"
+
+msgid "Nombre de la sala…"
+msgstr "Room name…"
+
+msgid "Nueva sala"
+msgstr "New room"
+
+msgid "En vivo"
+msgstr "Live"
+
+msgid "Inactiva"
+msgstr "Idle"
+
+msgid "Monitoreando"
+msgstr "Monitoring"
+
+msgid "Pantalla {}"
+msgstr "Screen {}"
+
+msgid "Sigue a Público"
+msgstr "Follows Audience"
