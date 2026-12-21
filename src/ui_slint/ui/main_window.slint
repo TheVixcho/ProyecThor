@@ -8214,15 +8214,15 @@ export component MainWindow inherits Window {
                             property <int> cols: self.avail >= 900px ? 3 : (self.avail >= 580px ? 2 : 1);
                             property <length> cw: (self.avail - (self.cols - 1) * self.gap) / self.cols;
                             property <length> thumb-h: self.cw * 9 / 16;
-                            property <length> foot-h: 108px;
+                            property <length> foot-h: 114px;
                             property <length> ch: self.thumb-h + self.foot-h;
                             property <int> rows: Math.ceil(root.screen-matrix-items.length / self.cols);
 
                             ScrollView {
                                 width: parent.width;
                                 height: parent.height;
-                                viewport-width: scr-area.avail;
-                                viewport-height: Math.max(self.height, scr-area.rows * (scr-area.ch + scr-area.gap));
+                                content-width: scr-area.avail;
+                                content-height: Math.max(self.height, scr-area.rows * (scr-area.ch + scr-area.gap));
 
                                 for scr[sidx] in root.screen-matrix-items : Rectangle {
                                     x: Math.mod(sidx, scr-area.cols) * (scr-area.cw + scr-area.gap);
@@ -8409,7 +8409,7 @@ export component MainWindow inherits Window {
 
                                         // Nombre + borrar (solo salas creadas por el usuario)
                                         HorizontalLayout {
-                                            height: 24px;
+                                            height: 29px;
                                             spacing: 6px;
                                             Text {
                                                 text: scr.name;
@@ -8419,6 +8419,20 @@ export component MainWindow inherits Window {
                                                 vertical-alignment: center;
                                                 overflow: elide;
                                                 horizontal-stretch: 1;
+                                            }
+                                            // Encender / apagar la salida real (Público, LAN y Stage)
+                                            if !scr.is-custom-room : GlassButton {
+                                                label: scr.is-live ? @tr("Apagar") : @tr("Encender");
+                                                icon: @image-url("icons/power.svg");
+                                                has-icon: true;
+                                                compact: true;
+                                                primary: !scr.is-live;
+                                                danger: scr.is-live;
+                                                clicked => {
+                                                    if (scr.id == 0) { root.toggle-audience(); }
+                                                    else if (scr.id == 1) { root.toggle-lan-stream(); }
+                                                    else if (scr.id == 2) { root.toggle-stage(); }
+                                                }
                                             }
                                             if scr.is-custom-room : IslandIconButton {
                                                 width: 24px;

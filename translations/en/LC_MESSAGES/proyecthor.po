@@ -2778,3 +2778,9 @@ msgstr "Screen {}"
 
 msgid "Sigue a Público"
 msgstr "Follows Audience"
+
+msgid "Encender"
+msgstr "Turn on"
+
+msgid "Apagar"
+msgstr "Turn off"
