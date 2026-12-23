@@ -22,6 +22,18 @@ Primera versión estable de ProyecThor. Reúne todo lo probado durante las betas
 - **Playlists** con carpetas reales (guardar, abrir, mover y borrar) que sustituyen a "Cultos y plantillas".
 - **Engranaje de la cola**: activa o desactiva el avance automático y elige el tiempo por imagen (5, 10, 15, 30 o 60 s). Se recuerda entre sesiones.
 
+### Pantallas y salas
+- Vista rediseñada solo para monitorear y crear salidas: tarjetas compactas con miniatura, estado y botón **Encender/Apagar** para Público, LAN y Stage.
+
+### Overlays
+- Editor de lienzo completo: arrastre fluido con guías de centrado, asas de redimensionado, propiedades por elemento, atajos de teclado y deshacer.
+- Corregido: un overlay con solo una imagen mostraba el reloj.
+
+### Rendimiento y estabilidad
+- Menos memoria: se liberan las imágenes al quitar capas, las páginas de PDF se cargan en miniatura y la caché de imagen estática es más pequeña.
+- Servidores móvil y remoto de Biblia más robustos: aviso si el puerto está ocupado y límite de intentos de PIN.
+- Las actualizaciones exigen verificación SHA-256 antes de instalar.
+
 ### Canciones, Biblia y contenido
 - Limpiador de letras al importar y editor de canciones con 1, 2, 3, 4 o auto líneas por diapositiva.
 - Nota flotante "Citas del sermón" que envía las citas a la cola.

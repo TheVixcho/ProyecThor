@@ -22,6 +22,55 @@ struct UpdateVersionInfo {
 inline const std::vector<UpdateVersionInfo>& GetPatchNotesRegistry() {
     static const std::vector<UpdateVersionInfo> s_Registry = {
         {
+            2, "1.0.0",
+            "VERSIÓN 1.0.0 - PRIMERA VERSIÓN ESTABLE", "ESTABLE",
+            "splash_bg5.jpg",
+            "### Interfaz\n"
+            "• [NUEVO] Vista previa siempre a la derecha con controles en vivo (anterior/siguiente, Eliminar, Congelar, Bloquear, Aviso), reproductor de música y Pads de colores estilo MIDI. Sustituye a la Barra En Vivo.\n"
+            "• [NUEVO] Isla de secciones con iconos sobre etiqueta y escalado automático de toda la interfaz en ventanas pequeñas.\n"
+            "• [NUEVO] Interruptores Público, Stage y LAN y botón de escala en la cabecera de la Vista previa.\n"
+            "• [MEJORA] Capas activas arriba del panel Contenido. Paneles acoplables y redimensionables.\n"
+            "\n"
+            "### Pantallas y salas\n"
+            "• [NUEVO] Vista rediseñada solo para monitorear y crear salidas: tarjetas compactas con miniatura, estado y botón Encender/Apagar para Público, LAN y Stage.\n"
+            "\n"
+            "### Cola de servicio\n"
+            "• [NUEVO] Categorías con iconos (Letras, Biblias, Documentos, Vídeos, Overlays), reordenar dentro de cada categoría y playlists con carpetas.\n"
+            "• [NUEVO] Engranaje de la cola: activa o desactiva el avance automático y elige el tiempo por imagen (5, 10, 15, 30 o 60 s).\n"
+            "\n"
+            "### Overlays\n"
+            "• [NUEVO] Editor de lienzo completo: arrastre fluido con guías de centrado, asas de redimensionado, propiedades por elemento, atajos de teclado y deshacer.\n"
+            "• [CORREGIDO] Un overlay con solo una imagen ya no muestra el reloj.\n"
+            "\n"
+            "### Rendimiento y estabilidad\n"
+            "• [MEJORA] Menos memoria: se liberan las imágenes al quitar capas, las páginas de PDF se cargan en miniatura y la caché de imagen estática es más pequeña.\n"
+            "• [MEJORA] Servidores móvil y remoto de Biblia más robustos: aviso si el puerto está ocupado y límite de intentos de PIN.\n"
+            "• [MEJORA] Las actualizaciones exigen verificación SHA-256 antes de instalar.",
+            false,
+            "VERSION 1.0.0 - FIRST STABLE RELEASE",
+            "### Interface\n"
+            "• [NEW] Preview always on the right with live controls (previous/next, Clear, Freeze, Lock, Alert), music player and MIDI-style color Pads. Replaces the Live Bar.\n"
+            "• [NEW] Section island with icons over labels and automatic UI scaling on small windows.\n"
+            "• [NEW] Audience, Stage and LAN switches and the scale button in the Preview header.\n"
+            "• [IMPROVED] Active layers above the Content panel. Dockable, resizable panels.\n"
+            "\n"
+            "### Screens and rooms\n"
+            "• [NEW] Redesigned view only for monitoring and creating outputs: compact cards with thumbnail, status and a Turn on/Turn off button for Audience, LAN and Stage.\n"
+            "\n"
+            "### Service queue\n"
+            "• [NEW] Icon categories (Lyrics, Bibles, Documents, Videos, Overlays), reorder within each category and playlists with folders.\n"
+            "• [NEW] Queue gear: turn auto-advance on or off and choose the time per image (5, 10, 15, 30 or 60 s).\n"
+            "\n"
+            "### Overlays\n"
+            "• [NEW] Full canvas editor: smooth dragging with center guides, resize handles, per-element properties, keyboard shortcuts and undo.\n"
+            "• [FIXED] An overlay with only an image no longer shows the clock.\n"
+            "\n"
+            "### Performance and stability\n"
+            "• [IMPROVED] Less memory: images are released when layers are removed, PDF pages load as thumbnails and the static image cache is smaller.\n"
+            "• [IMPROVED] More robust mobile and Bible remote servers: a warning when the port is busy and a PIN attempt limit.\n"
+            "• [IMPROVED] Updates require SHA-256 verification before installing.",
+        },
+        {
             1, "1.0.0-beta",
             "VERSIÓN 1.0.0 BETA - NUEVA INTERFAZ, VISTA EN VIVO EXACTA Y CULTOS GUARDADOS", "BETA PÚBLICA",
             "splash_bg7.jpg",
