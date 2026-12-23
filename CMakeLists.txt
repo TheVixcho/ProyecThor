@@ -359,6 +359,7 @@ if(PROYECTHOR_BUILD_SLINT)
                 src/core/ChatMessageStore.cpp
                 src/core/OSCSender.cpp
                 src/core/SmartTvCaster.cpp
+                src/core/domain/ServiceQueue.cpp
                 src/vendor/qrcodegen/qrcodegen.cpp
                 src/vendor/stb/stb_image_write_impl.cpp
                 src/vendor/stb/stb_image_impl.cpp
@@ -384,6 +385,7 @@ if(PROYECTHOR_BUILD_SLINT)
                 src/core/ChatMessageStore.cpp
                 src/core/OSCSender.cpp
                 src/core/SmartTvCaster.cpp
+                src/core/domain/ServiceQueue.cpp
                 src/vendor/qrcodegen/qrcodegen.cpp
                 src/vendor/stb/stb_image_write_impl.cpp
                 src/vendor/stb/stb_image_impl.cpp

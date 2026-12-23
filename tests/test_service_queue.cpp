@@ -510,3 +510,42 @@ TEST(Utf8_Sanitize) {
     CHECK_EQ(SanitizeUtf8("\xE2\x82"), std::string("\xEF\xBF\xBD\xEF\xBF\xBD"));   // truncado
     CHECK_EQ(SanitizeUtf8("ñ🎵"), std::string("ñ🎵"));
 }
+
+// ── Patrones que usa SlintApp (vídeos con índice LOCAL sobre una cola mixta) ─────────────────
+TEST(Queue_Integracion_VideoLocalSobreColaMixta) {
+    ServiceQueue q;
+    q.Add(Song("s1")); q.Add(Vid("v0")); q.Add(Verse("b1")); q.Add(Vid("v1")); q.Add(Ovl("o0")); q.Add(Vid("v2"));
+    // índice local de vídeo → global y de vuelta
+    CHECK_EQ(q.NthInCategory(QueueCategory::Videos, 1), 3);
+    CHECK_EQ(q.IndexInCategory(5), 2);
+    q.SetCurrent(q.NthInCategory(QueueCategory::Videos, 1));     // reproduciendo v1
+    // quitar un ítem de la lista principal ANTES del actual no pierde el vídeo en curso
+    q.Remove(0);
+    const QueueItem* cur = q.At(q.CurrentIndex(QueueGroup::Videos));
+    CHECK(cur != nullptr);
+    CHECK_EQ(cur->title, std::string("v1"));
+    CHECK_EQ(q.IndexInCategory(q.CurrentIndex(QueueGroup::Videos)), 1);
+    // el avance automático salta lo que no es vídeo y, sin bucle, al final limpia la marca
+    CHECK_EQ(q.At(q.NextAuto(QueueCategory::Videos))->title, std::string("v2"));
+    CHECK_EQ(q.AdvanceAuto(QueueCategory::Videos) >= 0, true);
+    CHECK_EQ(q.AdvanceAuto(QueueCategory::Videos), -1);
+    CHECK_EQ(q.CurrentIndex(QueueGroup::Videos), -1);
+}
+
+TEST(Queue_Integracion_ClearCategoryConservaActualDeOtroGrupo) {
+    ServiceQueue q;
+    q.Add(Song("s1")); q.Add(Vid("v0")); q.Add(Verse("b1"));
+    q.SetCurrent(2);                                  // cita actual en la lista principal
+    q.SetCurrent(1);                                  // y vídeo actual
+    q.ClearCategory(QueueCategory::Songs);            // "vaciar solo la pestaña Letras"
+    CHECK_EQ(q.At(q.CurrentIndex(QueueGroup::Library))->title, std::string("b1"));
+    CHECK_EQ(q.At(q.CurrentIndex(QueueGroup::Videos))->title, std::string("v0"));
+}
+
+TEST(Queue_Integracion_PrevSinActualConBucle_VaAlPrimero) {
+    // Nota: la lógica antigua de SlintApp iba al ÚLTIMO en este caso; el dominio va al primero.
+    ServiceQueue q;
+    q.Add(Vid("a")); q.Add(Vid("b")); q.Add(Vid("c"));
+    q.SetLoop(true);
+    CHECK_EQ(q.Prev(QueueCategory::Videos), 0);
+}

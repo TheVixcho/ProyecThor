@@ -29,6 +29,7 @@
 #include "ChatMessageStore.h"
 #include "BibleTypes.h"
 #include "BibleSearch.h"
+#include "domain/ServiceQueue.h"
 #include <map>
 #include <functional>
 
@@ -63,17 +64,6 @@ private:
         int64_t     mtime = -1;                   // last_write_time; -1 = desconocido
         bool        stanzasCached = false;        // solo canciones
         std::vector<std::string> lowerStanzas;    // estrofas en minúsculas (búsqueda)
-    };
-
-    struct ServiceQueueEntry {
-        int         tab = 0; // 0=Song, 1=Bible, 2=Media, 3=Bg
-        std::string title;
-        std::string kind;
-        std::string path;
-        int         bibleBookIdx = -1;
-        int         bibleChapter = 1;
-        std::string bibleRef;          // cita concreta ("Juan 3:16-18"); vacía = capítulo entero
-        bool        fromNote = false;  // la gestiona el pósit de citas (se resincroniza sola)
     };
 
     struct SavedPad {
@@ -135,13 +125,6 @@ private:
         int         textFitMode = 0; // 0=Normal, 1=Auto-Achicar, 2=Auto-Cortar en bloques
     };
 
-    struct VideoQueueEntry {
-        std::string title;
-        std::string path;
-        std::string kind;
-        bool        isImage = false;
-    };
-
     struct SongPlaylist {
         std::string              name;
         std::vector<std::string> songPaths;
@@ -201,12 +184,6 @@ private:
 
         // Compositor tipo canvas: lista de elementos. Vacío = overlay clásico (reloj/título/sub).
         std::vector<OverlayElement> elements;
-    };
-
-    struct OverlayQueueEntry {
-        std::string title;
-        std::string path;
-        bool        isCustom = false;
     };
 
     struct ScreenOutputState {
@@ -599,7 +576,7 @@ private:
     // Control remoto web de la Biblia (celular, puerto 8091). Se ejecuta en el hilo de UI.
     void ToggleBibleRemote();
     void SyncBibleNoteToQueue();
-    void ActivateBibleRefQueueItem(const ServiceQueueEntry& q);
+    void ActivateBibleRefQueueItem(const proyecthor::core::QueueItem& q);
     std::string HandleBibleRemote(const std::string& action, const std::string& argsJson);
     std::string BibleRemoteStateJson();
     bool EnsureBibleTabForRemote();
@@ -837,7 +814,6 @@ private:
     std::vector<SongPlaylist>      m_SongPlaylists;
     int                            m_ActiveSongPlaylistIdx = -1;
     bool                           m_PlaylistFilterActive  = false;
-    std::vector<OverlayQueueEntry> m_OverlayQueue;
     std::string                    m_ActiveOverlayPath;
 
     std::vector<MediaEntry>          m_BgDockEntries;
@@ -856,9 +832,7 @@ private:
     // Media preview selection & Video Queue
     MediaEntry                   m_SelectedPreviewEntry;
     bool                         m_HasSelectedPreviewEntry = false;
-    std::vector<VideoQueueEntry> m_VideoQueue;
-    int                          m_VideoQueueCurrentIdx = -1;
-    bool                         m_VideoQueuePlaying    = false;
+    bool                         m_VideoQueuePlaying    = false;   // estado de reproducción (el índice actual vive en m_ServiceQueue)
 
     // Bible fullscreen filtered books mapping
     std::vector<int>             m_BibleFilteredBookIndices;
@@ -886,7 +860,31 @@ private:
     std::vector<MediaEntry>        m_AllEntries;
     std::unordered_map<int, std::vector<MediaEntry>> m_CachedTabEntries;
     std::vector<int>               m_FilteredIndices;
-    std::vector<ServiceQueueEntry> m_Queue;
+
+    // ── Cola de servicio: dominio en C++ puro (src/core/domain/ServiceQueue) ──
+    // Única fuente de verdad: letras/Biblia/documentos, vídeos y overlays, marca "actual" por
+    // grupo, avance automático, segundos por imagen, bucle, orden, JSON y estado "sucio".
+    // SlintApp solo traduce entre esta cola y los modelos Slint (QueueItemToSlint y compañía).
+    proyecthor::core::ServiceQueue m_ServiceQueue;
+    // Fila del modelo de la lista principal (m_QueueModel) → índice global en m_ServiceQueue.
+    // Los vídeos/overlays no la necesitan: se traducen con NthInCategory/IndexInCategory.
+    std::vector<int>               m_QueueRows;
+    // Traducción UI ↔ dominio
+    static proyecthor::core::QueueItem NewLibraryQueueItem(int tab);   // tab → categoría del dominio
+    int  QueueRowOf(int globalIdx) const;                    // -1 si no está en la lista principal
+    int  QueueGlobalOfRow(int row) const;                    // -1 si fuera de rango
+    int  VideoGlobal(int local) const;
+    int  VideoLocal(int global) const;
+    int  VideoCurrentLocal() const;                          // -1 si no hay vídeo actual
+    int  OverlayGlobal(int local) const;
+    void SyncQueueSettingsFromUi();                          // queue-auto-advance / queue-image-secs / video-queue-loop → dominio
+    void SetServiceDirty(bool dirty);                        // dominio + indicador "*" de la UI
+    bool QueueHasLibraryPath(const std::string& path) const;
+    void QueueRemoveByPath(const std::string& path);
+    void QueueRepath(const std::string& oldPath, const std::string& newPath, const std::string& newTitle);
+    QueueItem QueueItemToSlint(const proyecthor::core::QueueItem& q, int globalIdx) const;  // dominio → fila Slint
+    void ResetVideoQueuePlayback();                          // para temporizador + marca "reproduciendo"
+    int  AddOverlayQueueEntry(const std::string& title, const std::string& path, bool isCustom);  // global o -1 si ya estaba
 
     // ── Cultos y plantillas (assets/services, assets/services/templates) ──
     std::string m_CurrentServiceName;            // "" = cola sin guardar
@@ -939,7 +937,6 @@ private:
     int         RandomMusicIndex();
     slint::Timer m_HoverDelayTimer;        // retardo de 300 ms de la vista previa al pasar el ratón
     std::vector<int> m_MusicVisible;       // índices reales visibles en la cuadrícula (búsqueda)
-    int         m_QueueCurrentIdx = -1;    // último elemento activado de la cola de letras
     void        SyncQueueCurrentMarks();
     void        MoveQueueItem(int cat, int from, int to);
     void        RemoveQueueItem(int cat, int idx);

@@ -51,6 +51,23 @@ namespace fs = std::filesystem;
 
 namespace ProyecThor::SlintUI {
 
+namespace pcore = proyecthor::core;
+
+namespace {
+// Categoría de la UI de la cola (0 letras/música, 3 Biblia, 4 documentos) → categoría del dominio.
+pcore::QueueCategory LibraryCategoryFromUi(int cat) {
+    return cat == 3 ? pcore::QueueCategory::Bible
+         : cat == 4 ? pcore::QueueCategory::Documents
+                    : pcore::QueueCategory::Songs;
+}
+// Primer ítem de una categoría con esa ruta (nullptr si no está): para avisos de "ya estaba".
+const pcore::QueueItem* FindQueueItemByPath(const pcore::ServiceQueue& q, pcore::QueueCategory c,
+                                            const std::string& path) {
+    for (const auto& it : q.items()) if (it.category == c && it.path == path) return &it;
+    return nullptr;
+}
+} // namespace
+
 namespace {
 
 // Total de RAM física del sistema en GB (redondeado hacia abajo). 0 si no se
@@ -760,6 +777,7 @@ SlintApp::SlintApp()
     DetectGpuCapabilitiesAsync();
     LoadThemeFilesFromDisk();
     LoadSongPlaylists();
+    SyncQueueSettingsFromUi();
     LoadServiceAutosave();
     ApplyThemePreset(m_ActiveThemeIdx);
     RefreshPadsModel();
@@ -1529,7 +1547,7 @@ void SlintApp::BindCallbacks() {
             m_CurrentServiceName = std::string(n);
             m_CurrentServiceFolder = m_ServiceFolder;
             m_Main->set_current_service_name(n);
-            m_Main->set_service_dirty(false);
+            SetServiceDirty(false);
             m_Main->set_service_status(slint::SharedString("Playlist «" + std::string(n) + "» guardada."));
             RefreshServiceLists();
         } else {
@@ -1566,18 +1584,15 @@ void SlintApp::BindCallbacks() {
     });
     m_Main->on_service_new_empty([this]() {
         m_ServiceLoading = true;
-        std::vector<ServiceQueueEntry> keep;
-        for (const auto& e : m_Queue) if (e.fromNote) keep.push_back(e);
-        m_Queue = std::move(keep);
-        m_VideoQueue.clear();
-        m_OverlayQueue.clear();
+        m_ServiceQueue.LoadJson("{}", true);   // vacía el culto; las citas del pósit se conservan
+        ResetVideoQueuePlayback();
         RefreshQueueModel();
         RefreshVideoQueueModel();
         RefreshOverlayQueueModel();
         m_ServiceLoading = false;
         m_CurrentServiceName.clear();
         m_Main->set_current_service_name("");
-        m_Main->set_service_dirty(false);
+        SetServiceDirty(false);
         m_Main->set_service_name_input("");
         m_Main->set_service_status("Cola vacía lista para una playlist nueva.");
     });
@@ -1591,46 +1606,42 @@ void SlintApp::BindCallbacks() {
             return;
         }
         std::string err;
-        if (SaveServiceFile(m_CurrentServiceName, m_CurrentServiceFolder, err)) m_Main->set_service_dirty(false);
+        if (SaveServiceFile(m_CurrentServiceName, m_CurrentServiceFolder, err)) SetServiceDirty(false);
         else AppendDebugLog("Guardar culto: " + err);
     });
     m_Main->on_clear_queue([this]() {
-        if (m_Queue.empty()) return;
+        // Vacía las tres pestañas de la lista principal (letras/música, Biblia, documentos).
+        const int cnt = m_ServiceQueue.Count(pcore::QueueCategory::Songs) +
+                        m_ServiceQueue.Count(pcore::QueueCategory::Bible) +
+                        m_ServiceQueue.Count(pcore::QueueCategory::Documents);
+        if (cnt == 0) return;
         AskConfirm("Vaciar cola de letras",
-                   "Se quitarán los " + std::to_string(m_Queue.size()) + " elementos de la cola. ¿Continuar?",
+                   "Se quitarán los " + std::to_string(cnt) + " elementos de la cola. ¿Continuar?",
                    "Vaciar cola", true, [this]() {
-                       m_Queue.clear();
-                       m_QueueCurrentIdx = -1;
+                       m_ServiceQueue.ClearCategory(pcore::QueueCategory::Songs);
+                       m_ServiceQueue.ClearCategory(pcore::QueueCategory::Bible);
+                       m_ServiceQueue.ClearCategory(pcore::QueueCategory::Documents);
                        RefreshQueueModel();
                    });
     });
     // Vaciar solo una pestaña de la cola (0 letras/música, 3 Biblia, 4 documentos)
     m_Main->on_clear_queue_kind([this](int cat) {
-        auto catOf = [](int tab) { return tab == 1 ? 3 : (tab == 10 ? 4 : 0); };
-        const int cnt = static_cast<int>(std::count_if(m_Queue.begin(), m_Queue.end(),
-            [&](const ServiceQueueEntry& e) { return catOf(e.tab) == cat; }));
+        const pcore::QueueCategory ccat = LibraryCategoryFromUi(cat);
+        const int cnt = m_ServiceQueue.Count(ccat);
         if (cnt == 0) return;
         AskConfirm("Vaciar cola", "Se quitarán " + std::to_string(cnt) + " elementos de esta pestaña. ¿Continuar?",
-                   "Vaciar", true, [this, cat, catOf]() {
-                       const std::string curTitle = (m_QueueCurrentIdx >= 0 && m_QueueCurrentIdx < static_cast<int>(m_Queue.size()))
-                           ? m_Queue[m_QueueCurrentIdx].path : std::string();
-                       m_Queue.erase(std::remove_if(m_Queue.begin(), m_Queue.end(),
-                           [&](const ServiceQueueEntry& e) { return catOf(e.tab) == cat; }), m_Queue.end());
-                       m_QueueCurrentIdx = -1;
-                       if (!curTitle.empty()) {
-                           for (int i = 0; i < static_cast<int>(m_Queue.size()); ++i)
-                               if (m_Queue[i].path == curTitle) { m_QueueCurrentIdx = i; break; }
-                       }
+                   "Vaciar", true, [this, ccat]() {
+                       m_ServiceQueue.ClearCategory(ccat);
                        RefreshQueueModel();
                    });
     });
     m_Main->on_add_overlay_to_queue([this]() { AddSelectedOverlayToQueue(); });
     m_Main->on_overlay_queue_clicked([this](int idx) { ToggleOverlayQueueItem(idx); });
     m_Main->on_clear_overlay_queue([this]() {
-        if (m_OverlayQueue.empty()) return;
+        if (m_ServiceQueue.Count(pcore::QueueCategory::Overlays) == 0) return;
         AskConfirm("Vaciar cola de overlays", "Se quitarán todos los overlays de la cola. ¿Continuar?",
                    "Vaciar cola", true, [this]() {
-                       m_OverlayQueue.clear();
+                       m_ServiceQueue.ClearCategory(pcore::QueueCategory::Overlays);
                        RefreshOverlayQueueModel();
                    });
     });
@@ -1866,9 +1877,10 @@ void SlintApp::BindCallbacks() {
     m_Main->on_move_video_queue_item([this](int from, int to) { MoveVideoQueueItem(from, to); });
     m_Main->on_remove_video_queue_item([this](int idx) { RemoveVideoQueueItem(idx); });
     m_Main->on_clear_video_queue([this]() {
-        if (m_VideoQueue.empty()) return;
+        const int cnt = m_ServiceQueue.Count(pcore::QueueCategory::Videos);
+        if (cnt == 0) return;
         AskConfirm("Vaciar cola de vídeos",
-                   "Se quitarán los " + std::to_string(m_VideoQueue.size()) + " elementos de la cola de vídeos. ¿Continuar?",
+                   "Se quitarán los " + std::to_string(cnt) + " elementos de la cola de vídeos. ¿Continuar?",
                    "Vaciar cola", true, [this]() { ClearVideoQueue(); });
     });
 
@@ -2420,7 +2432,8 @@ void SlintApp::BindCallbacks() {
     m_Main->on_alert_config_changed([this]() { SyncAlertConfig(); SavePersistedState(); });
     m_Main->on_queue_settings_changed([this]() {
         // Con el avance automático apagado cancelamos el disparo pendiente de la imagen actual.
-        if (!m_Main->get_queue_auto_advance()) m_VideoQueueImageTimer.stop();
+        SyncQueueSettingsFromUi();
+        if (!m_ServiceQueue.AutoAdvance()) m_VideoQueueImageTimer.stop();
         SavePersistedState();
     });
     m_Main->on_clear_alerts([this]() {
@@ -5193,6 +5206,121 @@ void SlintApp::SaveEditedSong(const std::string& title, const std::string& autho
 }
 
 // ── Service Queue ────────────────────────────────────────────────────────────
+// La lógica (orden, vecinos por categoría, marca "actual", bucle, JSON, estado "sucio") vive en
+// proyecthor::core::ServiceQueue (src/core/domain). Aquí solo se traduce entre el dominio y los
+// modelos Slint: filas de la lista principal ↔ índices globales, y QueueItem ↔ struct Slint.
+pcore::QueueItem SlintApp::NewLibraryQueueItem(int tab) {
+    pcore::QueueItem q;
+    q.tab      = tab;
+    q.category = pcore::ServiceQueue::CategoryFromTab(tab);
+    return q;
+}
+
+int SlintApp::QueueRowOf(int globalIdx) const {
+    const auto it = std::lower_bound(m_QueueRows.begin(), m_QueueRows.end(), globalIdx);
+    return (it != m_QueueRows.end() && *it == globalIdx) ? static_cast<int>(it - m_QueueRows.begin()) : -1;
+}
+
+int SlintApp::QueueGlobalOfRow(int row) const {
+    return (row >= 0 && row < static_cast<int>(m_QueueRows.size())) ? m_QueueRows[row] : -1;
+}
+
+int SlintApp::VideoGlobal(int local) const {
+    return m_ServiceQueue.NthInCategory(pcore::QueueCategory::Videos, local);
+}
+
+int SlintApp::VideoLocal(int global) const {
+    const pcore::QueueItem* it = m_ServiceQueue.At(global);
+    return (it && it->category == pcore::QueueCategory::Videos) ? m_ServiceQueue.IndexInCategory(global) : -1;
+}
+
+int SlintApp::VideoCurrentLocal() const {
+    return VideoLocal(m_ServiceQueue.CurrentIndex(pcore::QueueGroup::Videos));
+}
+
+int SlintApp::OverlayGlobal(int local) const {
+    return m_ServiceQueue.NthInCategory(pcore::QueueCategory::Overlays, local);
+}
+
+// Propiedades Slint del engranaje de la cola → dominio. video-queue-loop se alterna en la UI sin
+// callback, así que también se sincroniza justo antes de usarla (Anterior/Siguiente/Avance).
+void SlintApp::SyncQueueSettingsFromUi() {
+    m_ServiceQueue.SetAutoAdvance(m_Main->get_queue_auto_advance());
+    m_ServiceQueue.SetImageSeconds(m_Main->get_queue_image_secs());
+    m_ServiceQueue.SetLoop(m_Main->get_video_queue_loop());
+}
+
+void SlintApp::SetServiceDirty(bool dirty) {
+    if (dirty) m_ServiceQueue.MarkDirty(); else m_ServiceQueue.MarkClean();
+    if (m_Main->get_service_dirty() != dirty) m_Main->set_service_dirty(dirty);
+}
+
+void SlintApp::ResetVideoQueuePlayback() {
+    m_VideoQueueImageTimer.stop();
+    m_VideoQueuePlaying = false;
+    m_Main->set_video_queue_playing(false);
+}
+
+bool SlintApp::QueueHasLibraryPath(const std::string& path) const {
+    for (const auto& it : m_ServiceQueue.items())
+        if (pcore::ServiceQueue::GroupOf(it.category) == pcore::QueueGroup::Library && it.path == path) return true;
+    return false;
+}
+
+// Quita de TODAS las colas lo que apunte a `path` (archivo borrado). Si era el vídeo de la cola
+// en reproducción, detiene la marca de reproducción. El llamador refresca los modelos.
+void SlintApp::QueueRemoveByPath(const std::string& path) {
+    bool wasCurrentVideo = false;
+    for (int i = m_ServiceQueue.Size() - 1; i >= 0; --i) {
+        const pcore::QueueItem* it = m_ServiceQueue.At(i);
+        if (!it || it->path != path) continue;
+        if (it->category == pcore::QueueCategory::Videos &&
+            m_ServiceQueue.CurrentIndex(pcore::QueueGroup::Videos) == i) wasCurrentVideo = true;
+        m_ServiceQueue.Remove(i);
+    }
+    if (wasCurrentVideo) ResetVideoQueuePlayback();
+}
+
+// Archivo renombrado/movido: actualiza ruta y título en todas las colas.
+void SlintApp::QueueRepath(const std::string& oldPath, const std::string& newPath, const std::string& newTitle) {
+    for (int i = 0; i < m_ServiceQueue.Size(); ++i) {
+        const pcore::QueueItem* it = m_ServiceQueue.At(i);
+        if (!it || it->path != oldPath) continue;
+        pcore::QueueItem c = *it;
+        c.path  = newPath;
+        c.title = newTitle;
+        m_ServiceQueue.Replace(i, std::move(c));
+    }
+}
+
+int SlintApp::AddOverlayQueueEntry(const std::string& title, const std::string& path, bool isCustom) {
+    if (FindQueueItemByPath(m_ServiceQueue, pcore::QueueCategory::Overlays, path)) return -1;
+    pcore::QueueItem o;
+    o.category = pcore::QueueCategory::Overlays;
+    o.title    = title;
+    o.path     = path;
+    o.isCustom = isCustom;
+    return m_ServiceQueue.Add(std::move(o));
+}
+
+QueueItem SlintApp::QueueItemToSlint(const pcore::QueueItem& q, int globalIdx) const {
+    QueueItem item;
+    item.title = slint::SharedString(q.title);
+    if (q.fromNote) {
+        item.kind = slint::SharedString(m_BibleNoteShown.count(q.bibleRef) ? "CITA •" : "CITA");
+    } else {
+        item.kind = slint::SharedString(q.kind);
+    }
+    item.tab = q.tab;
+    // Vecinos de la misma categoría, expresados como FILAS del modelo (la UI no conoce índices globales).
+    const int prev = m_ServiceQueue.PrevInCategory(globalIdx);
+    const int next = m_ServiceQueue.NextInCategory(globalIdx);
+    item.prev_idx = prev >= 0 ? QueueRowOf(prev) : -1;
+    item.next_idx = next >= 0 ? QueueRowOf(next) : -1;
+    item.current  = (globalIdx == m_ServiceQueue.CurrentIndex(pcore::QueueGroup::Library));
+    return item;
+}
+
 void SlintApp::AddCurrentToQueue() {
     // Multimedia va a la cola de vídeos, no a la de letras.
     if (m_ActiveTab == 2) { AddSelectedToVideoQueue(); return; }
@@ -5200,8 +5328,7 @@ void SlintApp::AddCurrentToQueue() {
     if (fIdx < 0 || fIdx >= static_cast<int>(m_FilteredIndices.size())) return;
     const auto& entry = m_AllEntries[m_FilteredIndices[fIdx]];
 
-    ServiceQueueEntry q;
-    q.tab  = m_ActiveTab;
+    pcore::QueueItem q = NewLibraryQueueItem(m_ActiveTab);
     q.path = entry.path;
     if (m_ActiveTab == 0) {
         q.kind  = "CANCIÓN";
@@ -5218,11 +5345,12 @@ void SlintApp::AddCurrentToQueue() {
         q.kind  = "FONDO";
         q.title = entry.title;
     }
-    const bool dup = std::any_of(m_Queue.begin(), m_Queue.end(), [&](const ServiceQueueEntry& e) {
+    const auto& items = m_ServiceQueue.items();
+    const bool dup = std::any_of(items.begin(), items.end(), [&](const pcore::QueueItem& e) {
         return e.tab == q.tab && e.path == q.path && e.title == q.title;
     });
     const std::string label = q.title;
-    m_Queue.push_back(std::move(q));
+    m_ServiceQueue.Add(std::move(q));
     m_Main->set_queue_category(0);
     RefreshQueueModel();
     ShowToast(dup ? ("Añadido otra vez a la cola (ya estaba): " + label) : ("Añadido a la cola: " + label),
@@ -5230,10 +5358,11 @@ void SlintApp::AddCurrentToQueue() {
 }
 
 void SlintApp::ActivateQueueItem(int index) {
-    if (index < 0 || index >= static_cast<int>(m_Queue.size())) return;
-    m_QueueCurrentIdx = index;
+    const int g = QueueGlobalOfRow(index);
+    if (g < 0) return;
+    m_ServiceQueue.SetCurrent(g);
     SyncQueueCurrentMarks();
-    const auto q = m_Queue[index];
+    const pcore::QueueItem q = *m_ServiceQueue.At(g);
     if (q.tab == 1 && !q.bibleRef.empty()) {
         ActivateBibleRefQueueItem(q);
         return;
@@ -5282,80 +5411,46 @@ void SlintApp::ActivateQueueItem(int index) {
 void SlintApp::RefreshQueueModel() {
     MarkServiceDirty();
     m_QueueModel->clear();
-    // Categoría de cada elemento (0 letras/música, 3 Biblia, 4 documentos): permite filtrar y
-    // reordenar dentro de cada pestaña de la cola.
-    auto catOf = [](int tab) { return tab == 1 ? 3 : (tab == 10 ? 4 : 0); };
-    const int n = static_cast<int>(m_Queue.size());
-    int counts[5] = {0, 0, 0, 0, 0};
-    for (int i = 0; i < n; ++i) {
-        const auto& q = m_Queue[i];
-        const int cat = catOf(q.tab);
-        ++counts[cat];
-        QueueItem item;
-        item.title = slint::SharedString(q.title);
-        if (q.fromNote) {
-            item.kind = slint::SharedString(m_BibleNoteShown.count(q.bibleRef) ? "CITA •" : "CITA");
-        } else {
-            item.kind = slint::SharedString(q.kind);
-        }
-        item.tab = q.tab;
-        item.prev_idx = -1;
-        item.next_idx = -1;
-        for (int j = i - 1; j >= 0; --j) if (catOf(m_Queue[j].tab) == cat) { item.prev_idx = j; break; }
-        for (int j = i + 1; j < n; ++j)  if (catOf(m_Queue[j].tab) == cat) { item.next_idx = j; break; }
-        item.current = (i == m_QueueCurrentIdx);
-        m_QueueModel->push_back(item);
-    }
-    m_Main->set_queue_count_songs(counts[0]);
-    m_Main->set_queue_count_bible(counts[3]);
-    m_Main->set_queue_count_docs(counts[4]);
+    // La lista principal agrupa letras/música, Biblia y documentos (categorías 0, 3 y 4 de la UI);
+    // los vídeos y overlays tienen su propio modelo. m_QueueRows traduce fila → índice global.
+    const auto& items = m_ServiceQueue.items();
+    m_QueueRows.clear();
+    for (int i = 0; i < static_cast<int>(items.size()); ++i)
+        if (pcore::ServiceQueue::GroupOf(items[i].category) == pcore::QueueGroup::Library) m_QueueRows.push_back(i);
+    for (const int g : m_QueueRows) m_QueueModel->push_back(QueueItemToSlint(items[g], g));
+    m_Main->set_queue_count_songs(m_ServiceQueue.Count(pcore::QueueCategory::Songs));
+    m_Main->set_queue_count_bible(m_ServiceQueue.Count(pcore::QueueCategory::Bible));
+    m_Main->set_queue_count_docs(m_ServiceQueue.Count(pcore::QueueCategory::Documents));
 }
 
 // Marca el elemento activado de la cola sin reconstruir el modelo (ni marcar el culto como modificado).
 void SlintApp::SyncQueueCurrentMarks() {
+    const int curRow = QueueRowOf(m_ServiceQueue.CurrentIndex(pcore::QueueGroup::Library));
     for (size_t i = 0; i < m_QueueModel->row_count(); ++i) {
         auto row = m_QueueModel->row_data(i);
         if (!row) continue;
-        const bool cur = static_cast<int>(i) == m_QueueCurrentIdx;
+        const bool cur = static_cast<int>(i) == curRow;
         if (row->current != cur) { row->current = cur; m_QueueModel->set_row_data(i, *row); }
     }
 }
 
-// cat: 0 = letras, 2 = overlays. Mueve un elemento a otra posición.
+// cat: 0 = lista principal (filas del modelo), 1 = vídeos, 2 = overlays (índices locales).
+// El dominio solo intercambia dentro de la misma categoría.
 void SlintApp::MoveQueueItem(int cat, int from, int to) {
     if (cat == 0) {
-        const int n = static_cast<int>(m_Queue.size());
-        if (from < 0 || from >= n || to < 0 || to >= n || from == to) return;
-        std::swap(m_Queue[from], m_Queue[to]);
-        if (m_QueueCurrentIdx == from)    m_QueueCurrentIdx = to;
-        else if (m_QueueCurrentIdx == to) m_QueueCurrentIdx = from;
-        RefreshQueueModel();
+        if (m_ServiceQueue.Swap(QueueGlobalOfRow(from), QueueGlobalOfRow(to))) RefreshQueueModel();
     } else if (cat == 1) {
-        const int n = static_cast<int>(m_VideoQueue.size());
-        if (from < 0 || from >= n || to < 0 || to >= n || from == to) return;
-        std::swap(m_VideoQueue[from], m_VideoQueue[to]);
-        if (m_VideoQueueCurrentIdx == from)    m_VideoQueueCurrentIdx = to;
-        else if (m_VideoQueueCurrentIdx == to) m_VideoQueueCurrentIdx = from;
-        RefreshVideoQueueModel();
+        if (m_ServiceQueue.Swap(VideoGlobal(from), VideoGlobal(to))) RefreshVideoQueueModel();
     } else if (cat == 2) {
-        const int n = static_cast<int>(m_OverlayQueue.size());
-        if (from < 0 || from >= n || to < 0 || to >= n || from == to) return;
-        std::swap(m_OverlayQueue[from], m_OverlayQueue[to]);
-        RefreshOverlayQueueModel();
+        if (m_ServiceQueue.Swap(OverlayGlobal(from), OverlayGlobal(to))) RefreshOverlayQueueModel();
     }
 }
 
 void SlintApp::RemoveQueueItem(int cat, int idx) {
     if (cat == 0) {
-        if (idx < 0 || idx >= static_cast<int>(m_Queue.size())) return;
-        m_Queue.erase(m_Queue.begin() + idx);
-        if (m_QueueCurrentIdx == idx)     m_QueueCurrentIdx = -1;
-        else if (m_QueueCurrentIdx > idx) --m_QueueCurrentIdx;
-        RefreshQueueModel();
+        if (m_ServiceQueue.Remove(QueueGlobalOfRow(idx))) RefreshQueueModel();
     } else if (cat == 2) {
-        if (idx < 0 || idx >= static_cast<int>(m_OverlayQueue.size())) return;
-        m_OverlayQueue.erase(m_OverlayQueue.begin() + idx);
-        RefreshOverlayQueueModel();
+        if (m_ServiceQueue.Remove(OverlayGlobal(idx))) RefreshOverlayQueueModel();
     }
 }
 
@@ -5418,79 +5513,23 @@ bool IsInsideServices(const fs::path& p) {
 
 void SlintApp::MarkServiceDirty() {
     if (m_ServiceLoading) return;
-    if (!m_Main->get_service_dirty()) m_Main->set_service_dirty(true);
+    SetServiceDirty(true);
 }
 
 std::string SlintApp::SerializeService(const std::string& name, bool isTemplate) const {
-    nlohmann::json j;
-    j["format"]   = "proyecthor-service";
-    j["version"]  = 1;
-    j["name"]     = name;
-    j["template"] = isTemplate;
-    j["savedAt"]  = NowStamp();
-    j["app"]      = PROYECTHOR_VERSION_STRING;
-    auto& q = j["queue"] = nlohmann::json::array();
-    for (const auto& e : m_Queue) {
-        if (e.fromNote) continue;  // las citas del pósit se regeneran solas
-        q.push_back({ {"tab", e.tab}, {"title", e.title}, {"kind", e.kind}, {"path", e.path},
-                      {"bibleBookIdx", e.bibleBookIdx}, {"bibleChapter", e.bibleChapter},
-                      {"bibleRef", e.bibleRef} });
-    }
-    auto& v = j["videoQueue"] = nlohmann::json::array();
-    for (const auto& e : m_VideoQueue)
-        v.push_back({ {"title", e.title}, {"path", e.path}, {"kind", e.kind}, {"isImage", e.isImage} });
-    auto& o = j["overlayQueue"] = nlohmann::json::array();
-    for (const auto& e : m_OverlayQueue)
-        o.push_back({ {"title", e.title}, {"path", e.path}, {"isCustom", e.isCustom} });
-    return j.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
+    pcore::ServiceSerializeOptions o;
+    o.name       = name;
+    o.isTemplate = isTemplate;
+    o.savedAt    = NowStamp();
+    o.appVersion = PROYECTHOR_VERSION_STRING;
+    return m_ServiceQueue.ToJson(o);   // mismo formato "proyecthor-service" v1 de siempre
 }
 
 bool SlintApp::ApplyServiceJson(const std::string& text) {
-    nlohmann::json j;
-    try { j = nlohmann::json::parse(text); } catch (...) { return false; }
-    if (!j.is_object()) return false;
-
     m_ServiceLoading = true;
-    // Conserva las citas del pósit (no forman parte del culto guardado)
-    std::vector<ServiceQueueEntry> keep;
-    for (const auto& e : m_Queue) if (e.fromNote) keep.push_back(e);
-    m_Queue.clear();
-    if (j.contains("queue") && j["queue"].is_array()) {
-        for (const auto& it : j["queue"]) {
-            ServiceQueueEntry e;
-            e.tab          = it.value("tab", 0);
-            e.title        = it.value("title", "");
-            e.kind         = it.value("kind", "");
-            e.path         = it.value("path", "");
-            e.bibleBookIdx = it.value("bibleBookIdx", -1);
-            e.bibleChapter = it.value("bibleChapter", 1);
-            e.bibleRef     = it.value("bibleRef", "");
-            m_Queue.push_back(std::move(e));
-        }
-    }
-    for (auto& e : keep) m_Queue.push_back(std::move(e));
-
-    m_VideoQueue.clear();
-    if (j.contains("videoQueue") && j["videoQueue"].is_array()) {
-        for (const auto& it : j["videoQueue"]) {
-            VideoQueueEntry e;
-            e.title   = it.value("title", "");
-            e.path    = it.value("path", "");
-            e.kind    = it.value("kind", "");
-            e.isImage = it.value("isImage", false);
-            m_VideoQueue.push_back(std::move(e));
-        }
-    }
-    m_OverlayQueue.clear();
-    if (j.contains("overlayQueue") && j["overlayQueue"].is_array()) {
-        for (const auto& it : j["overlayQueue"]) {
-            OverlayQueueEntry e;
-            e.title    = it.value("title", "");
-            e.path     = it.value("path", "");
-            e.isCustom = it.value("isCustom", false);
-            m_OverlayQueue.push_back(std::move(e));
-        }
-    }
+    // LoadJson no toca nada si el texto no es un JSON válido; conserva las citas del pósit.
+    if (!m_ServiceQueue.LoadJson(text, true)) { m_ServiceLoading = false; return false; }
+    ResetVideoQueuePlayback();   // los índices del culto anterior ya no existen
     RefreshQueueModel();
     RefreshVideoQueueModel();
     RefreshOverlayQueueModel();
@@ -5530,7 +5569,7 @@ bool SlintApp::OpenServiceFile(const std::string& path, bool asTemplate) {
         m_CurrentServiceFolder = (rel == "." || rel.rfind("..", 0) == 0) ? std::string() : rel;
     }
     m_Main->set_current_service_name(slint::SharedString(m_CurrentServiceName));
-    m_Main->set_service_dirty(asTemplate);
+    SetServiceDirty(asTemplate);
     return true;
 }
 
@@ -5651,7 +5690,7 @@ bool SlintApp::DeleteServiceFile(const std::string& path) {
 void SlintApp::SaveServiceAutosave() {
     nlohmann::json j;
     try { j = nlohmann::json::parse(SerializeService(m_CurrentServiceName, false)); } catch (...) { return; }
-    j["dirty"] = m_Main->get_service_dirty();
+    j["dirty"] = m_ServiceQueue.Dirty();
     WriteTextAtomic(ServicesDir() / "_actual.json", j.dump(2, ' ', false, nlohmann::json::error_handler_t::replace));
 }
 
@@ -5662,7 +5701,7 @@ void SlintApp::LoadServiceAutosave() {
         auto j = nlohmann::json::parse(text);
         m_CurrentServiceName = j.value("name", "");
         m_Main->set_current_service_name(slint::SharedString(m_CurrentServiceName));
-        m_Main->set_service_dirty(j.value("dirty", false));
+        SetServiceDirty(j.value("dirty", false));
     } catch (...) {}
 }
 
@@ -5785,16 +5824,14 @@ void SlintApp::SendActivePlaylistToQueue() {
     if (auto it = m_CachedTabEntries.find(0); it != m_CachedTabEntries.end()) songs = &it->second;
     else if (m_ActiveTab == 0) songs = &m_AllEntries;
     for (const auto& sp : pl.songPaths) {
-        ServiceQueueEntry q;
-        q.tab   = 0;
+        pcore::QueueItem q = NewLibraryQueueItem(0);
         q.path  = sp;
         q.kind  = "PLAYLIST";
-        q.title.clear();
         if (songs) {
             for (const auto& e : *songs) if (e.path == sp) { q.title = e.title; break; }
         }
         if (q.title.empty()) { std::string a; ReadSongMeta(sp, q.title, a); }
-        m_Queue.push_back(std::move(q));
+        m_ServiceQueue.Add(std::move(q));
     }
     m_Main->set_queue_category(0);
     RefreshQueueModel();
@@ -5829,24 +5866,20 @@ void SlintApp::RefreshSongPlaylistsModel() {
 // ── Overlay Queue (Category 2 in Service Queue) ──────────────────────────────
 void SlintApp::AddSelectedOverlayToQueue() {
     if (!m_HasSelectedPreviewEntry || !m_SelectedPreviewEntry.isOverlay) return;
-    for (const auto& o : m_OverlayQueue) {
-        if (o.path == m_SelectedPreviewEntry.path) {
-            ShowToast("Ya está en la cola de overlays: " + o.title, 0, 1800);
-            return;
-        }
+    if (const auto* ex = FindQueueItemByPath(m_ServiceQueue, pcore::QueueCategory::Overlays, m_SelectedPreviewEntry.path)) {
+        ShowToast("Ya está en la cola de overlays: " + ex->title, 0, 1800);
+        return;
     }
     ShowToast("Añadido a la cola de overlays: " + m_SelectedPreviewEntry.title, 1, 1800);
-    OverlayQueueEntry o;
-    o.title = m_SelectedPreviewEntry.title;
-    o.path  = m_SelectedPreviewEntry.path;
-    m_OverlayQueue.push_back(std::move(o));
+    AddOverlayQueueEntry(m_SelectedPreviewEntry.title, m_SelectedPreviewEntry.path, false);
     m_Main->set_queue_category(2);
     RefreshOverlayQueueModel();
 }
 
 void SlintApp::ToggleOverlayQueueItem(int index) {
-    if (index < 0 || index >= static_cast<int>(m_OverlayQueue.size())) return;
-    const auto o = m_OverlayQueue[index];
+    const pcore::QueueItem* oq = m_ServiceQueue.At(OverlayGlobal(index));
+    if (!oq) return;
+    const pcore::QueueItem o = *oq;
     if (o.isCustom) {
         for (const auto& cov : m_CustomOverlays) {
             if (cov.path == o.path) {
@@ -5893,7 +5926,8 @@ void SlintApp::RefreshOverlayQueueModel() {
     const std::string activeImgPath = !m_Screens.empty() ? m_Screens[refScr].overlayPath : m_ActiveOverlayPath;
     const bool hasCovLive = !m_Screens.empty() && m_Screens[refScr].hasCustomOverlay;
     const std::string activeCovPath = hasCovLive ? m_Screens[refScr].customOverlay.path : "";
-    for (const auto& o : m_OverlayQueue) {
+    for (const auto& o : m_ServiceQueue.items()) {
+        if (o.category != pcore::QueueCategory::Overlays) continue;
         QueueItem item;
         item.title = slint::SharedString(o.title);
         bool isOn = o.isCustom ? (hasCovLive && activeCovPath == o.path)
@@ -6225,6 +6259,7 @@ void SlintApp::LoadPersistedState() {
         m_Main->set_live_pinned(true);  // la Vista en vivo siempre va fija (aloja los controles en vivo)
         m_Main->set_queue_auto_advance(j.value("queueAutoAdvance", true));
         m_Main->set_queue_image_secs(std::clamp(j.value("queueImageSecs", 10), 2, 300));
+        SyncQueueSettingsFromUi();
         m_Main->set_alert_anim_mode(std::clamp(j.value("alertAnimMode", 1), 0, 3));
         m_Main->set_alert_position(std::clamp(j.value("alertPosition", 0), 0, 1));
         m_Main->set_alert_theme(std::clamp(j.value("alertTheme", 0), 0, 3));
@@ -6501,8 +6536,8 @@ void SlintApp::SavePersistedState() {
     j["performanceMode"] = m_Main->get_performance_mode();
     j["previewEnabled"]    = m_Main->get_preview_enabled();
     j["livePinned"]        = m_Main->get_live_pinned();
-    j["queueAutoAdvance"]  = m_Main->get_queue_auto_advance();
-    j["queueImageSecs"]    = m_Main->get_queue_image_secs();
+    j["queueAutoAdvance"]  = m_ServiceQueue.AutoAdvance();
+    j["queueImageSecs"]    = m_ServiceQueue.ImageSeconds();
     j["alertAnimMode"]     = m_Main->get_alert_anim_mode();
     j["alertPosition"]     = m_Main->get_alert_position();
     j["alertTheme"]        = m_Main->get_alert_theme();
@@ -6621,7 +6656,7 @@ bool SlintApp::IsTickBusy() const {
     if (m_HoverVideoActive) return true;
     if (m_MusicPlayer.IsPlaying() || !m_WaveIdleSettled) return true;
     if (m_HasActivePublicAlert) return true;
-    if (IsLanRunning()) return true;
+    if (IsLanRunning() && m_LanServer && m_LanServer->HasRecentFrameDemand()) return true;
     if (m_OverlayEditorOpen) return true;
     if (m_ActiveTab == 12 || m_ActiveTab == 15) return true; // depuración (FPS) / editor de overlays
     auto hasClock = [](const CustomOverlayConfig& ov) {
@@ -6748,7 +6783,7 @@ void SlintApp::OnTick() {
 
     // 2. Auto-advance Video Queue when libmpv reaches natural EOF
     if (m_VideoQueuePlaying && m_Player.ConsumeEndReached()) {
-        if (m_Main->get_queue_auto_advance()) AdvanceVideoQueue();
+        if (m_ServiceQueue.AutoAdvance()) AdvanceVideoQueue();
         else { m_VideoQueuePlaying = false; m_Main->set_video_queue_playing(false); RefreshVideoQueueModel(); }
     }
 
@@ -6788,7 +6823,7 @@ void SlintApp::OnTick() {
         // Autoguardado de la cola cada 30 s si hay cambios (sobrevive a cuelgues en directo).
         if (++m_AutosaveSecs >= 30) {
             m_AutosaveSecs = 0;
-            if (m_Main->get_service_dirty()) SaveServiceAutosave();
+            if (m_ServiceQueue.Dirty()) SaveServiceAutosave();
         }
 
         auto tickConfig = [](CustomOverlayConfig& ov) {
@@ -7641,15 +7676,14 @@ bool SlintApp::StepBiblePage(int delta) {
 
 void SlintApp::QueueBibleSelection() {
     if (m_BibleSelVerses.empty() || m_CurrentBibleBookIdx < 0) return;
-    ServiceQueueEntry q;
-    q.tab          = 1;
+    pcore::QueueItem q = NewLibraryQueueItem(1);
     q.kind         = "CITA";
     q.bibleBookIdx = m_CurrentBibleBookIdx;
     q.bibleChapter = m_CurrentBibleChapter;
     q.bibleRef     = BibleSelectionLabel();
     q.title        = q.bibleRef;
     q.path         = "bible-ref:" + q.bibleRef;
-    m_Queue.push_back(std::move(q));
+    m_ServiceQueue.Add(std::move(q));
     m_Main->set_queue_category(0);
     RefreshQueueModel();
     ShowToast("Añadido a la cola: " + BibleSelectionLabel(), 1, 1800);
@@ -7702,15 +7736,14 @@ void SlintApp::QueueBibleWordSelection() {
         const auto& h    = m_BibleWordHits[i];
         const auto& book = m_Bible.books[h.book];
         const auto& chap = book.chapters[h.chapter];
-        ServiceQueueEntry q;
-        q.tab          = 1;
+        pcore::QueueItem q = NewLibraryQueueItem(1);
         q.kind         = "CITA";
         q.bibleBookIdx = h.book;
         q.bibleChapter = chap.number;
         q.bibleRef     = BibleRefLabel(book, chap.number, chap.verses[h.verse].number);
         q.title        = q.bibleRef;
         q.path         = "bible-ref:" + q.bibleRef;
-        m_Queue.push_back(std::move(q));
+        m_ServiceQueue.Add(std::move(q));
         ++added;
     }
     if (added == 0) return;
@@ -8046,15 +8079,14 @@ std::string SlintApp::HandleBibleRemote(const std::string& action, const std::st
 void SlintApp::SyncBibleNoteToQueue() {
     if (m_Bible.books.empty()) return; // sin Biblia cargada no se toca la cola
 
-    std::vector<ServiceQueueEntry> fresh;
+    std::vector<pcore::QueueItem> fresh;
     std::string labels;
     for (const auto& fr : ProyecThor::Bible::ExtractReferences(m_Bible, m_BibleNoteText)) {
         const auto& rq   = fr.query;
         const int   bi   = rq.bookCandidates.front();
         const auto& book = m_Bible.books[bi];
         const auto& chap = book.chapters[rq.chapter - 1];
-        ServiceQueueEntry q;
-        q.tab          = 1;
+        pcore::QueueItem q = NewLibraryQueueItem(1);
         q.kind         = "CITA";
         q.fromNote     = true;
         q.bibleBookIdx = bi;
@@ -8068,16 +8100,15 @@ void SlintApp::SyncBibleNoteToQueue() {
     }
 
     // Sustituye las entradas del pósit en el mismo sitio de la cola; lo añadido a mano no se toca.
-    size_t insertAt = m_Queue.size();
-    for (size_t i = 0; i < m_Queue.size(); ++i) {
-        if (m_Queue[i].fromNote) { insertAt = i; break; }
+    int insertAt = m_ServiceQueue.Size();
+    for (int i = 0; i < m_ServiceQueue.Size(); ++i) {
+        if (m_ServiceQueue.items()[i].fromNote) { insertAt = i; break; }
     }
-    m_Queue.erase(std::remove_if(m_Queue.begin(), m_Queue.end(),
-        [](const ServiceQueueEntry& e) { return e.fromNote; }), m_Queue.end());
-    insertAt = std::min(insertAt, m_Queue.size());
+    for (int i = m_ServiceQueue.Size() - 1; i >= 0; --i)
+        if (m_ServiceQueue.items()[i].fromNote) m_ServiceQueue.Remove(i);
+    insertAt = std::min(insertAt, m_ServiceQueue.Size());
     const size_t added = fresh.size();
-    m_Queue.insert(m_Queue.begin() + static_cast<std::ptrdiff_t>(insertAt),
-                   std::make_move_iterator(fresh.begin()), std::make_move_iterator(fresh.end()));
+    for (auto& q : fresh) m_ServiceQueue.Insert(insertAt++, std::move(q));
 
     std::string summary;
     if (added == 0) {
@@ -8090,7 +8121,7 @@ void SlintApp::SyncBibleNoteToQueue() {
     RefreshQueueModel();
 }
 
-void SlintApp::ActivateBibleRefQueueItem(const ServiceQueueEntry& q) {
+void SlintApp::ActivateBibleRefQueueItem(const pcore::QueueItem& q) {
     if (m_ActiveTab != 1) {
         m_ActiveTab = 1;
         m_Main->set_active_tab(1);
@@ -8347,15 +8378,15 @@ void SlintApp::ProjectSelectedMedia() {
 
 void SlintApp::AddSelectedToVideoQueue() {
     if (!m_HasSelectedPreviewEntry) return;
-    VideoQueueEntry e;
-    e.title   = m_SelectedPreviewEntry.title;
-    e.path    = m_SelectedPreviewEntry.path;
-    e.kind    = m_SelectedPreviewEntry.subtitle;
-    e.isImage = m_SelectedPreviewEntry.isImage;
-    const bool dup = std::any_of(m_VideoQueue.begin(), m_VideoQueue.end(),
-                                 [&](const VideoQueueEntry& v) { return v.path == e.path; });
+    pcore::QueueItem e;
+    e.category = pcore::QueueCategory::Videos;
+    e.title    = m_SelectedPreviewEntry.title;
+    e.path     = m_SelectedPreviewEntry.path;
+    e.kind     = m_SelectedPreviewEntry.subtitle;
+    e.isImage  = m_SelectedPreviewEntry.isImage;
+    const bool dup = FindQueueItemByPath(m_ServiceQueue, pcore::QueueCategory::Videos, e.path) != nullptr;
     const std::string label = e.title;
-    m_VideoQueue.push_back(std::move(e));
+    m_ServiceQueue.Add(std::move(e));
     m_Main->set_queue_category(1);
     RefreshVideoQueueModel();
     ShowToast(dup ? ("Añadido otra vez a la cola de vídeos (ya estaba): " + label)
@@ -8365,69 +8396,58 @@ void SlintApp::AddSelectedToVideoQueue() {
 void SlintApp::ToggleVideoQueuePlay() {
     if (m_VideoQueuePlaying) {
         if (OutputLockBlocks()) return;
-        const int cur = m_VideoQueueCurrentIdx;
-        const bool queueOnAir = cur >= 0 && cur < static_cast<int>(m_VideoQueue.size()) &&
-                                m_CurrentBgPath == m_VideoQueue[cur].path;
-        m_VideoQueuePlaying    = false;
-        m_VideoQueueCurrentIdx = -1;
-        m_VideoQueueImageTimer.stop();
-        m_Main->set_video_queue_playing(false);
+        const pcore::QueueItem* cur = m_ServiceQueue.At(m_ServiceQueue.CurrentIndex(pcore::QueueGroup::Videos));
+        const bool queueOnAir = cur && m_CurrentBgPath == cur->path;
+        m_ServiceQueue.ClearCurrent(pcore::QueueGroup::Videos);
+        ResetVideoQueuePlayback();
         // Quita el fondo de la cola por completo (bgIsVideo, LAN, miniaturas...).
         // Si ya hay otro fondo en vivo, no se toca.
         if (queueOnAir) ClearBackground();
         RefreshVideoQueueModel();
-    } else if (!m_VideoQueue.empty()) {
+    } else if (m_ServiceQueue.Count(pcore::QueueCategory::Videos) > 0) {
         PlayVideoQueueIndex(0);
     }
 }
 
 void SlintApp::PrevVideoQueueItem() {
     if (OutputLockBlocks()) return;
-    if (m_VideoQueue.empty()) return;
-    int n = static_cast<int>(m_VideoQueue.size());
-    int target = (m_VideoQueueCurrentIdx <= 0)
-        ? (m_Main->get_video_queue_loop() ? (n - 1) : 0)
-        : (m_VideoQueueCurrentIdx - 1);
-    PlayVideoQueueIndex(target);
+    if (m_ServiceQueue.Count(pcore::QueueCategory::Videos) == 0) return;
+    SyncQueueSettingsFromUi();   // el bucle se alterna en la UI sin callback
+    PlayVideoQueueIndex(VideoLocal(m_ServiceQueue.Prev(pcore::QueueCategory::Videos)));
 }
 
 void SlintApp::NextVideoQueueItem() {
     if (OutputLockBlocks()) return;
-    if (m_VideoQueue.empty()) return;
-    int n = static_cast<int>(m_VideoQueue.size());
-    int target = (m_VideoQueueCurrentIdx < 0)
-        ? 0
-        : ((m_VideoQueueCurrentIdx + 1 >= n)
-            ? (m_Main->get_video_queue_loop() ? 0 : (n - 1))
-            : (m_VideoQueueCurrentIdx + 1));
-    PlayVideoQueueIndex(target);
+    if (m_ServiceQueue.Count(pcore::QueueCategory::Videos) == 0) return;
+    SyncQueueSettingsFromUi();
+    PlayVideoQueueIndex(VideoLocal(m_ServiceQueue.Next(pcore::QueueCategory::Videos)));
 }
 
 // Pasa al siguiente elemento de la cola (fin de vídeo o tiempo de imagen agotado).
 void SlintApp::AdvanceVideoQueue() {
     m_VideoQueueImageTimer.stop();
-    int nextIdx = m_VideoQueueCurrentIdx + 1;
-    if (nextIdx < static_cast<int>(m_VideoQueue.size())) {
-        PlayVideoQueueIndex(nextIdx);
-    } else if (m_Main->get_video_queue_loop() && !m_VideoQueue.empty()) {
-        PlayVideoQueueIndex(0);
+    SyncQueueSettingsFromUi();
+    const int nxt = m_ServiceQueue.NextAuto(pcore::QueueCategory::Videos);
+    if (nxt >= 0) {
+        PlayVideoQueueIndex(VideoLocal(nxt));
     } else {
-        m_VideoQueuePlaying    = false;
-        m_VideoQueueCurrentIdx = -1;
-        m_Main->set_video_queue_playing(false);
+        m_ServiceQueue.ClearCurrent(pcore::QueueGroup::Videos);
+        ResetVideoQueuePlayback();
         RefreshVideoQueueModel();
     }
 }
 
 void SlintApp::PlayVideoQueueIndex(int idx) {
     if (OutputLockBlocks()) return;
-    if (idx < 0 || idx >= static_cast<int>(m_VideoQueue.size())) return;
+    const int g = VideoGlobal(idx);
+    const pcore::QueueItem* queued = m_ServiceQueue.At(g);
+    if (!queued) return;
     m_VideoQueuePlaying    = true;
     RequestFastTick();
-    m_VideoQueueCurrentIdx = idx;
+    m_ServiceQueue.SetCurrent(g);
     m_Main->set_video_queue_playing(true);
 
-    const auto& item = m_VideoQueue[idx];
+    const pcore::QueueItem item = *queued;
     m_CurrentBgPath = item.path;
     slint::Image thumb;
     bool hasThumb = LoadOrCreateThumbnail(item.path, !item.isImage, thumb);
@@ -8452,10 +8472,10 @@ void SlintApp::PlayVideoQueueIndex(int idx) {
         m_HasStaticImage = m_Screens[0].bgIsStatic;
         if (IsScreenTargeted(1) && IsLanRunning()) UpdateLanStaticFrame(img);
         // Las imágenes no tienen fin: avanzan tras N s (un solo disparo, sin sondeo) si el avance automático está activo.
-        if (m_Main->get_queue_auto_advance()) {
-            const int secs = std::clamp(m_Main->get_queue_image_secs(), 2, 300);
+        if (m_ServiceQueue.AutoAdvance()) {
+            const int secs = m_ServiceQueue.ImageSeconds();
             m_VideoQueueImageTimer.start(slint::TimerMode::SingleShot, std::chrono::seconds(secs), [this, idx]() {
-                if (m_VideoQueuePlaying && m_VideoQueueCurrentIdx == idx && !OutputLockBlocks() && m_Main->get_queue_auto_advance()) AdvanceVideoQueue();
+                if (m_VideoQueuePlaying && VideoCurrentLocal() == idx && !OutputLockBlocks() && m_ServiceQueue.AutoAdvance()) AdvanceVideoQueue();
             });
         } else {
             m_VideoQueueImageTimer.stop();
@@ -8491,47 +8511,39 @@ void SlintApp::PlayVideoQueueIndex(int idx) {
 }
 
 void SlintApp::MoveVideoQueueItem(int from, int to) {
-    int n = static_cast<int>(m_VideoQueue.size());
-    if (from < 0 || from >= n || to < 0 || to >= n || from == to) return;
-    std::swap(m_VideoQueue[from], m_VideoQueue[to]);
-    if (m_VideoQueueCurrentIdx == from)      m_VideoQueueCurrentIdx = to;
-    else if (m_VideoQueueCurrentIdx == to)   m_VideoQueueCurrentIdx = from;
-    RefreshVideoQueueModel();
+    if (m_ServiceQueue.Swap(VideoGlobal(from), VideoGlobal(to))) RefreshVideoQueueModel();
 }
 
 void SlintApp::RemoveVideoQueueItem(int idx) {
-    if (idx < 0 || idx >= static_cast<int>(m_VideoQueue.size())) return;
-    m_VideoQueue.erase(m_VideoQueue.begin() + idx);
-    if (m_VideoQueueCurrentIdx == idx) {
-        m_VideoQueueImageTimer.stop();
-        m_VideoQueueCurrentIdx = -1;
-        m_VideoQueuePlaying    = false;
-        m_Main->set_video_queue_playing(false);
-    } else if (m_VideoQueueCurrentIdx > idx) {
-        --m_VideoQueueCurrentIdx;
-    }
+    const int g = VideoGlobal(idx);
+    if (g < 0) return;
+    const bool wasCurrent = (m_ServiceQueue.CurrentIndex(pcore::QueueGroup::Videos) == g);
+    m_ServiceQueue.Remove(g);
+    if (wasCurrent) ResetVideoQueuePlayback();
     RefreshVideoQueueModel();
 }
 
 void SlintApp::ClearVideoQueue() {
-    m_VideoQueueImageTimer.stop();
-    m_VideoQueue.clear();
-    m_VideoQueueCurrentIdx = -1;
-    m_VideoQueuePlaying    = false;
-    m_Main->set_video_queue_playing(false);
+    m_ServiceQueue.ClearCategory(pcore::QueueCategory::Videos);
+    m_ServiceQueue.ClearCurrent(pcore::QueueGroup::Videos);
+    ResetVideoQueuePlayback();
     RefreshVideoQueueModel();
 }
 
 void SlintApp::RefreshVideoQueueModel() {
     MarkServiceDirty();
     m_VideoQueueModel->clear();
-    for (int i = 0; i < static_cast<int>(m_VideoQueue.size()); ++i) {
+    const int cur = VideoCurrentLocal();
+    int local = 0;
+    for (const auto& q : m_ServiceQueue.items()) {
+        if (q.category != pcore::QueueCategory::Videos) continue;
         VideoQueueItem item;
-        item.title   = slint::SharedString(m_VideoQueue[i].title);
-        item.path    = slint::SharedString(m_VideoQueue[i].path);
-        item.kind    = slint::SharedString(m_VideoQueue[i].kind);
-        item.playing = (m_VideoQueuePlaying && i == m_VideoQueueCurrentIdx);
+        item.title   = slint::SharedString(q.title);
+        item.path    = slint::SharedString(q.path);
+        item.kind    = slint::SharedString(q.kind);
+        item.playing = (m_VideoQueuePlaying && local == cur);
         m_VideoQueueModel->push_back(item);
+        ++local;
     }
 }
 
@@ -10290,9 +10302,13 @@ void SlintApp::SaveOverlayEditor(bool alsoApply) {
     }
 
     // Update any screen or queue entry referencing this overlay path
-    for (auto& oq : m_OverlayQueue) {
-        if (oq.isCustom && oq.path == m_EditingOverlay.path) {
-            oq.title = m_EditingOverlay.name;
+    for (int i = 0; i < m_ServiceQueue.Size(); ++i) {
+        const pcore::QueueItem* oq = m_ServiceQueue.At(i);
+        if (oq && oq->category == pcore::QueueCategory::Overlays && oq->isCustom &&
+            oq->path == m_EditingOverlay.path && oq->title != m_EditingOverlay.name) {
+            pcore::QueueItem c = *oq;
+            c.title = m_EditingOverlay.name;
+            m_ServiceQueue.Replace(i, std::move(c));
         }
     }
     for (auto& sc : m_Screens) {
@@ -10544,18 +10560,9 @@ void SlintApp::SelectOverlayLayer(int index) {
 void SlintApp::AddOverlayLayerToQueue(int index) {
     if (index < 0 || index >= static_cast<int>(m_OverlayLayerEntries.size())) return;
     const auto& entry = m_OverlayLayerEntries[index];
-    for (const auto& o : m_OverlayQueue) {
-        if (o.path == entry.path) {
-            m_Main->set_queue_category(2);
-            return;
-        }
-    }
-    OverlayQueueEntry o;
-    o.title    = entry.title;
-    o.path     = entry.path;
-    o.isCustom = entry.isCustomOverlay;
-    m_OverlayQueue.push_back(std::move(o));
+    const bool added = AddOverlayQueueEntry(entry.title, entry.path, entry.isCustomOverlay) >= 0;
     m_Main->set_queue_category(2);
+    if (!added) return;
     RefreshOverlayQueueModel();
 }
 
@@ -12885,31 +12892,30 @@ void SlintApp::HandleItemQueue(int kind, const std::string& path) {
     if (kind == 0) {
         std::string title, author;
         ReadSongMeta(path, title, author);
-        ServiceQueueEntry q;
-        q.tab   = 0;
+        pcore::QueueItem q = NewLibraryQueueItem(0);
         q.path  = path;
         q.kind  = "CANCIÓN";
         q.title = title;
-        const bool dup = std::any_of(m_Queue.begin(), m_Queue.end(), [&](const ServiceQueueEntry& e) { return e.path == path; });
+        const bool dup = QueueHasLibraryPath(path);
         ShowToast((dup ? "Añadido otra vez a la cola (ya estaba): " : "Añadido a la cola: ") + title, dup ? 0 : 1, 1800);
-        m_Queue.push_back(std::move(q));
+        m_ServiceQueue.Add(std::move(q));
         m_Main->set_queue_category(0);
         RefreshQueueModel();
     } else if (kind == 1 || kind == 4) {
         bool isImg = HasExtension(fp, imageExts);
-        VideoQueueEntry e;
+        pcore::QueueItem e;
+        e.category = pcore::QueueCategory::Videos;
         e.title   = PathToUtf8(fp.stem());
         e.path    = path;
         e.kind    = isImg ? "Imagen" : (kind == 4 ? "Fondo" : "Video");
         e.isImage = isImg;
-        const bool dup = std::any_of(m_VideoQueue.begin(), m_VideoQueue.end(), [&](const VideoQueueEntry& v) { return v.path == path; });
+        const bool dup = FindQueueItemByPath(m_ServiceQueue, pcore::QueueCategory::Videos, path) != nullptr;
         ShowToast((dup ? "Añadido otra vez a la cola de vídeos (ya estaba): " : "Añadido a la cola de vídeos: ") + e.title, dup ? 0 : 1, 1800);
-        m_VideoQueue.push_back(std::move(e));
+        m_ServiceQueue.Add(std::move(e));
         m_Main->set_queue_category(1);
         RefreshVideoQueueModel();
     } else if (kind == 2) {
-        ServiceQueueEntry q;
-        q.tab   = 10;
+        pcore::QueueItem q = NewLibraryQueueItem(10);
         q.path  = path;
         q.kind  = "DOC";
         // Título visible (marcadores: el del marcador, no "bookmark://...").
@@ -12922,30 +12928,30 @@ void SlintApp::HandleItemQueue(int kind, const std::string& path) {
                                                          : PathToUtf8(fp.stem());
         }
         if (path.rfind("bookmark://", 0) == 0 || HasExtension(fp, { ".html", ".htm" })) q.kind = "WEB";
-        const bool dup = std::any_of(m_Queue.begin(), m_Queue.end(), [&](const ServiceQueueEntry& e) { return e.path == path; });
+        const bool dup = QueueHasLibraryPath(path);
         ShowToast((dup ? "Añadido otra vez a la cola (ya estaba): " : "Añadido a la cola: ") + q.title, dup ? 0 : 1, 1800);
-        m_Queue.push_back(std::move(q));
+        m_ServiceQueue.Add(std::move(q));
         m_Main->set_queue_category(0);
         RefreshQueueModel();
     } else if (kind == 3) {
-        ServiceQueueEntry q;
-        q.tab   = 9;
+        pcore::QueueItem q = NewLibraryQueueItem(9);
         q.path  = path;
         q.kind  = "MÚSICA";
         q.title = PathToUtf8(fp.stem());
-        const bool dup = std::any_of(m_Queue.begin(), m_Queue.end(), [&](const ServiceQueueEntry& e) { return e.path == path; });
+        const bool dup = QueueHasLibraryPath(path);
         ShowToast((dup ? "Añadido otra vez a la cola (ya estaba): " : "Añadido a la cola: ") + q.title, dup ? 0 : 1, 1800);
-        m_Queue.push_back(std::move(q));
+        m_ServiceQueue.Add(std::move(q));
         m_Main->set_queue_category(0);
         RefreshQueueModel();
     } else if (kind == 5) {
-        OverlayQueueEntry oq;
+        pcore::QueueItem oq;
+        oq.category = pcore::QueueCategory::Overlays;
         oq.title    = PathToUtf8(fp.stem());
         oq.path     = path;
         oq.isCustom = HasExtension(fp, { ".ptoverlay" });
-        const bool dup = std::any_of(m_OverlayQueue.begin(), m_OverlayQueue.end(), [&](const OverlayQueueEntry& o) { return o.path == path; });
+        const bool dup = FindQueueItemByPath(m_ServiceQueue, pcore::QueueCategory::Overlays, path) != nullptr;
         ShowToast((dup ? "Añadido otra vez a la cola de overlays (ya estaba): " : "Añadido a la cola de overlays: ") + oq.title, dup ? 0 : 1, 1800);
-        m_OverlayQueue.push_back(std::move(oq));
+        m_ServiceQueue.Add(std::move(oq));
         m_Main->set_queue_category(2);
         RefreshOverlayQueueModel();
     }
@@ -12997,7 +13003,7 @@ void SlintApp::HandleItemRename(int kind, const std::string& path, const std::st
             ShowToast("No se pudo renombrar el marcador.", 3, 4000);
             return;
         }
-        for (auto& q : m_Queue) if (q.path == path) q.title = displayTitle;
+        QueueRepath(path, path, displayTitle);   // marcador: misma ruta, nuevo título
         RefreshQueueModel();
         m_CachedTabEntries.erase(10);
         RefreshAllLibraryViewsAfterMutation(kind, path);
@@ -13088,15 +13094,7 @@ void SlintApp::HandleItemRename(int kind, const std::string& path, const std::st
     }
 
     // Update queues, live screens, thumbnails and preview references
-    for (auto& q : m_Queue) {
-        if (q.path == path) { q.path = newPath; q.title = newTitle; }
-    }
-    for (auto& vq : m_VideoQueue) {
-        if (vq.path == path) { vq.path = newPath; vq.title = newTitle; }
-    }
-    for (auto& oq : m_OverlayQueue) {
-        if (oq.path == path) { oq.path = newPath; oq.title = newTitle; }
-    }
+    QueueRepath(path, newPath, newTitle);
     for (auto& sc : m_Screens) {
         if (sc.bgPath == path)      { sc.bgPath = newPath;      sc.bgName = newTitle; }
         if (sc.overlayPath == path) { sc.overlayPath = newPath; sc.overlayName = newTitle; }
@@ -13237,23 +13235,7 @@ void SlintApp::HandleItemDelete(int kind, const std::string& path) {
     }
 
     // Remove from all queues and thumbnail cache
-    m_Queue.erase(std::remove_if(m_Queue.begin(), m_Queue.end(),
-        [&](const ServiceQueueEntry& q) { return q.path == path; }), m_Queue.end());
-
-    for (int i = static_cast<int>(m_VideoQueue.size()) - 1; i >= 0; --i) {
-        if (m_VideoQueue[i].path == path) {
-            m_VideoQueue.erase(m_VideoQueue.begin() + i);
-            if (m_VideoQueueCurrentIdx == i) {
-                m_VideoQueueCurrentIdx = -1;
-                m_VideoQueuePlaying    = false;
-                m_Main->set_video_queue_playing(false);
-            } else if (m_VideoQueueCurrentIdx > i) {
-                --m_VideoQueueCurrentIdx;
-            }
-        }
-    }
-    m_OverlayQueue.erase(std::remove_if(m_OverlayQueue.begin(), m_OverlayQueue.end(),
-        [&](const OverlayQueueEntry& oq) { return oq.path == path; }), m_OverlayQueue.end());
+    QueueRemoveByPath(path);
     m_ThumbCache.erase(path);
 
     RefreshAllLibraryViewsAfterMutation(kind, "");
