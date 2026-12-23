@@ -93,7 +93,7 @@ endif()
 
 # Canal por defecto de las compilaciones locales. Única fuente de la versión:
 # project(VERSION) + este sufijo (CI los sobrescribe desde el tag/rama).
-set(PROYECTHOR_DEFAULT_SUFFIX "-beta")
+set(PROYECTHOR_DEFAULT_SUFFIX "")
 if(NOT DEFINED PROYECTHOR_VERSION_SUFFIX)
     set(PROYECTHOR_VERSION_SUFFIX "${PROYECTHOR_DEFAULT_SUFFIX}")
 endif()
@@ -122,6 +122,38 @@ if(NOT nlohmann_json_FOUND)
         )
         FetchContent_MakeAvailable(json)
     endif()
+endif()
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  Core de dominio (C++ puro, SIN Slint) + pruebas unitarias
+#  Los módulos de src/core/domain/*.cpp solo dependen de la biblioteca estándar y
+#  nlohmann_json. Las pruebas usan un mini runner propio (tests/ptest.h): sin
+#  dependencias externas. OFF por defecto: no afecta al CI ni a Windows/macOS.
+#
+#  Ejecutar (directorio de build SEPARADO; PROYECTHOR_BUILD_SLINT=OFF evita compilar la app):
+#    cmake -S . -B build-tests -DPROYECTHOR_BUILD_TESTS=ON -DPROYECTHOR_BUILD_SLINT=OFF -G Ninja \
+#      && cmake --build build-tests && ctest --test-dir build-tests --output-on-failure
+#  (Con solo -DPROYECTHOR_BUILD_TESTS=ON también funciona, pero compila además la app:
+#   usa --target proyecthor_core_tests para construir únicamente las pruebas.)
+#  Un caso concreto: build-tests/proyecthor_core_tests <subcadena-del-nombre>
+# ══════════════════════════════════════════════════════════════════════════════
+option(PROYECTHOR_BUILD_TESTS "Compilar ProyecThorCore (dominio en C++ puro) y sus pruebas unitarias" OFF)
+if(PROYECTHOR_BUILD_TESTS)
+    enable_testing()
+
+    file(GLOB PROYECTHOR_CORE_DOMAIN_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/core/domain/*.cpp")
+    add_library(ProyecThorCore STATIC ${PROYECTHOR_CORE_DOMAIN_SOURCES})
+    target_include_directories(ProyecThorCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/core/domain")
+    target_compile_features(ProyecThorCore PUBLIC cxx_std_17)
+    target_link_libraries(ProyecThorCore PUBLIC nlohmann_json::nlohmann_json)
+
+    file(GLOB PROYECTHOR_TEST_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp")
+    add_executable(proyecthor_core_tests ${PROYECTHOR_TEST_SOURCES})
+    target_include_directories(proyecthor_core_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
+    target_link_libraries(proyecthor_core_tests PRIVATE ProyecThorCore)
+    add_test(NAME proyecthor_core_tests COMMAND proyecthor_core_tests)
 endif()
 
 # ── SDKs compartidos / usados por ProyecThor ──────────────────────────────────
@@ -274,7 +306,7 @@ if(PROYECTHOR_BUILD_SLINT)
         # Biblioteca estática dedicada para el código C++ autogenerado por Slint:
         # - Divide main_window.slint (~228k líneas / 22 MB) en 12 unidades paralelas (evita cuelgues de 15+ min en MSVC).
         # - Embebe los recursos SVG (@image-url) dentro del ejecutable para que funcionen en cualquier PC.
-        # - Usa /Od /Ob0 /bigobj en MSVC y -O1 en GCC/Clang solo para el pegamento generado por Slint
+        # - Usa /O1 /Ob1 /bigobj en MSVC y -O1 en GCC/Clang para el pegamento generado por Slint
         #   (el motor gráfico/layout ya corre en Release dentro de slint_cpp.dll / libslint_cpp.so / libslint_cpp.dylib).
         add_library(ProyecThorUI STATIC)
         set_target_properties(ProyecThorUI PROPERTIES
@@ -298,7 +330,9 @@ if(PROYECTHOR_BUILD_SLINT)
         slint_target_sources(ProyecThorUI src/ui_slint/ui/main_window.slint COMPILATION_UNITS 12)
         target_link_libraries(ProyecThorUI PUBLIC Slint::Slint)
         if(MSVC)
-            target_compile_options(ProyecThorUI PRIVATE /Od /Ob0 /bigobj /wd4244 /wd4267 /wd4305)
+            # /O1 /Ob1: optimiza el código generado (con /Od la interfaz iba sin inlining y se
+            # notaba lenta al abrir secciones); /Ob1 limita el inlining para que compile rápido.
+            target_compile_options(ProyecThorUI PRIVATE /O1 /Ob1 /bigobj /wd4244 /wd4267 /wd4305)
         elseif(MINGW)
             target_compile_options(ProyecThorUI PRIVATE -O1 -Wa,-mbig-obj)
         else()
@@ -315,14 +349,25 @@ if(PROYECTHOR_BUILD_SLINT)
                 src/ui_slint/SlintBibleRemote.cpp
                 src/ui_slint/MonitorInfo.cpp
                 src/ui_slint/Shortcuts.cpp
+                src/ui_slint/UpdateInstaller.cpp
                 src/core/io/BibleXmlIO.cpp
                 src/core/BibleSearch.cpp
+                src/core/SongTextCleaner.cpp
                 src/core/io/BibleEdits.cpp
                 src/core/NetworkStreamServer.cpp
                 src/core/FrameEncodeWorker.cpp
                 src/core/ChatMessageStore.cpp
                 src/core/OSCSender.cpp
                 src/core/SmartTvCaster.cpp
+                src/core/domain/LyricsSync.cpp
+                src/core/domain/Naming.cpp
+                src/core/domain/OverlayDocument.cpp
+                src/core/domain/ScreenRegistry.cpp
+                src/core/domain/ScreenSettings.cpp
+                src/core/domain/ServiceQueue.cpp
+                src/core/domain/SongBlocks.cpp
+                src/core/domain/StyleStore.cpp
+                src/core/domain/TextStyle.cpp
                 src/vendor/qrcodegen/qrcodegen.cpp
                 src/vendor/stb/stb_image_write_impl.cpp
                 src/vendor/stb/stb_image_impl.cpp
@@ -338,14 +383,25 @@ if(PROYECTHOR_BUILD_SLINT)
                 src/ui_slint/SlintBibleRemote.cpp
                 src/ui_slint/MonitorInfo.cpp
                 src/ui_slint/Shortcuts.cpp
+                src/ui_slint/UpdateInstaller.cpp
                 src/core/io/BibleXmlIO.cpp
                 src/core/BibleSearch.cpp
+                src/core/SongTextCleaner.cpp
                 src/core/io/BibleEdits.cpp
                 src/core/NetworkStreamServer.cpp
                 src/core/FrameEncodeWorker.cpp
                 src/core/ChatMessageStore.cpp
                 src/core/OSCSender.cpp
                 src/core/SmartTvCaster.cpp
+                src/core/domain/LyricsSync.cpp
+                src/core/domain/Naming.cpp
+                src/core/domain/OverlayDocument.cpp
+                src/core/domain/ScreenRegistry.cpp
+                src/core/domain/ScreenSettings.cpp
+                src/core/domain/ServiceQueue.cpp
+                src/core/domain/SongBlocks.cpp
+                src/core/domain/StyleStore.cpp
+                src/core/domain/TextStyle.cpp
                 src/vendor/qrcodegen/qrcodegen.cpp
                 src/vendor/stb/stb_image_write_impl.cpp
                 src/vendor/stb/stb_image_impl.cpp

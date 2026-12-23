@@ -1,0 +1,505 @@
+import { TextEdit, LineEdit, ListView, ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { GlassButton, ItemRowActionBtn, FilterChip } from "components.slint";
+import { Segmented } from "bible_components.slint";
+import { StyledTextBlock } from "projector_window.slint";
+
+export struct LyricsHitItem {
+    title: string,
+    artist: string,
+    length: string,
+    synced: bool,
+}
+
+// Un párrafo de la letra = una diapositiva.
+export struct SongBlockItem {
+    label: string,
+    text: string,
+    body: string,   // lo que se proyecta (sin la etiqueta)
+    lines: int,
+}
+
+// Estilo y fondo con los que se proyectará (copiados de la ventana principal).
+export struct SlideLook {
+    background: color,
+    has-image: bool,
+    scale-mode: int,
+    text-size: float,
+    fit-mode: int,
+    align: int,
+    valign: int,
+    color: color,
+    font-family: string,
+    font-weight: int,
+    shadow: bool,
+    outline: bool,
+    glow: bool,
+    neon: bool,
+    three-d: bool,
+    underline: bool,
+    box-bg: bool,
+    box-x: float,
+    box-y: float,
+    box-w: float,
+    box-h: float,
+}
+
+component SlidePreview inherits Rectangle {
+    in property <SlideLook> look;
+    in property <image> backdrop;
+    in property <string> body;
+    in property <int> number;
+
+    background: root.look.background;
+    border-radius: 6px;
+    clip: true;
+
+    if root.look.has-image : Image {
+        width: 100%;
+        height: 100%;
+        source: root.backdrop;
+        image-fit: root.look.scale-mode == 1 ? fill : (root.look.scale-mode == 2 ? contain : cover);
+    }
+    box := Rectangle {
+        width: Math.clamp(root.look.box-w, 0.15, 1.0) * root.width;
+        height: Math.clamp(root.look.box-h, 0.08, 1.0) * root.height;
+        x: Math.clamp(root.look.box-x * root.width - self.width / 2, 0px, Math.max(0px, root.width - self.width));
+        y: Math.clamp(root.look.box-y * root.height - self.height / 2, 0px, Math.max(0px, root.height - self.height));
+        clip: true;
+        StyledTextBlock {
+            width: 100%;
+            height: 100%;
+            px-scale: root.width / 1280px;
+            text-body: root.body;
+            text-size: root.look.text-size * (root.width / 1280px);
+            text-fit-mode: root.look.fit-mode;
+            fit-box-height: box.height;
+            text-align: root.look.align;
+            text-valign: root.look.valign;
+            text-color: root.look.color;
+            font-family-name: root.look.font-family;
+            font-weight-val: root.look.font-weight;
+            text-shadow: root.look.shadow;
+            text-outline: root.look.outline;
+            text-glow: root.look.glow;
+            text-neon: root.look.neon;
+            text-3d: root.look.three-d;
+            text-underline: root.look.underline;
+            text-box-bg: root.look.box-bg;
+            box-padding: 16px * (root.width / 1280px);
+        }
+    }
+    Rectangle {
+        x: 6px; y: 6px; width: 22px; height: 22px;
+        border-radius: 11px;
+        background: #000000b0;
+        Text { text: root.number; color: white; font-size: 11px; font-weight: 700; }
+    }
+}
+
+// Lista de resultados de internet (editor y buscador de canciones).
+export component LyricsResults inherits ListView {
+    in property <[LyricsHitItem]> results;
+    callback picked(int);
+
+    for hit[i] in root.results : Rectangle {
+        height: 42px;
+        border-radius: Theme.radius-sm;
+        background: ta.has-hover ? Theme.bg-surface-hover : transparent;
+        VerticalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            alignment: center;
+            spacing: 1px;
+            Text {
+                text: hit.title;
+                color: Theme.text-primary;
+                font-size: 12px;
+                overflow: elide;
+            }
+            Text {
+                text: hit.artist + (hit.length == "" ? "" : "  ·  " + hit.length) + (hit.synced ? "  ·  " + @tr("Sincronizada") : "");
+                color: Theme.text-muted;
+                font-size: 10.5px;
+                overflow: elide;
+            }
+        }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.picked(i); }
+        }
+    }
+}
+
+component SongCard inherits Rectangle {
+    in property <SongBlockItem> block;
+    in property <int> number;
+    in property <bool> first;
+    in property <bool> last;
+    callback edited(string);
+    callback action(int); // 0 antes, 1 después, 2 añadir a continuación, 3 borrar, 4 dividir
+    callback drag-moved(length, length);
+    callback drag-ended();
+
+    border-radius: Theme.radius-md;
+    background: Theme.bg-surface-1;
+    border-width: 1px;
+    border-color: body.has-focus ? Theme.accent : Theme.border-subtle;
+
+    VerticalLayout {
+        padding: 6px;
+        spacing: 4px;
+        HorizontalLayout {
+            height: 24px;
+            spacing: 6px;
+            // Número y nombre: arrastrar desde aquí para reordenar.
+            Rectangle {
+                horizontal-stretch: 1;
+                HorizontalLayout {
+                    spacing: 6px;
+                    Rectangle {
+                        width: 24px;
+                        border-radius: 12px;
+                        background: Theme.accent;
+                        Text {
+                            text: root.number;
+                            color: Theme.accent-fg;
+                            font-size: 11.5px;
+                            font-weight: 700;
+                        }
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.block.label != "" ? root.block.label : @tr("Estrofa");
+                        color: Theme.text-primary;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+                grip := TouchArea {
+                    mouse-cursor: self.pressed ? grabbing : grab;
+                    moved => {
+                        if (self.pressed) {
+                            root.drag-moved(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
+                        }
+                    }
+                    pointer-event(e) => {
+                        if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { root.drag-ended(); }
+                    }
+                }
+            }
+            Text {
+                text: root.block.lines + " " + (root.block.lines == 1 ? @tr("línea") : @tr("líneas"));
+                color: root.block.lines > 4 ? Theme.accent : Theme.text-muted;
+                font-size: 10.5px;
+                vertical-alignment: center;
+            }
+            if root.block.lines > 1 : GlassButton {
+                label: @tr("Dividir");
+                compact: true;
+                height: 22px;
+                clicked => { root.action(4); }
+            }
+            if !root.first : ItemRowActionBtn {
+                icon: @image-url("icons/chevron-left.svg");
+                clicked => { root.action(0); }
+            }
+            if !root.last : ItemRowActionBtn {
+                icon: @image-url("icons/chevron-right.svg");
+                clicked => { root.action(1); }
+            }
+            ItemRowActionBtn {
+                icon: @image-url("icons/plus.svg");
+                clicked => { root.action(2); }
+            }
+            ItemRowActionBtn {
+                icon: @image-url("icons/trash.svg");
+                clicked => { root.action(3); }
+            }
+        }
+        body := TextEdit {
+            vertical-stretch: 1;
+            text: root.block.text;
+            edited(t) => { root.edited(t); }
+        }
+    }
+}
+
+export component SongEditorPanel inherits VerticalLayout {
+    in-out property <string> song-title;
+    in-out property <string> song-author;
+    in-out property <string> song-body;
+    in property <[SongBlockItem]> blocks;
+    in property <SlideLook> look;
+    in property <image> backdrop;
+    in property <string> title-warning;
+    in property <int> deleted-count;
+
+    in property <[LyricsHitItem]> results;
+    in property <string> search-status;
+    in property <bool> results-open;
+
+    in-out property <bool> clean-parens;
+    in-out property <bool> clean-brackets;
+    in-out property <bool> clean-labels;
+    in-out property <bool> clean-marks;
+    in-out property <bool> clean-bullets;
+    in-out property <bool> clean-on-import;
+    in-out property <int> clean-lines-per-slide;
+    in property <bool> can-undo;
+
+    in-out property <int> view: 0; // 0 cuadros, 1 texto, 2 vista previa
+    property <bool> show-clean: false;
+
+    callback save();
+    callback cancel();
+    callback search();
+    callback apply-hit(int);
+    callback close-results();
+    callback clean();
+    callback undo();
+    callback prefs-changed();
+    callback show-cards();
+    callback block-edited(int, string);
+    callback block-action(int, int);
+    callback block-move(int, int);
+    callback restore-block();
+    callback title-edited();
+
+    spacing: 10px;
+
+    HorizontalLayout {
+        spacing: 6px;
+        Text {
+            horizontal-stretch: 1;
+            text: @tr("Editor de canciones");
+            color: Theme.text-primary;
+            font-size: 17px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        GlassButton {
+            label: @tr("Cancelar");
+            clicked => { root.cancel(); }
+        }
+        GlassButton {
+            label: @tr("Guardar");
+            icon: @image-url("icons/save.svg");
+            has-icon: true;
+            primary: true;
+            clicked => { root.save(); }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+        LineEdit {
+            horizontal-stretch: 2;
+            placeholder-text: @tr("Título de la canción...");
+            text <=> root.song-title;
+            edited => { root.title-edited(); }
+        }
+        LineEdit {
+            horizontal-stretch: 1;
+            placeholder-text: @tr("Autor / Artista...");
+            text <=> root.song-author;
+        }
+        GlassButton {
+            label: @tr("Buscar letra");
+            icon: @image-url("icons/search.svg");
+            has-icon: true;
+            clicked => { root.search(); }
+        }
+    }
+
+    if root.title-warning != "" : Text {
+        text: root.title-warning;
+        color: Theme.stage-amber;
+        font-size: 11.5px;
+        wrap: word-wrap;
+    }
+
+    if root.results-open : VerticalLayout {
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 6px;
+            Text {
+                horizontal-stretch: 1;
+                text: root.search-status;
+                color: Theme.text-muted;
+                font-size: 11.5px;
+                vertical-alignment: center;
+            }
+            FilterChip {
+                label: @tr("Cerrar");
+                clicked => { root.close-results(); }
+            }
+        }
+        LyricsResults {
+            height: min(4, root.results.length) * 42px;
+            results: root.results;
+            picked(i) => { root.apply-hit(i); }
+        }
+    }
+
+    // Barra de herramientas
+    HorizontalLayout {
+        spacing: 8px;
+        Segmented {
+            items: [@tr("Cuadros"), @tr("Texto"), @tr("Vista previa")];
+            selected: root.view;
+            changed(i) => {
+                if (root.view == 1 && i != 1) { root.show-cards(); }
+                root.view = i;
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.view == 1 ? @tr("Separa cada estrofa con una línea en blanco")
+                                 : root.blocks.length + " " + @tr("diapositivas");
+            color: Theme.text-muted;
+            font-size: 11.5px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.view == 0 && root.deleted-count > 0 : GlassButton {
+            label: @tr("Recuperar tarjeta") + " (" + root.deleted-count + ")";
+            icon: @image-url("icons/undo.svg");
+            has-icon: true;
+            compact: true;
+            clicked => { root.restore-block(); }
+        }
+        if root.can-undo : GlassButton {
+            label: @tr("Deshacer");
+            icon: @image-url("icons/undo.svg");
+            has-icon: true;
+            compact: true;
+            clicked => { root.undo(); }
+        }
+        GlassButton {
+            label: @tr("Limpiar y formatear");
+            icon: @image-url("icons/wand.svg");
+            has-icon: true;
+            compact: true;
+            clicked => { root.clean(); }
+        }
+        GlassButton {
+            label: @tr("Opciones");
+            icon: @image-url("icons/sliders.svg");
+            has-icon: true;
+            compact: true;
+            primary: root.show-clean;
+            clicked => { root.show-clean = !root.show-clean; }
+        }
+    }
+
+    if root.show-clean : VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Text { text: @tr("Quitar:"); color: Theme.text-muted; font-size: 11.5px; vertical-alignment: center; }
+            FilterChip { label: @tr("Paréntesis ( )"); selected: root.clean-parens; clicked => { root.clean-parens = !root.clean-parens; root.prefs-changed(); } }
+            FilterChip { label: @tr("Corchetes [ ]"); selected: root.clean-brackets; clicked => { root.clean-brackets = !root.clean-brackets; root.prefs-changed(); } }
+            FilterChip { label: @tr("Marcas // || x2"); selected: root.clean-marks; clicked => { root.clean-marks = !root.clean-marks; root.prefs-changed(); } }
+            FilterChip { label: @tr("Viñetas y números"); selected: root.clean-bullets; clicked => { root.clean-bullets = !root.clean-bullets; root.prefs-changed(); } }
+            FilterChip { label: @tr("Etiquetas (Coro…)"); selected: root.clean-labels; clicked => { root.clean-labels = !root.clean-labels; root.prefs-changed(); } }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Text { text: @tr("Líneas por diapositiva:"); color: Theme.text-muted; font-size: 11.5px; vertical-alignment: center; }
+            for n in 5 : FilterChip {
+                label: n == 0 ? @tr("Auto") : n;
+                selected: root.clean-lines-per-slide == n;
+                clicked => { root.clean-lines-per-slide = n; root.prefs-changed(); }
+            }
+            FilterChip { label: @tr("Aplicar al importar .txt"); selected: root.clean-on-import; clicked => { root.clean-on-import = !root.clean-on-import; root.prefs-changed(); } }
+        }
+    }
+
+    if root.view == 1 : TextEdit {
+        vertical-stretch: 1;
+        text <=> root.song-body;
+    }
+
+    if root.view == 0 : cards := ScrollView {
+        vertical-stretch: 1;
+        mouse-drag-pan-enabled: false;
+        property <int> drag-from: -1;
+        property <int> drag-to: -1;
+        property <int> cols: max(1, floor(self.width / 290px));
+        property <length> cell-w: (self.width - 14px) / self.cols;
+        property <length> cell-h: 156px;
+        viewport-width: self.visible-width;
+        viewport-height: ceil(root.blocks.length / self.cols) * self.cell-h + (root.blocks.length == 0 ? 40px : 0px);
+
+        for block[i] in root.blocks : SongCard {
+            x: mod(i, parent.cols) * parent.cell-w;
+            y: floor(i / parent.cols) * parent.cell-h;
+            width: parent.cell-w - 8px;
+            height: parent.cell-h - 8px;
+            block: block;
+            number: i + 1;
+            first: i == 0;
+            last: i == root.blocks.length - 1;
+            edited(t) => { root.block-edited(i, t); }
+            action(a) => { root.block-action(i, a); }
+            drag-moved(dx, dy) => {
+                cards.drag-from = i;
+                cards.drag-to = Math.clamp(
+                    Math.clamp(floor(i / cards.cols) + round(dy / cards.cell-h), 0, 1000) * cards.cols
+                        + Math.clamp(mod(i, cards.cols) + round(dx / cards.cell-w), 0, cards.cols - 1),
+                    0, root.blocks.length - 1);
+            }
+            drag-ended => {
+                if (cards.drag-from >= 0 && cards.drag-to != cards.drag-from) {
+                    root.block-move(cards.drag-from, cards.drag-to);
+                }
+                cards.drag-from = -1;
+                cards.drag-to = -1;
+            }
+        }
+        // Destino del arrastre.
+        if cards.drag-from >= 0 : Rectangle {
+            x: mod(cards.drag-to, cards.cols) * cards.cell-w;
+            y: floor(cards.drag-to / cards.cols) * cards.cell-h;
+            width: cards.cell-w - 8px;
+            height: cards.cell-h - 8px;
+            border-radius: Theme.radius-md;
+            border-width: 3px;
+            border-color: Theme.accent;
+            background: Theme.accent.transparentize(0.85);
+        }
+        if root.blocks.length == 0 : GlassButton {
+            x: 0px;
+            y: 0px;
+            label: @tr("Añadir estrofa");
+            icon: @image-url("icons/plus.svg");
+            has-icon: true;
+            clicked => { root.block-action(-1, 2); }
+        }
+    }
+
+    if root.view == 2 : ScrollView {
+        vertical-stretch: 1;
+        property <int> cols: max(1, floor(self.width / 320px));
+        property <length> cell-w: (self.width - 14px) / self.cols;
+        property <length> cell-h: (self.cell-w - 8px) * 9 / 16 + 8px;
+        viewport-width: self.visible-width;
+        viewport-height: ceil(root.blocks.length / self.cols) * self.cell-h;
+
+        for block[i] in root.blocks : SlidePreview {
+            x: mod(i, parent.cols) * parent.cell-w;
+            y: floor(i / parent.cols) * parent.cell-h;
+            width: parent.cell-w - 8px;
+            height: parent.cell-h - 8px;
+            look: root.look;
+            backdrop: root.backdrop;
+            body: block.body;
+            number: i + 1;
+        }
+    }
+}

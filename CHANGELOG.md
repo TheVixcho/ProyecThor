@@ -3,6 +3,53 @@
 Todas las versiones de ProyecThor. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/);
 las notas de cada release de GitHub se generan a partir de la sección de su versión.
 
+## [1.0.0] - 2026-12-23
+
+Primera versión estable de ProyecThor. Reúne todo lo probado durante las betas 1.0.0-beta a 1.0.0-beta.7.
+
+### Interfaz
+- Rediseño completo: isla de secciones superior con iconos sobre etiqueta, menú **Más**, barra de menús clásica y escalado automático de toda la interfaz en ventanas pequeñas (válida desde 1280x720).
+- **Vista previa** siempre acoplada a la derecha: monitor, "Enviando señal a" (Todas, Público, LAN, Stage), controles en vivo (anterior/siguiente, Eliminar texto/fondo/overlay/todo, Congelar, Bloquear, Aviso), reproductor de música y **Pads** como rejilla de colores estilo MIDI. Sustituye a la antigua Barra En Vivo.
+- Interruptores de salida Público, Stage y LAN y botón de escala en la cabecera de la Vista previa; selector de pantalla con las pantallas activas.
+- **Capas activas** en la parte superior del panel Contenido, con estado vacío y acceso rápido para añadir capas.
+- Paneles acoplables y redimensionables, con tres disposiciones predefinidas.
+- Lista de estilos simplificada: un clic aplica el estilo a la pantalla inspeccionada; el editor permite elegir "Enviar estilo a" (todas o solo Público).
+- Iconos SVG en lugar de glifos de texto, para que se vean igual en Windows, Linux y macOS.
+- Asistente de bienvenida en el primer inicio y ventana de novedades.
+
+### Cola de servicio
+- Categorías por icono: Letras, Biblias, Documentos, Vídeos y Overlays, con reordenación por categoría y botón de quitar.
+- **Playlists** con carpetas reales (guardar, abrir, mover y borrar) que sustituyen a "Cultos y plantillas".
+- **Engranaje de la cola**: activa o desactiva el avance automático y elige el tiempo por imagen (5, 10, 15, 30 o 60 s). Se recuerda entre sesiones.
+
+### Pantallas y salas
+- Vista rediseñada solo para monitorear y crear salidas: tarjetas compactas con miniatura, estado y botón **Encender/Apagar** para Público, LAN y Stage.
+
+### Overlays
+- Editor de lienzo completo: arrastre fluido con guías de centrado, asas de redimensionado, propiedades por elemento, atajos de teclado y deshacer.
+- Corregido: un overlay con solo una imagen mostraba el reloj.
+
+### Rendimiento y estabilidad
+- Menos memoria: se liberan las imágenes al quitar capas, las páginas de PDF se cargan en miniatura y la caché de imagen estática es más pequeña.
+- Servidores móvil y remoto de Biblia más robustos: aviso si el puerto está ocupado y límite de intentos de PIN.
+- Las actualizaciones exigen verificación SHA-256 antes de instalar.
+
+### Canciones, Biblia y contenido
+- Limpiador de letras al importar y editor de canciones con 1, 2, 3, 4 o auto líneas por diapositiva.
+- **Editor de canciones por cuadros**: cada párrafo es una tarjeta numerada que se puede escribir, dividir, arrastrar para reordenar, borrar y recuperar. Vistas de texto corrido y de vista previa con el fondo y estilo que se proyectarán.
+- Aviso cuando ya existe una canción con el mismo título.
+- **Búsqueda de letras en internet** (lrclib.net) desde el editor y desde el buscador de Canciones (casilla «Mostrar resultados online»).
+- **Avance automático** de diapositivas siguiendo la pista o el vídeo, con las letras sincronizadas.
+- Nota flotante "Citas del sermón" que envía las citas a la cola.
+- Navegador web embebido y documentos PDF (requiere poppler `pdftoppm`).
+
+### Salidas y red
+- Streaming LAN con URL y QR, control remoto y chat desde el móvil, envío a Smart TV (DLNA/UPnP) y envío OSC.
+
+### Corregido
+- Iconos cuadrados en Windows y otros glifos que no se mostraban.
+- Novedades y notas de versión traducidas al idioma de la interfaz.
+
 ## [1.0.0-beta] - 2026-12-07
 
 Primera beta pública del nuevo ProyecThor (C++17 + Slint + libmpv).
@@ -16,13 +63,19 @@ Primera beta pública del nuevo ProyecThor (C++17 + Slint + libmpv).
 - Cola de servicio bajo la biblioteca; el panel de contenido ocupa la columna alta.
 
 ### Funciones
+- **Actualización automática**: al detectar una versión nueva se puede descargar (con barra de progreso y verificación SHA-256), instalar y reiniciar desde la propia app (instalador de Windows, AppImage y macOS).
+- Arreglado el desplazamiento de los paneles de fondos y overlays.
 - **Atajos de teclado configurables** (Ajustes › Atajos de teclado). Por defecto, F1–F5 en vivo, F6 quita los avisos y RePág/AvPág pasan diapositivas.
 - **Avisos nativos** para Público y Stage, con animación, posición y color.
+- **Bloquear salida** (F7): nada cambia lo proyectado hasta desbloquear (los avisos siguen funcionando). Se ve en la Vista en vivo y en la Barra En Vivo.
+- **Cultos y plantillas**: guarda la cola de servicio con nombre (Ctrl+S), reábrela o úsala como plantilla. La cola se conserva al cerrar la app.
 - Comprobación automática de actualizaciones al iniciar (incluye betas si usas una beta) y aviso «⬆ Actualización» en la barra superior.
 
 ### Rendimiento
 - Miniaturas persistentes: se generan una sola vez (2.º fotograma en vídeos) al importar o en segundo plano, se guardan en los datos internos de la app y la interfaz nunca espera a ffmpeg.
-- La pantalla de carga deja listas la biblioteca, las Biblias, los fondos, los overlays y las miniaturas, para que el primer cambio de sección no se congele.
+- La pantalla de carga deja listas la biblioteca, las Biblias, los fondos, los overlays y las miniaturas, para que el primer cambio de sección no se congele. Su progreso es real (tarea por tarea y conteo de miniaturas), espera a todas las miniaturas nuevas y deja listo libmpv.
+- Miniaturas de fondos en bucle: si el primer fotograma es oscuro (fundido de entrada) se elige otro más claro; también se precargan las carpetas de fondos añadidas por el usuario.
+- Escaneo de multimedia más rápido con bibliotecas grandes.
 - La Vista en vivo no procesa fotogramas cuando está oculta.
 
 ### Eliminado

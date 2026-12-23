@@ -3,6 +3,8 @@
 #include <cstdlib>
 #include <cstdint>
 #include <cctype>
+#include <cerrno>
+#include <string>
 
 #if defined(_WIN32)
     #include <winsock2.h>
@@ -10,6 +12,7 @@
     #pragma comment(lib, "ws2_32.lib")
 #else
     #include <sys/socket.h>
+    #include <sys/time.h>
     #include <netdb.h>
     #include <unistd.h>
 #endif
@@ -90,10 +93,11 @@ static bool ReadOSCString(const char* data, size_t len, size_t& pos, std::string
 
 static bool ReadOSCInt32(const char* data, size_t len, size_t& pos, int32_t& out) {
     if (pos + 4 > len) return false;
-    uint32_t v = (static_cast<uint8_t>(data[pos])     << 24) |
-                 (static_cast<uint8_t>(data[pos + 1]) << 16) |
-                 (static_cast<uint8_t>(data[pos + 2]) << 8)  |
-                  static_cast<uint8_t>(data[pos + 3]);
+    // uint32_t desde el primer byte: desplazar un int con el bit alto activo es UB.
+    uint32_t v = (static_cast<uint32_t>(static_cast<uint8_t>(data[pos]))     << 24) |
+                 (static_cast<uint32_t>(static_cast<uint8_t>(data[pos + 1])) << 16) |
+                 (static_cast<uint32_t>(static_cast<uint8_t>(data[pos + 2])) << 8)  |
+                  static_cast<uint32_t>(static_cast<uint8_t>(data[pos + 3]));
     out = static_cast<int32_t>(v);
     pos += 4;
     return true;
@@ -200,8 +204,11 @@ std::vector<OSCArg> ParseOSCArgs(const std::string& argsText) {
         std::string token = Trim(trimmedAll.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos));
 
         if (!token.empty()) {
-            if (LooksLikeInt(token)) {
-                result.push_back(OSCArg::MakeInt(std::atoi(token.c_str())));
+            errno = 0;
+            const long long asInt = LooksLikeInt(token) ? std::strtoll(token.c_str(), nullptr, 10) : 0;
+            // Un entero fuera de rango de int32 (o desbordado) pasa a float en vez de ser UB con atoi.
+            if (LooksLikeInt(token) && errno == 0 && asInt >= INT32_MIN && asInt <= INT32_MAX) {
+                result.push_back(OSCArg::MakeInt(static_cast<int>(asInt)));
             } else {
                 float f;
                 if (LooksLikeFloat(token, f)) result.push_back(OSCArg::MakeFloat(f));
@@ -221,6 +228,10 @@ std::vector<OSCArg> ParseOSCArgs(const std::string& argsText) {
 
 bool SendOSCMessage(const std::string& host, int port, const std::string& address,
                      const std::vector<OSCArg>& args, std::string* errorOut) {
+    if (port <= 0 || port > 65535) {
+        if (errorOut) *errorOut = "Puerto OSC invalido (1-65535).";
+        return false;
+    }
     WSADATA wsaData;
     if (WSAStartup(MAKEWORD(2, 2), &wsaData) != 0) {
         if (errorOut) *errorOut = "No se pudo inicializar Winsock.";
@@ -251,6 +262,13 @@ bool SendOSCMessage(const std::string& host, int port, const std::string& addres
     }
 
     std::vector<char> packet = BuildOSCPacket(address, args);
+    if (packet.size() > 65000) { // tope de un datagrama UDP
+        if (errorOut) *errorOut = "Mensaje OSC demasiado grande.";
+        closesocket(sock); freeaddrinfo(result); WSACleanup();
+        return false;
+    }
+    DWORD sndTimeout = 1000; // ms: nunca bloquear el hilo llamante
+    setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&sndTimeout), sizeof(sndTimeout));
     int sent = sendto(sock, packet.data(), (int)packet.size(), 0, result->ai_addr, (int)result->ai_addrlen);
     if (sent == SOCKET_ERROR) {
         if (errorOut) *errorOut = "Fallo el envio UDP (codigo " + std::to_string(WSAGetLastError()) + ").";
@@ -268,6 +286,10 @@ bool SendOSCMessage(const std::string& host, int port, const std::string& addres
 
 bool SendOSCMessage(const std::string& host, int port, const std::string& address,
                      const std::vector<OSCArg>& args, std::string* errorOut) {
+    if (port <= 0 || port > 65535) {
+        if (errorOut) *errorOut = "Puerto OSC invalido (1-65535).";
+        return false;
+    }
     struct addrinfo hints = {};
     hints.ai_family   = AF_INET;
     hints.ai_socktype = SOCK_DGRAM;
@@ -289,6 +311,13 @@ bool SendOSCMessage(const std::string& host, int port, const std::string& addres
     }
 
     std::vector<char> packet = BuildOSCPacket(address, args);
+    if (packet.size() > 65000) { // tope de un datagrama UDP
+        if (errorOut) *errorOut = "Mensaje OSC demasiado grande.";
+        close(sock); freeaddrinfo(result);
+        return false;
+    }
+    timeval sndTimeout{}; sndTimeout.tv_sec = 1; // nunca bloquear el hilo llamante
+    setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &sndTimeout, sizeof(sndTimeout));
     ssize_t sent = sendto(sock, packet.data(), packet.size(), 0, result->ai_addr, result->ai_addrlen);
 
     bool ok = (sent >= 0);

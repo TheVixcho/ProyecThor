@@ -22,8 +22,17 @@ struct ReferenceQuery {
     int              chapter  = -1;   // 1-based, -1 si no se escribió
     int              verse    = -1;   // 1-based, -1 si no se escribió
     int              verseEnd = -1;   // rango "4-7", -1 si no hay
+    // Todos los tramos de versículos: "3:16-18, 21" -> {16,18},{21,21}. El primero
+    // coincide con verse/verseEnd. Vacío si no se escribió versículo.
+    std::vector<std::pair<int, int>> ranges;
     bool             looksLikeReference = false; // hay un libro reconocible
 };
+
+// Versículos sueltos de los tramos, ordenados y sin repetir (máx. 500).
+std::vector<int> ExpandRanges(const std::vector<std::pair<int, int>>& ranges);
+
+// Lista compacta de números de versículo: {16,17,18,21} -> "16-18, 21".
+std::string FormatVerseList(std::vector<int> verses);
 
 // Interpreta una cita parcial o completa. Nunca lanza.
 ReferenceQuery ParseReference(const ProyecThor::UI::BibleData& bible, const std::string& query);
@@ -61,8 +70,9 @@ public:
 
     // Busca todas las palabras (AND, en cualquier orden) o una frase exacta entre comillas.
     // Devuelve como máximo `limit` resultados; outTotal recibe el total encontrado.
+    // scope: 0=toda la Biblia, 1=AT, 2=NT, 3=solo el libro scopeBook.
     std::vector<WordHit> Search(const ProyecThor::UI::BibleData& bible, const std::string& query,
-                                int limit, int& outTotal) const;
+                                int limit, int& outTotal, int scope = 0, int scopeBook = -1) const;
 
 private:
     struct Entry { int book, chapter, verse; std::string norm; };

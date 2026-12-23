@@ -37,6 +37,23 @@ namespace ProyecThor::Core {
 NetworkStreamServer::NetworkStreamServer()  = default;
 NetworkStreamServer::~NetworkStreamServer() { Stop(); }
 
+static int64_t SteadyNowMs()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void NetworkStreamServer::MarkFrameRequested() const
+{
+    m_LastFrameRequestMs.store(SteadyNowMs(), std::memory_order_relaxed);
+}
+
+bool NetworkStreamServer::HasRecentFrameDemand(int64_t windowMs) const
+{
+    const int64_t last = m_LastFrameRequestMs.load(std::memory_order_relaxed);
+    return last != 0 && (SteadyNowMs() - last) <= windowMs;
+}
+
 // ── SetSnapshotProvider / SetFrameProvider / SetFontPathProvider ─────────────
 void NetworkStreamServer::SetSnapshotProvider(SnapshotProvider p)
 {
@@ -307,6 +324,7 @@ void NetworkStreamServer::ServerThreadFunc(int port, std::promise<bool> startedP
             std::lock_guard<std::mutex> lk(m_ProviderMutex);
             if (m_FrameProvider) jpegData = m_FrameProvider();
         }
+        MarkFrameRequested();
 
         if (jpegData.empty()) {
             // Frame vacío: devolvemos un JPEG negro 1x1
@@ -377,6 +395,14 @@ void NetworkStreamServer::ServerThreadFunc(int port, std::promise<bool> startedP
             using Clock = std::chrono::steady_clock;
             auto nextFrameDeadline = Clock::now();
 
+            // Último JPEG enviado a ESTE cliente. Si el proveedor devuelve el mismo
+            // frame (imagen estática, texto sin vídeo) no se reenvía a 30 fps: se
+            // omite y solo se manda un keep-alive cada segundo. Un cliente nuevo
+            // empieza con lastSent vacío, así que siempre recibe su primer frame.
+            std::vector<uint8_t> lastSent;
+            auto lastSentAt = Clock::now();
+            int unchangedStreak = 0;
+
             while (m_Running.load())
             {
                 StreamConfig cfg = GetConfig();
@@ -388,16 +414,28 @@ void NetworkStreamServer::ServerThreadFunc(int port, std::promise<bool> startedP
                 if (cfg.videoMode == StreamConfig::VideoMode::UltraStable)
                     fps = std::clamp(cfg.targetFPS, 24, 60);
 
-                const auto frameInterval =
+                auto frameInterval =
                     std::chrono::microseconds(1000000 / std::max(1, fps));
+                // Con contenido estático se sondea más despacio (cada sondeo copia
+                // el JPEG del proveedor bajo mutex). Vuelve al ritmo normal en
+                // cuanto el frame cambia.
+                if (unchangedStreak >= 3)
+                    frameInterval = std::max(frameInterval,
+                                             std::chrono::microseconds(50000));
 
                 std::vector<uint8_t> jpegData;
                 {
                     std::lock_guard<std::mutex> lk(m_ProviderMutex);
                     if (m_FrameProvider) jpegData = m_FrameProvider();
                 }
+                MarkFrameRequested();
 
-                if (!jpegData.empty())
+                const bool unchanged = !jpegData.empty() && jpegData == lastSent;
+                if (unchanged) ++unchangedStreak; else unchangedStreak = 0;
+                const bool keepAliveDue =
+                    unchanged && (Clock::now() - lastSentAt) >= std::chrono::seconds(1);
+
+                if (!jpegData.empty() && (!unchanged || keepAliveDue))
                 {
                     std::ostringstream hdr;
                     hdr << "--" << boundary << "\r\n"
@@ -411,6 +449,8 @@ void NetworkStreamServer::ServerThreadFunc(int port, std::promise<bool> startedP
 
                     std::string tail = "\r\n";
                     if (!sink.write(tail.data(), tail.size())) return false;
+                    lastSentAt = Clock::now();
+                    if (!unchanged) lastSent = std::move(jpegData);
                 }
 
                 // Pacing anti-drift: avanzamos el deadline en pasos fijos de

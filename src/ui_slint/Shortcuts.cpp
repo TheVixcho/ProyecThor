@@ -99,6 +99,7 @@ const std::vector<ShortcutAction>& ShortcutMap::Actions() {
         { "live.clear-all",       "Borrar todo",                      "En vivo", "F5" },
         { "live.alert-public",    "Mostrar aviso en Público",         "En vivo", "" },
         { "live.clear-alerts",    "Quitar avisos",                    "En vivo", "F6" },
+        { "live.lock",            "Bloquear / desbloquear salida",    "En vivo", "F7" },
         { "live.toggle-audience", "Abrir / cerrar salida Público",    "En vivo", "Ctrl+Shift+P" },
         { "live.toggle-stage",    "Abrir / cerrar Stage Display",     "En vivo", "Ctrl+Shift+S" },
         { "live.target-all",      "Enviar a todas las pantallas",     "En vivo", "" },
@@ -106,8 +107,6 @@ const std::vector<ShortcutAction>& ShortcutMap::Actions() {
         { "live.target-lan",      "Enviar solo a LAN",                "En vivo", "" },
         { "live.target-stage",    "Enviar solo a Stage",              "En vivo", "" },
         // Ver
-        { "view.live-monitor",    "Mostrar / ocultar Vista en vivo",  "Ver", "Ctrl+L" },
-        { "view.pin-live",        "Fijar Vista en vivo en la columna","Ver", "" },
         { "view.sidebar",         "Desplegar / plegar las secciones", "Ver", "Ctrl+B" },
         { "view.island",          "Minimizar la Barra En Vivo",       "Ver", "" },
         // Navegación
@@ -131,6 +130,8 @@ const std::vector<ShortcutAction>& ShortcutMap::Actions() {
         { "nav.help",             "Ir a Ayuda",                       "Navegación", "" },
         { "nav.debug",            "Ir a Consola de diagnóstico",      "Navegación", "" },
         // Archivo y edición
+        { "file.services",        "Cultos y plantillas",              "Archivo", "Ctrl+Shift+O" },
+        { "file.save-service",    "Guardar culto",                    "Archivo", "Ctrl+S" },
         { "file.new-song",        "Nueva canción",                    "Archivo", "Ctrl+N" },
         { "file.import",          "Importar archivo",                 "Archivo", "Ctrl+O" },
         { "file.import-bible",    "Importar Biblia",                  "Archivo", "" },

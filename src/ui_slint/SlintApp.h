@@ -1,27 +1,40 @@
 #pragma once
+#include "SongTextCleaner.h"
 
 #include <array>
+#include <atomic>
 #include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <mutex>
 #include <memory>
 #include <string>
 #include <unordered_map>
 #include <set>
+#include <thread>
+#include <unordered_set>
 #include <vector>
 
 #include "main_window.h"
 #include "SlintVideoPlayer.h"
+#include "core/domain/LyricsSync.h"
 #include "SlintWebEngine.h"
 #include "SlintMobileServer.h"
 #include "SlintBibleRemote.h"
 #include "MonitorInfo.h"
 #include "Shortcuts.h"
+#include "UpdateInstaller.h"
 #include "NetworkStreamServer.h"
 #include "FrameEncodeWorker.h"
 #include "SmartTvCaster.h"
 #include "ChatMessageStore.h"
 #include "BibleTypes.h"
 #include "BibleSearch.h"
+#include "domain/ServiceQueue.h"
+#include "domain/ScreenRegistry.h"
+#include "domain/StyleStore.h"
 #include <map>
+#include <functional>
 
 namespace ProyecThor::SlintUI {
 
@@ -31,6 +44,8 @@ public:
     ~SlintApp();
 
     int Run();
+
+    static std::string FoldKey(const std::string& s);          // minúsculas y sin acentos
 
 private:
     struct MediaEntry {
@@ -47,17 +62,11 @@ private:
         bool        isDocument = false;
         bool        isWeb      = false;
         std::string webUrl;
-    };
-
-    struct ServiceQueueEntry {
-        int         tab = 0; // 0=Song, 1=Bible, 2=Media, 3=Bg
-        std::string title;
-        std::string kind;
-        std::string path;
-        int         bibleBookIdx = -1;
-        int         bibleChapter = 1;
-        std::string bibleRef;          // cita concreta ("Juan 3:16-18"); vacía = capítulo entero
-        bool        fromNote = false;  // la gestiona el pósit de citas (se resincroniza sola)
+        // Cachés rellenadas al escanear (se invalidan re-escaneando: guardar/editar/borrar
+        // canción hace m_CachedTabEntries.erase(0)). Evitan releer/stat del disco al buscar.
+        int64_t     mtime = -1;                   // last_write_time; -1 = desconocido
+        bool        stanzasCached = false;        // solo canciones
+        std::vector<std::string> lowerStanzas;    // estrofas en minúsculas (búsqueda)
     };
 
     struct SavedPad {
@@ -74,57 +83,9 @@ private:
         int         textColorIdx = 0;
     };
 
-    struct SavedTextStyle {
-        std::string name;
-        float       textSize    = 60.0f;
-        float       marginH     = 64.0f;
-        float       lyricsPosX  = 0.5f;
-        float       lyricsPosY  = 0.5f;
-        float       lyricsWidth = 0.90f;
-        float       lyricsHeight = 0.55f;
-        bool        indexEnabled = true;
-        float       indexPosX   = 0.5f;
-        float       indexPosY   = 0.86f;
-        float       indexWidth  = 0.50f;
-        float       indexHeight = 0.14f;
-        float       indexSize   = 30.0f;
-        int         indexAlign  = 1;
-        int         indexFontFamIdx = 0;
-        std::string indexFontName;
-        int         indexFontWtIdx  = 1;
-        uint8_t     indexColorR = 251;
-        uint8_t     indexColorG = 191;
-        uint8_t     indexColorB = 36;
-        bool        indexShadow = true;
-        bool        indexOutline = false;
-        bool        indexGlow   = false;
-        bool        indexBoxBg  = true;
-        bool        indexUppercase = false;
-        int         textAlign   = 1;
-        int         textValign  = 1;
-        uint8_t     colorR      = 255;
-        uint8_t     colorG      = 255;
-        uint8_t     colorB      = 255;
-        int         fontFamIdx  = 0;
-        std::string fontName;
-        int         fontWtIdx   = 1;
-        bool        shadow      = true;
-        bool        outline     = false;
-        bool        glow        = false;
-        bool        neon        = false;
-        bool        text3d      = false;
-        bool        underline   = false;
-        bool        uppercase   = false;
-        bool        boxBg       = false;
-        int         textFitMode = 0; // 0=Normal, 1=Auto-Achicar, 2=Auto-Cortar en bloques
-    };
-
-    struct VideoQueueEntry {
-        std::string title;
-        std::string path;
-        std::string kind;
-        bool        isImage = false;
-    };
+    // Parámetros de estilo de texto: tipo del dominio (src/core/domain/TextStyle.h), sin Slint.
+    // El alias conserva los nombres usados en SlintApp; la lista de estilos guardados vive en m_StyleStore.
+    using SavedTextStyle = proyecthor::core::TextStyle;
 
     struct SongPlaylist {
         std::string              name;
@@ -146,6 +107,8 @@ private:
         // Imagen
         std::string imagePath;
         float       opacity = 1.0f;
+        int         imageFit = 0;       // 0=contener, 1=cubrir, 2=estirar
+        bool        locked = false;     // bloqueado en el editor
         // Reloj/Timer (reusa semántica de CustomOverlayConfig)
         int         clockMode  = 0;
         int         timeFormat = 0;
@@ -185,17 +148,11 @@ private:
         std::vector<OverlayElement> elements;
     };
 
-    struct OverlayQueueEntry {
-        std::string title;
-        std::string path;
-        bool        isCustom = false;
-    };
-
     struct ScreenOutputState {
-        int         id = 0; // 0=Público, 1=LAN, 2=Stage, >=3=Sala Extra
-        std::string name;
-        std::string roleBadge;
-        bool        isCustomRoom = false;
+        // Solo PRESENTACIÓN/render. La lógica (existencia, nombre, rol, destino, inspección, estilo
+        // propio/asignado) vive en m_Registry (core::ScreenRegistry); `id` es el id ESTABLE del registro
+        // (0=Público, 1=LAN, 2=Stage, >=3=sala). Invariante: m_Screens[i].id == m_Registry.screens()[i].id.
+        int         id = 0;
 
         std::string rawText;
         std::string rawRef;
@@ -225,14 +182,14 @@ private:
         bool                hasCustomOverlay = false;
         CustomOverlayConfig customOverlay;
         std::string         alertText;
-
-        SavedTextStyle textStyle;
-        int            assignedStyleIdx = -1; // -1 = personalizado/predeterminado, >=0 = índice en m_SavedStyles
-        bool           useOwnStyle      = false; // true = estilo independiente (no sigue ni afecta a Público)
     };
 
     void InitAssetsAndSplash();
     void FinishSplash();
+    bool RunBibleMultiRef(const std::string& query);
+    void ApplyBibleHits(std::vector<ProyecThor::Bible::WordHit> hits, int total, bool wordMode, bool selectAll);
+    void RunBibleStress();  // PROYECTHOR_PERF=2: estrés de Biblias
+    void RunPerfProbe();   // PROYECTHOR_PERF=1: mide el cambio de sección y sale
     void BindCallbacks();
     void LoadTabData(int tab);
     void RefreshLibraryModel();
@@ -268,7 +225,10 @@ private:
     void ReapplyCurrentStaticImage();
     void UpdatePlayerRenderSize();
     void ScanAllLibrariesManual();
+    // Solo lee la caché (disco/RAM). Si falta, encola la extracción en un hilo y devuelve false.
     bool ExtractMusicCoverArt(const std::string& audioPath, slint::Image& outImg);
+    void QueueMusicCover(const std::string& audioPath);
+    void OnMusicCoverReady(const std::string& audioPath);
     void CreateBgSubfolder(const std::string& folderName);
     void RebuildSlideGridRows();
     void SelectTextColor(int colorIdx);
@@ -286,7 +246,6 @@ private:
     void SelectStyleTarget(int targetMode);
     void SetScreenOwnStyle(int screenIdx, bool enabled);
     void ApplyCustomStyleToScreen(int styleIdx, int screenIdx);
-    void ApplyStyleToScreen(int screenIdx, const SavedTextStyle& st, int styleIdx);
     void ApplyStyleToProjector(const SavedTextStyle& st);
     void SyncLanStyleProperties();
     void SetScreenLiveText(ScreenOutputState& sc, const std::string& rawText, const std::string& rawRef, bool isBible);
@@ -296,6 +255,9 @@ private:
     void RefreshSavedStylesModel();
     void LoadThemeFilesFromDisk();
     void SaveThemeFileToDisk(const SavedTextStyle& st);
+    // Lee/escribe los estilos de pantalla en settings_slint.json (formato histórico + "screenRegistry").
+    void LoadScreenStylesFromJson(const nlohmann::json& j);
+    void SaveScreenStylesToJson(nlohmann::json& j) const;
     SavedTextStyle CaptureCurrentStyleFromUI(const std::string& name) const;
     void ApplyStyleStructToUI(const SavedTextStyle& st);
 
@@ -315,6 +277,21 @@ private:
     // del versículo cuando el texto se divide en varias diapositivas.
     void NavigateBibleTo(int bookIdx, int chapter, int verse, int part = 0);
     void ProjectBibleRange(int bookIdx, int chapter, int verseStart, int verseEnd);
+    // Selección múltiple de versículos (capítulo abierto) y proyección paginada.
+    void SetBibleSelection(std::vector<int> verses, bool explicitSel);
+    void BibleSelectClick(int slideIdx, bool shift, bool ctrl);
+    void BibleExtendSelection(int delta);
+    std::string BibleSelectionLabel() const;
+    std::string BibleVersesText(int bookIdx, int chapter, const std::vector<int>& verses) const;
+    void ProjectBibleVerses(int bookIdx, int chapter, const std::vector<int>& verses);
+    bool ProjectBibleQuery(int bookIdx, const ProyecThor::Bible::ReferenceQuery& rq);
+    void ShowBiblePage(int pageIdx);
+    bool StepBiblePage(int delta);
+    void QueueBibleSelection();
+    void FavoriteBibleSelection();
+    void BibleChapterStep(int delta);
+    void UpdateBibleWordSelection();
+    void QueueBibleWordSelection();
     void RefreshLiveBibleText();
     void UpdateBibleLiveIndex();
     // Edición de versículos (correcciones guardadas en <bibles>/edits/*.json)
@@ -403,6 +380,30 @@ private:
     // Multi-Screen / Multi-Room Matrix & Photoshop-Style Real Active Layers
     void InitMultiScreens();
     bool IsScreenTargeted(int screenIdx) const;
+
+    // ── Frontera índice ↔ id estable del registro (m_Screens se indexa por posición) ──
+    // Invariante: m_Screens y m_Registry.screens() tienen el MISMO orden y tamaño (SyncScreensToRegistry).
+    int  ScreenIdAt(int index) const { return m_Registry.idAt(index); }
+    int  ScreenIndexOf(int id) const { return m_Registry.indexOf(id); }
+    // Estado lógico de la pantalla en la posición `index` / de la salida `sc` (nunca nullptr si hay pantallas).
+    const proyecthor::core::ScreenState& ScreenLogic(int index) const { return m_Registry.screens()[static_cast<size_t>(index)]; }
+    const proyecthor::core::ScreenState& ScreenLogic(const ScreenOutputState& sc) const { return *m_Registry.find(sc.id); }
+    const SavedTextStyle& StyleOf(int index) const { return ScreenLogic(index).style; }
+    const SavedTextStyle& StyleOf(const ScreenOutputState& sc) const { return ScreenLogic(sc).style; }
+    SavedTextStyle&       StyleOfMut(int index) { return m_Registry.find(m_Registry.idAt(index))->style; }
+    // Índice del estilo guardado asignado a la pantalla (-1 = personalizado). Se calcula por NOMBRE.
+    int  AssignedStyleIdx(int screenIndex) const { return m_StyleStore.indexOf(ScreenLogic(screenIndex).styleName); }
+    bool UsesOwnStyle(int screenIndex) const { return ScreenLogic(screenIndex).ownStyle; }
+    // Destino y pantalla inspeccionada en los códigos históricos de la UI (modo 0=Todas, n=índice+1; índice).
+    int  OutputTargetMode() const { return m_Registry.legacyTargetMode(); }
+    int  InspectedScreenIdx() const { return m_Registry.indexOf(m_Registry.inspected()); }
+    // Recalcula displayText/displayRef de una salida tras cambiar su estilo.
+    void RefreshScreenDisplay(ScreenOutputState& sc);
+    // Alinea m_Screens con el registro (crea/borra/reordena salidas conservando las que ya existen).
+    void SyncScreensToRegistry();
+    // Vuelve a un destino anterior (modo histórico) SIN cambiar la pantalla inspeccionada.
+    void RestoreOutputTarget(int legacyMode);
+    bool AudienceFrozen() const { return m_Registry.isFrozen(proyecthor::core::toInt(proyecthor::core::ScreenId::Public)); }
     std::string GetActiveClockOverlayString() const;
     void SyncClockOverlay();
     void SyncScreenOutputs();
@@ -425,10 +426,20 @@ private:
     void OvCanvasMoveElementZ(int idx, int dir);
     void OvCanvasSetGeometry(int idx, float x, float y, float w, float h);
     void OvCanvasProject();
+    void OvCanvasSendToEdge(int idx, bool toFront);
+    void OvCanvasFitBoxToImage(int idx);
+    void OvCanvasUndo();
+    void OvPushUndo(const char* key);          // instantánea para deshacer (se agrupa por clave)
+    void UpdateOvRow(int idx);                 // actualiza solo una fila del modelo (sin reconstruir ni recargar imágenes)
+    void RefreshOvClockRows();                 // tick: solo el texto de los relojes del lienzo
+    std::string UniqueOverlayName(const std::string& base, int ignoreIdx) const;
     void RefreshOvCanvasModel();
     void PushOvSelectedToUi();
     void FillOvElementModel(std::shared_ptr<slint::VectorModel<OverlayElementItem>>& model, const CustomOverlayConfig& cfg);
     void RemoveLayerOnScreen(int screenIdx, const std::string& layerId);
+    void PublishDebugLog();
+    // Libera la fuente RGBA cacheada de la imagen estática si ya ninguna pantalla la usa.
+    void ReleaseStaticSourceIfUnused();
     void ToggleLayerOnScreen(int screenIdx, const std::string& layerId);
     void SendCurrentSelectionToScreen(int screenIdx);
     void ClonePublicToScreen(int screenIdx);
@@ -454,6 +465,7 @@ private:
 
     // Changelog, Debug & Firewall diagnostics
     void LoadChangelogText();
+    void MaybeShowWhatsNew();   // abre «¡Bienvenido a la versión X!» una vez por versión
     void AppendDebugLog(const std::string& msg);
     void SampleAppTelemetry();
     void RefreshDebugInfo();
@@ -526,6 +538,9 @@ private:
     void PrewarmThumbnails();
     // Tamaño lógico real de la salida inspeccionada → Vista en vivo a escala exacta.
     void UpdateLiveOutputGeometry();
+    void RunDemoScene(const std::string& scene);  // PROYECTHOR_DEMO_SCENE
+    bool OutputLockBlocks();   // true (y aviso) si la salida está bloqueada
+    int  m_LockHintGen = 0;
     void WireLanServerProviders(ProyecThor::Core::NetworkStreamServer& srv);
     void ToggleLanStream();
     void ApplyLanConfig();
@@ -545,7 +560,7 @@ private:
     // Control remoto web de la Biblia (celular, puerto 8091). Se ejecuta en el hilo de UI.
     void ToggleBibleRemote();
     void SyncBibleNoteToQueue();
-    void ActivateBibleRefQueueItem(const ServiceQueueEntry& q);
+    void ActivateBibleRefQueueItem(const proyecthor::core::QueueItem& q);
     std::string HandleBibleRemote(const std::string& action, const std::string& argsJson);
     std::string BibleRemoteStateJson();
     bool EnsureBibleTabForRemote();
@@ -571,20 +586,39 @@ private:
 
     // Updater & Tick
     void CheckGitHubUpdatesAsync();
+    void StartUpdate();
+    std::string m_UpdateTag;
+    std::string m_UpdatePageUrl;
+    ProyecThor::Update::Asset m_UpdateAsset;
+    std::shared_ptr<std::atomic<bool>> m_UpdateCancel;
     void OnTick();
+    // Tick adaptativo: frecuencia objetivo (8/16/33 ms) mientras hay algo activo;
+    // ~100 ms en reposo. StartTickTimer NO debe llamarse desde dentro de OnTick.
+    void StartTickTimer(bool fast);
+    bool IsTickBusy() const;
+    void RequestFastTick();          // seguro desde cualquier punto del hilo de UI
+    void ScheduleTickModeSwitch(bool fast);
 
     // Library loaders
     void ScanSongs();
+    // Partes puras (sin miembros ni modelos Slint): seguras desde un hilo de trabajo.
+    static std::vector<MediaEntry> CollectSongEntries(const std::vector<std::string>& customDirs);
+    static std::vector<MediaEntry> CollectMusicEntries(const std::vector<std::string>& customDirs);
+    void ApplyScannedMusic(std::vector<MediaEntry> entries);
+    struct SplashScanResult;                 // definido en SlintApp.cpp
+    std::shared_ptr<SplashScanResult> m_SplashScan;
     void ScanBibles();
     void LoadSelectedBible(int versionIdx);
     void LoadBibleChapter(int bookIdx, int chapterOneBased);
     void ScanMedia(bool backgroundsOnly);
     void ScanOverlays();
 
-    static std::vector<std::string> ParseSongStanzas(const std::string& path);
+    // outLabels (opcional): etiqueta de cada estrofa ("Coro", "Verso 2"...) o "" si no tiene.
+    static std::vector<std::string> ParseSongStanzas(const std::string& path, std::vector<std::string>* outLabels = nullptr);
     static std::string FormatTimeMs(int64_t ms);
     static std::string FormatCountdownSec(int totalSec);
     static std::string ToLowerUtf8(const std::string& s);
+    static void        SortEntriesByTitle(std::vector<MediaEntry>& v);
     static slint::Color TextColorFromIndex(int idx);
 
     slint::ComponentHandle<SplashWindow>    m_Splash;
@@ -594,7 +628,7 @@ private:
 
     bool m_ProjectorVisible = false;
     bool m_StageVisible     = false;
-    bool m_AudienceFrozen   = false;
+    // Congelado de la ventana de audiencia: vive en m_Registry (frozen de Público), ver AudienceFrozen().
 
     // Monitores físicos detectados y pantallas elegidas para Público y Stage Display.
     std::vector<MonitorInfo> m_Monitors;
@@ -632,13 +666,52 @@ private:
     bool  m_EnableGlassSheen        = true;
     bool  m_EnableAnimations        = true;
     bool  m_EnableAmbientBg         = true;
+    bool  m_EnableMusicLights       = false;
+    int   m_PanelLayout             = 0;
     uint64_t m_DeliveredVideoSeq = 0;
     // Último instante (steady_clock, ms) en que se entregó un cuadro a la
     // vista previa del operador, para respetar el tope de FPS de preview
     // (ver DeliverVideoFrameToOutputs / preview-max-fps / prioritize-output).
     int64_t  m_LastPreviewDeliverMs = 0;
     std::string m_UiLanguage = "es";  // código del idioma de la interfaz activo
+    // Novedades de versión: última versión cuyas notas ya vio el usuario y si hay
+    // que mostrarlas (config previa existente + versión distinta de la instalada).
+    std::string m_LastSeenVersion;
+    bool        m_WhatsNewPending = false;
     std::shared_ptr<std::atomic<bool>> m_AppAliveFlag;
+
+    // Hilos desacoplados con contador de vida: el destructor espera (acotado) a que
+    // terminen antes de liberar los miembros que usan. Captura excepciones del hilo
+    // (un throw en un hilo detached sería std::terminate en directo).
+    std::shared_ptr<std::atomic<int>> m_ActiveTasks = std::make_shared<std::atomic<int>>(0);
+    template <class F>
+    void SpawnTracked(F&& fn) {
+        auto counter = m_ActiveTasks;
+        counter->fetch_add(1, std::memory_order_acq_rel);
+        try {
+            std::thread([counter, f = std::forward<F>(fn)]() mutable {
+                try { f(); } catch (...) {}
+                counter->fetch_sub(1, std::memory_order_acq_rel);
+            }).detach();
+        } catch (...) {
+            counter->fetch_sub(1, std::memory_order_acq_rel);
+        }
+    }
+    void WaitForTrackedTasks(int maxMs);
+
+    // Worker único del navegador embebido (scroll/clic/teclas): una cola ordenada en
+    // vez de un hilo por evento; los scrolls consecutivos se fusionan (suma de dy).
+    std::thread                           m_WebWorker;
+    std::mutex                            m_WebWorkerMutex;
+    std::condition_variable               m_WebWorkerCv;
+    std::deque<std::function<void()>>     m_WebWorkerQueue;
+    int                                   m_WebPendingScrollDy = 0;
+    bool                                  m_WebScrollQueued    = false;
+    bool                                  m_WebWorkerStop      = false;
+    void PostWebTask(std::function<void()> task);
+    void PostWebScroll(int dy);
+    void StopWebWorker();
+    std::atomic<bool> m_BibleRemoteBusy{false};   // Start/Stop del mando bíblico en curso
     std::string          m_StaticSrcPath;
     std::vector<uint8_t> m_StaticSrcRgba;
     int                  m_StaticSrcW = 0;
@@ -681,6 +754,7 @@ private:
     std::shared_ptr<slint::VectorModel<ActiveLayerItem>>     m_ActiveLayersModel;
     std::shared_ptr<slint::VectorModel<OverlayElementItem>>  m_OvCanvasModel;
     std::shared_ptr<slint::VectorModel<OverlayElementItem>>  m_ProjOvCanvasModel;
+    std::shared_ptr<slint::VectorModel<OverlayElementItem>>  m_PreviewOvCanvasModel;
     std::shared_ptr<slint::VectorModel<ScreenMatrixItem>>    m_ScreenMatrixModel;
     std::shared_ptr<slint::VectorModel<float>>               m_MusicLiveWaveModel;
     std::shared_ptr<slint::VectorModel<float>>               m_MusicTrackWaveModel;
@@ -699,11 +773,18 @@ private:
     float                                  m_DynEqOffsets[5]     = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
     float                                  m_DynEqApplied[5]     = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
     int                                    m_DynEqTickCounter    = 0;
+    float                                  m_DynLowEma = 0.0f, m_DynMidEma = 0.0f, m_DynHighEma = 0.0f; // energía cruda suavizada
+    std::string                            m_DynEqMode;                                                   // modo actual del controlador
+    std::shared_ptr<slint::VectorModel<float>> m_DynEqOffsetsModel;                                      // correcciones dinámicas por banda (dB)
+    slint::Timer                           m_MusicFxTimer;                                                // debounce de efectos
+    void ApplyMusicEffects();
     std::atomic<uint64_t>                  m_WaveExtractGen{0};
 
+    // Dominio: pantallas lógicas (ids estables, nombre, rol, destino, inspección, estilo) y estilos guardados.
+    proyecthor::core::ScreenRegistry m_Registry;
+    proyecthor::core::StyleStore     m_StyleStore;
+    // Presentación/render por pantalla (imágenes, thumbnails, buffers), alineado con m_Registry.screens().
     std::vector<ScreenOutputState> m_Screens;
-    int                            m_OutputTargetMode   = 0; // 0=Todas, 1=Solo Público, 2=Solo LAN, 3=Solo Stage, >=4=Sala
-    int                            m_InspectedScreenIdx = 0; // 0=Público, 1=LAN, 2=Stage, >=3=Sala
     int                            m_StyleTargetMode    = 0; // 0=Todas, 1=Público, 2=LAN, 3=Stage, >=4=Sala
 
     std::vector<std::string>       m_AllSystemFonts;
@@ -711,11 +792,14 @@ private:
     std::string                    m_DefaultSansFont;
     std::string                    m_DefaultSerifFont;
     std::string                    m_DefaultMonoFont;
+    std::thread                    m_FontScanThread;     // fc-list diferido (join en destructor)
+    std::thread                    m_LibraryScanThread;  // E/S del splash (join en destructor)
+    std::unordered_map<std::string, int> m_BgFolderCountCache; // conteo recursivo por subcarpeta
+    bool                           m_BgDockNavOnly = false;    // próximo RefreshBgDock reutiliza conteos
 
     std::vector<SongPlaylist>      m_SongPlaylists;
     int                            m_ActiveSongPlaylistIdx = -1;
     bool                           m_PlaylistFilterActive  = false;
-    std::vector<OverlayQueueEntry> m_OverlayQueue;
     std::string                    m_ActiveOverlayPath;
 
     std::vector<MediaEntry>          m_BgDockEntries;
@@ -723,17 +807,17 @@ private:
     std::vector<CustomOverlayConfig> m_CustomOverlays;
     CustomOverlayConfig              m_EditingOverlay;
     int                              m_EditingOverlayIdx  = -1;
+    std::vector<std::vector<OverlayElement>> m_OvUndo;   // pila de deshacer del editor de overlays
+    std::string                      m_OvUndoKey;
+    std::chrono::steady_clock::time_point m_OvUndoTime{};
     bool                             m_OverlayEditorOpen  = false;
-    std::vector<SavedTextStyle>      m_SavedStyles;
     SavedTextStyle               m_StyleBeforeEdit;
     int                          m_EditingStyleIdx = -1; // -1 = new style
 
     // Media preview selection & Video Queue
     MediaEntry                   m_SelectedPreviewEntry;
     bool                         m_HasSelectedPreviewEntry = false;
-    std::vector<VideoQueueEntry> m_VideoQueue;
-    int                          m_VideoQueueCurrentIdx = -1;
-    bool                         m_VideoQueuePlaying    = false;
+    bool                         m_VideoQueuePlaying    = false;   // estado de reproducción (el índice actual vive en m_ServiceQueue)
 
     // Bible fullscreen filtered books mapping
     std::vector<int>             m_BibleFilteredBookIndices;
@@ -761,7 +845,124 @@ private:
     std::vector<MediaEntry>        m_AllEntries;
     std::unordered_map<int, std::vector<MediaEntry>> m_CachedTabEntries;
     std::vector<int>               m_FilteredIndices;
-    std::vector<ServiceQueueEntry> m_Queue;
+
+    // ── Cola de servicio: dominio en C++ puro (src/core/domain/ServiceQueue) ──
+    // Única fuente de verdad: letras/Biblia/documentos, vídeos y overlays, marca "actual" por
+    // grupo, avance automático, segundos por imagen, bucle, orden, JSON y estado "sucio".
+    // SlintApp solo traduce entre esta cola y los modelos Slint (QueueItemToSlint y compañía).
+    proyecthor::core::ServiceQueue m_ServiceQueue;
+    // Fila del modelo de la lista principal (m_QueueModel) → índice global en m_ServiceQueue.
+    // Los vídeos/overlays no la necesitan: se traducen con NthInCategory/IndexInCategory.
+    std::vector<int>               m_QueueRows;
+    // Traducción UI ↔ dominio
+    static proyecthor::core::QueueItem NewLibraryQueueItem(int tab);   // tab → categoría del dominio
+    int  QueueRowOf(int globalIdx) const;                    // -1 si no está en la lista principal
+    int  QueueGlobalOfRow(int row) const;                    // -1 si fuera de rango
+    int  VideoGlobal(int local) const;
+    int  VideoLocal(int global) const;
+    int  VideoCurrentLocal() const;                          // -1 si no hay vídeo actual
+    int  OverlayGlobal(int local) const;
+    void SyncQueueSettingsFromUi();                          // queue-auto-advance / queue-image-secs / video-queue-loop → dominio
+    void SetServiceDirty(bool dirty);                        // dominio + indicador "*" de la UI
+    bool QueueHasLibraryPath(const std::string& path) const;
+    void QueueRemoveByPath(const std::string& path);
+    void QueueRepath(const std::string& oldPath, const std::string& newPath, const std::string& newTitle);
+    QueueItem QueueItemToSlint(const proyecthor::core::QueueItem& q, int globalIdx) const;  // dominio → fila Slint
+    void ResetVideoQueuePlayback();                          // para temporizador + marca "reproduciendo"
+    int  AddOverlayQueueEntry(const std::string& title, const std::string& path, bool isCustom);  // global o -1 si ya estaba
+
+    // ── Cultos y plantillas (assets/services, assets/services/templates) ──
+    std::string m_CurrentServiceName;            // "" = cola sin guardar
+    bool        m_ServiceLoading = false;        // evita marcar cambios al cargar
+    void        MarkServiceDirty();
+    std::string SerializeService(const std::string& name, bool isTemplate) const;  // JSON
+    bool        ApplyServiceJson(const std::string& text);
+    bool        SaveServiceFile(const std::string& name, const std::string& folderRel, std::string& outError);
+    std::string m_ServiceFolder;                 // carpeta que se está viendo en el diálogo (relativa a services/, con '/')
+    std::string m_CurrentServiceFolder;          // carpeta de la playlist abierta/guardada (Ctrl+S)
+    void        OpenServiceFolder(const std::string& rel);
+    void        OpenServiceFolderPath(const std::string& absPath);
+    bool        MoveServiceFile(const std::string& srcPath);
+    bool        CreateServiceFolder(const std::string& name);
+    bool        OpenServiceFile(const std::string& path, bool asTemplate);
+    void        RefreshServiceLists();
+    bool        DeleteServiceFile(const std::string& path);
+    void        SaveServiceAutosave();
+    // Aviso global no bloqueante. kind: 0 info, 1 éxito, 2 aviso, 3 error.
+    void        ShowToast(const std::string& text, int kind = 0, int durationMs = 3500);
+    slint::Timer m_ToastTimer;
+    // Confirmación modal genérica: onOk se ejecuta solo si el usuario acepta.
+    void        AskConfirm(const std::string& title, const std::string& message, const std::string& okLabel,
+                           bool danger, std::function<void()> onOk, std::function<void()> onCancel = {});
+    std::function<void()> m_ConfirmOk;
+    std::function<void()> m_ConfirmCancel;
+    // Editor de canciones: instantánea al abrir para detectar cambios sin guardar.
+    std::string m_EditorSnapTitle, m_EditorSnapAuthor, m_EditorSnapBody;
+    // Limpieza de letras: preferencias (copia C++ de las propiedades Slint) y deshacer del último cambio.
+    ProyecThor::SongCleanOptions m_SongClean;
+    bool        m_SongCleanOnImport = true;
+    std::string m_EditorCleanPrev;
+    void        SyncSongCleanFromUi();
+    void        SyncSongCleanToUi();
+    void        CleanEditorSong();
+    void        UndoEditorClean();
+    bool        SongEditorDirty() const;
+    void        CloseSongEditorIfClean();
+    void        GuardSongEditor(std::function<void()> proceed);
+    // Diapositivas de la canción en vivo: se conservan aunque se cambie de pestaña
+    // o de canción en la vista, para que Siguiente/Anterior (pedal) sigan funcionando.
+    std::vector<SlideItem> m_LiveSongSlides;
+    std::string            m_LiveSongPath;
+    int                    m_LiveSongIdx = -1;
+    bool        StepLiveSong(int delta);   // true si se manejó con la canción en vivo
+    void        ShowLiveSongSlide(int index);
+
+    // ── Letras de internet (lrclib.net) y avance automático ──
+    void        SearchSongLyrics();
+    void        ApplyLyricsHit(int index);
+    void        FillEditorFromHit(const proyecthor::core::LyricsHit& hit);
+    void        FetchLyrics(const std::string& query,
+                            std::function<void(bool, std::vector<proyecthor::core::LyricsHit>)> done);
+    void        SearchOnlineSongs();
+    void        OpenOnlineSong(int index);
+    void        RefreshEditorBlocks();
+    void        UpdateEditorBlock(int index, const std::string& text);
+    void        EditorBlockAction(int index, int action);
+    std::vector<std::string> m_EditorBlocks;
+    std::vector<std::pair<int, std::string>> m_DeletedBlocks;   // para "Recuperar tarjeta"
+    void        ApplyEditorBlocks();     // bloques -> texto y modelo
+    void        MoveEditorBlock(int from, int to);
+    void        RestoreEditorBlock();
+    void        UpdateTitleWarning();
+    std::vector<proyecthor::core::LyricsHit> m_OnlineHits;
+    uint64_t    m_OnlineSearchGen = 0;
+    slint::Timer m_OnlineSearchTimer;
+    void        ResetLyricsSearch();
+    void        ToggleAutoLyrics();
+    void        StopAutoLyrics();
+    void        UpdateAutoLyrics();        // desde OnTick
+    std::vector<proyecthor::core::LyricsHit> m_LyricsHits;
+    uint64_t    m_LyricsSearchGen = 0;     // descarta respuestas viejas
+    std::string m_EditorLrc;               // tiempos del resultado elegido en el editor
+    double      m_EditorLrcSecs = 0;
+    bool        m_EditorLrcPicked = false; // false = conservar los ya guardados
+    std::vector<proyecthor::core::SlideCue> m_AutoTimeline;
+    std::vector<SlideItem> m_AutoSlides;
+    std::string m_AutoPath;
+    double      m_AutoLrcSecs = 0;
+    int         m_AutoSlide = -1;          // último aviso aplicado (un cambio manual dura hasta el siguiente)
+    bool        m_AutoLengthChecked = false;
+    int         m_LoadedTab = -1;          // pestaña cargada por LoadTabData (para limpiar la búsqueda)
+    slint::Timer m_VideoQueueImageTimer;   // avance de imágenes en la cola de vídeos
+    void        AdvanceVideoQueue();
+    void        ResetMusicNowPlaying();
+    int         RandomMusicIndex();
+    slint::Timer m_HoverDelayTimer;        // retardo de 300 ms de la vista previa al pasar el ratón
+    std::vector<int> m_MusicVisible;       // índices reales visibles en la cuadrícula (búsqueda)
+    void        SyncQueueCurrentMarks();
+    void        MoveQueueItem(int cat, int from, int to);
+    void        RemoveQueueItem(int cat, int idx);
+    void        LoadServiceAutosave();
     SavedPad                       m_Pads[8];
 
     // Dashboard de Biblioteca (Tab 13 - Opción A)
@@ -785,10 +986,12 @@ private:
     int                      m_DocSubtab = 0; // 0=PDF/Imágenes, 1=Navegador
     std::vector<std::string> m_DocPagePaths;
     int                      m_ActiveDocPageIdx = -1;
+    std::atomic<uint64_t>   m_DocOpenGen{0};   // descarta renders de PDF obsoletos
     SlintWebEngine           m_WebEngine;
     slint::Image             m_WebLatestFrame;
     bool                     m_HasWebFrame = false;
     bool                     m_WebLiveActive = false;
+    bool                     m_WebProjectFirstFrame = false;  // Sync OFF: proyectar el primer frame
     int                      m_WebZoomPercent = 100;
     std::string              m_WebCurrentTitle;
     std::mutex               m_WebNavMutex;
@@ -807,12 +1010,23 @@ private:
     std::map<std::string, std::string>    m_BibleOriginals;   // clave -> texto original
     std::vector<std::string>              m_BibleSuggestionFills;
     slint::Timer                          m_BibleWordTimer;
+    slint::Timer                          m_LibrarySearchTimer;
+    slint::Timer                          m_HubSearchTimer;
     // Pósit de citas del sermón
     std::string                           m_BibleNoteText;
     std::set<std::string>                 m_BibleNoteShown;   // citas ya proyectadas (✓)
     slint::Timer                          m_BibleNoteTimer;
     int m_BibleEditBook = -1, m_BibleEditChapter = -1, m_BibleEditVerse = -1; // índices 0-based
     int m_LiveBiblePart = 0; // trozo del versículo en vivo (si se divide en varias diapositivas)
+    std::vector<int> m_BibleSelVerses;   // versículos seleccionados del capítulo abierto (ordenados)
+    int m_BibleSelAnchor = -1;           // versículo ancla para Mayús+clic / Mayús+flechas
+    int m_BibleSelCursor = -1;           // extremo móvil de la selección con teclado
+    std::shared_ptr<slint::VectorModel<bool>> m_BibleSelModel;     // por fila de m_SlidesModel
+    struct BiblePage { std::string text, ref; };
+    std::vector<BiblePage> m_BiblePages; // diapositivas de "Proyectar juntos"
+    int m_BiblePageIdx = 0;
+    std::vector<char> m_BibleWordSel;    // resultados por palabra marcados
+    std::shared_ptr<slint::VectorModel<bool>> m_BibleWordSelModel;
 
     // Video / Image playback + Hover preview player
     SlintVideoPlayer m_Player;
@@ -826,7 +1040,6 @@ private:
     // Network Hub (ImGui StreamingPanel + FrameEncodeWorker parity; Chat LAN & Mobile independent)
     std::unique_ptr<ProyecThor::Core::NetworkStreamServer> m_LanServer;
     ProyecThor::Core::StreamConfig                         m_LanConfig;
-    ProyecThor::Core::FrameEncodeWorker                    m_LanEncodeWorker;
     ProyecThor::Core::NetworkStreamServer                  m_ChatServer;
     ProyecThor::Core::ChatMessageStore                     m_ChatStore;
     SlintMobileServer                                      m_MobileServer;
@@ -864,11 +1077,20 @@ private:
     ProyecThor::Core::OverlaySnapshot                      m_SnapOverlay;
     std::string                                            m_SnapOverlayPngPath;
     uint64_t                                               m_LanOverlayVersion = 1;
+    // Declarado DESPUES de m_LanFrameMutex/m_LanLatestJpeg/m_LiveSnapMutex: se destruye antes
+    // y su hilo (join en el destructor) no toca mutex ya muertos.
+    ProyecThor::Core::FrameEncodeWorker                    m_LanEncodeWorker;
     uint64_t                                               m_LastChatMsgId = 0;
     int                                                    m_ActiveThemeIdx = 0;
 
     // Performance throttle & alert animation state
     int     m_TickCounter          = 0;
+    int     m_AutosaveSecs         = 0;
+    bool    m_TickFast             = true;   // modo actual del timer principal
+    bool    m_TickSwitchPending    = false;  // cambio de intervalo ya programado
+    std::chrono::steady_clock::time_point m_TickLastSecond{};
+    std::chrono::steady_clock::time_point m_TickLastGeometry{};
+    std::chrono::steady_clock::time_point m_TickLastBusy{};
     bool    m_HasActivePublicAlert = false;
 
     // Live Telemetry (FPS, CPU %, RAM MB, Threads)
@@ -895,11 +1117,16 @@ private:
     std::shared_ptr<ThumbQueueState> m_ThumbQueue;
     std::set<std::string>            m_ThumbPending; // solo hilo de UI
     std::set<std::string>            m_ThumbFailed;  // no reintentar en esta sesión
+    struct MusicCoverQueueState;                     // definido en SlintApp.cpp
+    std::shared_ptr<MusicCoverQueueState> m_MusicCoverQueue;
+    std::set<std::string>            m_MusicCoverTried;   // una extracción por pista y sesión (hilo UI)
+    slint::Timer                     m_MusicCoverRefreshTimer;
 
     // Splash state
     int    m_SplashStep        = 0;
     size_t m_SplashThumbTotal  = 0;
     std::chrono::steady_clock::time_point m_SplashThumbStart;
+    size_t m_SplashThumbLastLeft = 0;
     std::unique_ptr<slint::Timer> m_SplashTimer;
     std::unique_ptr<slint::Timer> m_TickTimer;
 };

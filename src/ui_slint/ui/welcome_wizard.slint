@@ -1,0 +1,545 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { GlassButton, ThemeSwatchButton } from "components.slint";
+import { MonitorDisplayItem } from "settings_view.slint";
+
+// Opción grande seleccionable (idioma, resolución, FPS…).
+component WizOption inherits Rectangle {
+    in property <string> label;
+    in property <string> sublabel: "";
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 52px;
+    border-radius: Theme.radius-md;
+    background: root.active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-2);
+    border-width: root.active ? 2px : 1px;
+    border-color: root.active ? Theme.accent-strong : Theme.border-subtle;
+    animate background { duration: Theme.animations ? 140ms : 0ms; easing: ease-out; }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+        padding-left: 8px;
+        padding-right: 8px;
+        Text {
+            text: root.label;
+            color: Theme.text-primary;
+            font-size: 14px;
+            font-weight: root.active ? 800 : 600;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+        if root.sublabel != "" : Text {
+            text: root.sublabel;
+            color: Theme.text-muted;
+            font-size: 10.5px;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Fila de monitor seleccionable.
+component WizMonitorRow inherits Rectangle {
+    in property <string> label;
+    in property <string> detail;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 50px;
+    border-radius: Theme.radius-md;
+    background: root.active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-2);
+    border-width: root.active ? 2px : 1px;
+    border-color: root.active ? Theme.accent-strong : Theme.border-subtle;
+    animate background { duration: Theme.animations ? 140ms : 0ms; easing: ease-out; }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+        Image {
+            source: @image-url("icons/monitor.svg");
+            width: 22px;
+            height: 22px;
+            y: (parent.height - self.height) / 2;
+            colorize: root.active ? Theme.accent-strong : Theme.text-secondary;
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text { text: root.label; color: Theme.text-primary; font-size: 13px; font-weight: 700; overflow: elide; }
+            Text { text: root.detail; color: Theme.text-muted; font-size: 11px; overflow: elide; }
+        }
+        if root.active : Image {
+            source: @image-url("icons/check.svg");
+            width: 18px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            colorize: Theme.accent-strong;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Pantalla de bienvenida + «isla» de configuración básica del primer arranque.
+// Pasos: 0 bienvenida · 1 idioma · 2 pantalla · 3 salida · 4 apariencia.
+export component WelcomeWizard inherits Rectangle {
+    in property <image> logo-image;
+    in property <bool> has-logo: false;
+    in property <string> app-version: "";
+    in property <[MonitorDisplayItem]> monitor-items: [];
+    in-out property <string> ui-language: "es";
+    in-out property <int> projection-monitor-idx: 0;
+    in-out property <int> output-res-preset: 1;
+    in-out property <int> target-fps: 60;
+    in-out property <bool> performance-mode: false;
+    in-out property <int> active-theme-idx: 0;
+    in-out property <bool> enable-animations: true;
+
+    callback language-changed(string);
+    callback projection-monitor-changed(int);
+    callback output-res-changed(int);
+    callback target-fps-changed(int);
+    callback performance-mode-changed(bool);
+    callback theme-selected(int);
+    callback visual-effects-changed();
+    callback finished();
+
+    property <int> step: 0;
+    property <int> last-step: 4;
+
+    // Temas disponibles (idx = índice de ApplyThemePreset; el nombre es el mismo que en Ajustes).
+    property <[{idx: int, name: string, bg: color, acc: color}]> themes: [
+        { idx: 0,  name: "Adwaita oscuro",  bg: #1e1e1e, acc: #3584e4 },
+        { idx: 1,  name: "Adwaita claro",   bg: #f6f5f4, acc: #3584e4 },
+        { idx: 2,  name: "Naranja y Negro", bg: #0d0b0a, acc: #c7701f },
+        { idx: 3,  name: "Jazz",            bg: #170d12, acc: #b88c42 },
+        { idx: 4,  name: "Ko-fi",           bg: #ede6d9, acc: #d96b6b },
+        { idx: 5,  name: "Deadlock",        bg: #0b110e, acc: #6bb352 },
+        { idx: 6,  name: "Galaxia",         bg: #0b0a13, acc: #8c61cc },
+        { idx: 7,  name: "Mek",             bg: #1e1e2e, acc: #89b4fa },
+        { idx: 8,  name: "Cyberpunk Neón",  bg: #0b0c16, acc: #00ebf9 },
+        { idx: 9,  name: "Emerald Studio",  bg: #07100d, acc: #10b981 },
+        { idx: 10, name: "Crimson Velvet",  bg: #0f0608, acc: #ef4444 },
+        { idx: 11, name: "Midnight Blue",   bg: #050811, acc: #38bdf8 },
+        { idx: 12, name: "Amethyst Violet", bg: #0a0512, acc: #a855f7 },
+        { idx: 13, name: "Titanium Silver", bg: #0e0f12, acc: #9eaec2 },
+        { idx: 15, name: "DarkShift",       bg: #070807, acc: #1db954 },
+        { idx: 16, name: "AuroraShift",     bg: #070811, acc: #666ef5 },
+    ];
+
+    width: 100%;
+    height: 100%;
+    background: Theme.bg-root;
+
+    // Bloquea los clics a la interfaz de debajo.
+    TouchArea {}
+
+    // Resplandor suave de fondo con el color de acento.
+    Rectangle {
+        x: parent.width * 0.5 - self.width / 2;
+        y: parent.height * 0.5 - self.height / 2;
+        width: min(parent.width, 900px);
+        height: min(parent.height, 900px);
+        border-radius: self.width / 2;
+        background: @radial-gradient(circle, Theme.accent.transparentize(0.82) 0%, transparent 70%);
+    }
+
+    // ── Paso 0: pantalla de bienvenida ──────────────────────────────────────
+    if root.step == 0 : VerticalLayout {
+        alignment: center;
+        spacing: 14px;
+        padding: 40px;
+
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 96px;
+                height: 96px;
+                border-radius: 24px;
+                clip: true;
+                background: root.has-logo ? transparent : @linear-gradient(145deg, #2563eb 0%, #0d9488 100%);
+                if root.has-logo : Image {
+                    source: root.logo-image;
+                    width: 96px;
+                    height: 96px;
+                    image-fit: cover;
+                }
+                if !root.has-logo : Image {
+                    source: @image-url("icons/zap.svg");
+                    width: 48px;
+                    height: 48px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    colorize: #ffffff;
+                }
+            }
+        }
+        Text {
+            text: @tr("Te damos la bienvenida a ProyecThor");
+            color: Theme.text-primary;
+            font-size: 30px;
+            font-weight: 800;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Text {
+            text: @tr("Proyección de letras, Biblia, vídeo y más, en vivo y sin complicaciones.");
+            color: Theme.text-secondary;
+            font-size: 14px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        if root.app-version != "" : Text {
+            text: "v" + root.app-version;
+            color: Theme.text-muted;
+            font-size: 11px;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            padding-top: 18px;
+            spacing: 10px;
+            GlassButton {
+                label: @tr("Configuración rápida");
+                primary: true;
+                min-width: 190px;
+                clicked => { root.step = 1; }
+            }
+            GlassButton {
+                label: @tr("Omitir");
+                min-width: 90px;
+                clicked => { root.finished(); }
+            }
+        }
+    }
+
+    // ── Pasos 1-4: isla de configuración ────────────────────────────────────
+    if root.step > 0 : Rectangle {
+        width: min(640px, parent.width - 40px);
+        height: min(540px, parent.height - 40px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 22px;
+        background: Theme.bg-surface-1;
+        border-width: 1px;
+        border-color: Theme.border-medium;
+        drop-shadow-blur: 40px;
+        drop-shadow-color: #00000090;
+        drop-shadow-offset-y: 12px;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            // Cabecera: icono + título del paso + indicador de progreso.
+            HorizontalLayout {
+                spacing: 12px;
+                Rectangle {
+                    width: 38px;
+                    height: 38px;
+                    border-radius: 11px;
+                    background: Theme.accent-soft;
+                    Image {
+                        source: root.step == 1 ? @image-url("icons/globe.svg")
+                            : root.step == 2 ? @image-url("icons/monitor.svg")
+                            : root.step == 3 ? @image-url("icons/sliders.svg")
+                            : @image-url("icons/palette.svg");
+                        width: 20px;
+                        height: 20px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        colorize: Theme.accent-strong;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    spacing: 1px;
+                    Text {
+                        text: root.step == 1 ? @tr("Idioma")
+                            : root.step == 2 ? @tr("Pantalla de proyección")
+                            : root.step == 3 ? @tr("Calidad de salida")
+                            : @tr("Apariencia");
+                        color: Theme.text-primary;
+                        font-size: 18px;
+                        font-weight: 800;
+                    }
+                    Text {
+                        text: @tr("Paso {} de {}", root.step, root.last-step);
+                        color: Theme.text-muted;
+                        font-size: 11px;
+                    }
+                }
+                // Puntos de progreso
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: end;
+                    for n in 4 : Rectangle {
+                        y: (parent.height - self.height) / 2;
+                        width: root.step == n + 1 ? 22px : 8px;
+                        height: 8px;
+                        border-radius: 4px;
+                        background: root.step >= n + 1 ? Theme.accent : Theme.border-medium;
+                        animate width { duration: Theme.animations ? 180ms : 0ms; easing: ease-out; }
+                    }
+                }
+            }
+
+            // Contenido del paso
+            Rectangle {
+                vertical-stretch: 1;
+
+                // 1 · Idioma
+                if root.step == 1 : VerticalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    Text {
+                        text: @tr("Elige el idioma de la interfaz. Se aplica al instante y puedes cambiarlo luego en Ajustes.");
+                        color: Theme.text-secondary;
+                        font-size: 12.5px;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        WizOption {
+                            label: "Español";
+                            sublabel: "Spanish";
+                            horizontal-stretch: 1;
+                            active: root.ui-language != "en";
+                            clicked => { root.ui-language = "es"; root.language-changed("es"); }
+                        }
+                        WizOption {
+                            label: "English";
+                            sublabel: "Inglés";
+                            horizontal-stretch: 1;
+                            active: root.ui-language == "en";
+                            clicked => { root.ui-language = "en"; root.language-changed("en"); }
+                        }
+                    }
+                }
+
+                // 2 · Pantalla de proyección
+                if root.step == 2 : VerticalLayout {
+                    spacing: 10px;
+                    Text {
+                        text: @tr("Elige en qué pantalla se mostrará la salida pública (proyector, TV o pantalla de la sala).");
+                        color: Theme.text-secondary;
+                        font-size: 12.5px;
+                        wrap: word-wrap;
+                    }
+                    if root.monitor-items.length <= 1 : Text {
+                        text: @tr("Solo se detectó una pantalla. Conecta el proyector y podrás elegirlo luego en Ajustes > Pantallas.");
+                        color: Theme.text-muted;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 8px;
+                            for mon[midx] in root.monitor-items : WizMonitorRow {
+                                label: mon.label;
+                                detail: mon.resolution + (mon.is-primary ? " · " + @tr("Principal") : "")
+                                    + (mon.connector != "" ? " · " + mon.connector : "");
+                                active: root.projection-monitor-idx == midx;
+                                clicked => {
+                                    root.projection-monitor-idx = midx;
+                                    root.projection-monitor-changed(midx);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3 · Calidad de salida
+                if root.step == 3 : VerticalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: @tr("Resolución de salida"); color: Theme.text-primary; font-size: 13px; font-weight: 700; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        WizOption { label: "720p";  sublabel: "1280×720";  horizontal-stretch: 1; active: root.output-res-preset == 0; clicked => { root.output-res-preset = 0; root.output-res-changed(0); } }
+                        WizOption { label: "1080p"; sublabel: "1920×1080"; horizontal-stretch: 1; active: root.output-res-preset == 1; clicked => { root.output-res-preset = 1; root.output-res-changed(1); } }
+                        WizOption { label: "4K";    sublabel: "3840×2160"; horizontal-stretch: 1; active: root.output-res-preset == 4; clicked => { root.output-res-preset = 4; root.output-res-changed(4); } }
+                    }
+                    Text { text: @tr("Fluidez (FPS)"); color: Theme.text-primary; font-size: 13px; font-weight: 700; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        WizOption { label: "30 FPS";  sublabel: @tr("Ahorra CPU");     horizontal-stretch: 1; active: root.target-fps == 30;  clicked => { root.target-fps = 30;  root.target-fps-changed(30); } }
+                        WizOption { label: "60 FPS";  sublabel: @tr("Recomendado");    horizontal-stretch: 1; active: root.target-fps == 60;  clicked => { root.target-fps = 60;  root.target-fps-changed(60); } }
+                        WizOption { label: "120 FPS"; sublabel: @tr("Ultra fluido");   horizontal-stretch: 1; active: root.target-fps == 120; clicked => { root.target-fps = 120; root.target-fps-changed(120); } }
+                    }
+                    Rectangle {
+                        height: 54px;
+                        border-radius: Theme.radius-md;
+                        background: Theme.bg-surface-2;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 12px;
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                horizontal-stretch: 1;
+                                Text { text: @tr("Modo rendimiento"); color: Theme.text-primary; font-size: 13px; font-weight: 700; }
+                                Text { text: @tr("Menos efectos y vista previa ligera. Ideal para equipos modestos."); color: Theme.text-muted; font-size: 11px; wrap: word-wrap; }
+                            }
+                            // Interruptor
+                            Rectangle {
+                                width: 40px;
+                                height: 22px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: 11px;
+                                background: root.performance-mode ? Theme.accent : Theme.bg-surface-hover;
+                                border-width: 1px;
+                                border-color: root.performance-mode ? Theme.accent-strong : Theme.border-medium;
+                                animate background { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
+                                Rectangle {
+                                    width: 16px;
+                                    height: 16px;
+                                    border-radius: 8px;
+                                    y: (parent.height - self.height) / 2;
+                                    x: root.performance-mode ? parent.width - self.width - 3px : 3px;
+                                    background: root.performance-mode ? Theme.accent-fg : Theme.text-secondary;
+                                    animate x { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
+                                }
+                            }
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.performance-mode = !root.performance-mode;
+                                root.performance-mode-changed(root.performance-mode);
+                            }
+                        }
+                    }
+                }
+
+                // 4 · Apariencia
+                if root.step == 4 : VerticalLayout {
+                    spacing: 10px;
+                    Text {
+                        text: @tr("Elige el tema de la aplicación. Se aplica al instante.");
+                        color: Theme.text-secondary;
+                        font-size: 12.5px;
+                        wrap: word-wrap;
+                    }
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 6px;
+                            for rowi in 8 : HorizontalLayout {
+                                spacing: 6px;
+                                ThemeSwatchButton {
+                                    horizontal-stretch: 1;
+                                    label: root.themes[rowi * 2].name;
+                                    bg-swatch: root.themes[rowi * 2].bg;
+                                    accent-swatch: root.themes[rowi * 2].acc;
+                                    active: root.active-theme-idx == root.themes[rowi * 2].idx;
+                                    clicked => { root.theme-selected(root.themes[rowi * 2].idx); }
+                                }
+                                ThemeSwatchButton {
+                                    horizontal-stretch: 1;
+                                    label: root.themes[rowi * 2 + 1].name;
+                                    bg-swatch: root.themes[rowi * 2 + 1].bg;
+                                    accent-swatch: root.themes[rowi * 2 + 1].acc;
+                                    active: root.active-theme-idx == root.themes[rowi * 2 + 1].idx;
+                                    clicked => { root.theme-selected(root.themes[rowi * 2 + 1].idx); }
+                                }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        height: 54px;
+                        border-radius: Theme.radius-md;
+                        background: Theme.bg-surface-2;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 12px;
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                horizontal-stretch: 1;
+                                Text { text: @tr("Animaciones de la interfaz"); color: Theme.text-primary; font-size: 13px; font-weight: 700; }
+                                Text { text: @tr("Transiciones de menús y paneles. Desactívalas en equipos modestos."); color: Theme.text-muted; font-size: 11px; wrap: word-wrap; }
+                            }
+                            Rectangle {
+                                width: 40px;
+                                height: 22px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: 11px;
+                                background: root.enable-animations ? Theme.accent : Theme.bg-surface-hover;
+                                border-width: 1px;
+                                border-color: root.enable-animations ? Theme.accent-strong : Theme.border-medium;
+                                animate background { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
+                                Rectangle {
+                                    width: 16px;
+                                    height: 16px;
+                                    border-radius: 8px;
+                                    y: (parent.height - self.height) / 2;
+                                    x: root.enable-animations ? parent.width - self.width - 3px : 3px;
+                                    background: root.enable-animations ? Theme.accent-fg : Theme.text-secondary;
+                                    animate x { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
+                                }
+                            }
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.enable-animations = !root.enable-animations;
+                                root.visual-effects-changed();
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Botonera
+            HorizontalLayout {
+                spacing: 8px;
+                GlassButton {
+                    label: @tr("Omitir");
+                    clicked => { root.finished(); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                GlassButton {
+                    label: @tr("Atrás");
+                    has-icon: true;
+                    icon: @image-url("icons/chevron-left.svg");
+                    clicked => { root.step = root.step - 1; }
+                }
+                if root.step < root.last-step : GlassButton {
+                    label: @tr("Siguiente");
+                    primary: true;
+                    has-icon: true;
+                    icon: @image-url("icons/chevron-right.svg");
+                    clicked => { root.step = root.step + 1; }
+                }
+                if root.step >= root.last-step : GlassButton {
+                    label: @tr("Empezar");
+                    primary: true;
+                    has-icon: true;
+                    icon: @image-url("icons/check.svg");
+                    clicked => { root.finished(); }
+                }
+            }
+        }
+    }
+}

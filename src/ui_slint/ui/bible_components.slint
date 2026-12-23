@@ -134,7 +134,7 @@ export component BibleSearchField inherits Rectangle {
                 opacity: root.text != "" ? 1 : 0;
                 background: clr-ta.has-hover ? Theme.bg-surface-hover : transparent;
                 animate opacity { duration: Theme.animations ? 160ms : 0ms; }
-                Text { text: "✕"; color: Theme.text-muted; font-size: 11px; }
+                Image { source: @image-url("icons/x.svg"); colorize: Theme.text-muted; width: 12.5px; height: 12.5px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
                 clr-ta := TouchArea {
                     enabled: root.text != "";
                     mouse-cursor: pointer;
@@ -220,7 +220,7 @@ export component BibleSuggestionList inherits Rectangle {
                     }
                 }
                 if i == root.selected : Text {
-                    text: s.kind == 2 ? "Enter ↵ proyectar" : "Tab ↹ completar";
+                    text: s.kind == 2 ? "Enter: proyectar" : "Tab: completar";
                     color: Theme.text-muted;
                     font-size: 10px;
                     vertical-alignment: center;
@@ -323,11 +323,13 @@ export component VerseRow inherits Rectangle {
     in property <string> part-label;   // "(1/2)" si el versículo se divide
     in property <string> text;
     in property <bool> selected;
+    in property <bool> marked;          // forma parte de la selección múltiple
     in property <bool> live;
     in property <bool> edited;
     in property <bool> show-actions: true;
     in property <length> font-size: 15px;
     callback clicked();
+    callback modified-click(bool, bool); // (mayús, ctrl): selección múltiple sin proyectar
     callback edit();
     callback favorite();
     callback want-scroll(length);       // pide al ScrollView que muestre esta fila
@@ -336,17 +338,30 @@ export component VerseRow inherits Rectangle {
         if (self.selected) { self.want-scroll(self.y); }
     }
 
+    property <bool> hl: root.selected || root.marked;
+    property <bool> mod-shift: false;
+    property <bool> mod-ctrl: false;
+
     border-radius: 10px;
     background: root.live ? Theme.live-green-soft
-              : (root.selected ? Theme.accent-soft : (ta.has-hover ? Theme.bg-surface-2 : transparent));
+              : (root.hl ? Theme.accent-soft : (ta.has-hover ? Theme.bg-surface-2 : transparent));
     border-width: 1px;
     border-color: root.live ? Theme.live-green
-              : (root.selected ? Theme.border-accent : (ta.has-hover ? Theme.border-subtle : transparent));
+              : (root.hl ? Theme.border-accent : (ta.has-hover ? Theme.border-subtle : transparent));
     animate background, border-color { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
 
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                root.mod-shift = ev.modifiers.shift;
+                root.mod-ctrl = ev.modifiers.control || ev.modifiers.meta;
+            }
+        }
+        clicked => {
+            if (root.mod-shift || root.mod-ctrl) { root.modified-click(root.mod-shift, root.mod-ctrl); }
+            else { root.clicked(); }
+        }
     }
 
     // Barra lateral de estado
@@ -357,7 +372,7 @@ export component VerseRow inherits Rectangle {
         y: 8px;
         border-radius: 2px;
         background: root.live ? Theme.live-green : Theme.accent;
-        opacity: root.live || root.selected ? 1 : 0;
+        opacity: root.live || root.hl ? 1 : 0;
         animate opacity { duration: Theme.animations ? 160ms : 0ms; }
     }
 
@@ -375,7 +390,7 @@ export component VerseRow inherits Rectangle {
             vertical-alignment: top;
             font-size: root.font-size * 0.8;
             font-weight: 800;
-            color: root.live ? Theme.live-green : (root.selected ? Theme.accent : Theme.text-muted);
+            color: root.live ? Theme.live-green : (root.hl ? Theme.accent : Theme.text-muted);
         }
 
         VerticalLayout {
@@ -415,7 +430,7 @@ export component VerseRow inherits Rectangle {
                 text: root.text;
                 wrap: word-wrap;
                 font-size: root.font-size;
-                color: root.live || root.selected ? Theme.text-primary : Theme.text-secondary;
+                color: root.live || root.hl ? Theme.text-primary : Theme.text-secondary;
                 animate color { duration: Theme.animations ? 160ms : 0ms; }
             }
         }
@@ -451,22 +466,51 @@ export component VerseRow inherits Rectangle {
 // ── Resultado de búsqueda por palabra ────────────────────────────────────────
 export component WordHitRow inherits Rectangle {
     in property <BibleWordHitItem> hit;
+    in property <bool> checked;
     callback open();
     callback project();
+    callback toggle();                  // marca/desmarca para añadir a la cola
+
+    property <bool> mod-ctrl: false;
 
     height: 54px;
     border-radius: 10px;
-    background: ta.has-hover ? Theme.bg-surface-2 : Theme.bg-surface-1;
+    background: root.checked ? Theme.accent-soft : (ta.has-hover ? Theme.bg-surface-2 : Theme.bg-surface-1);
     border-width: 1px;
-    border-color: ta.has-hover ? Theme.border-medium : Theme.border-subtle;
+    border-color: root.checked ? Theme.border-accent : (ta.has-hover ? Theme.border-medium : Theme.border-subtle);
     animate background, border-color { duration: Theme.animations ? 140ms : 0ms; }
 
-    ta := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down) { root.mod-ctrl = ev.modifiers.control || ev.modifiers.meta || ev.modifiers.shift; }
+        }
+        clicked => {
+            if (root.mod-ctrl) { root.toggle(); } else { root.open(); }
+        }
+    }
 
     HorizontalLayout {
-        padding-left: 12px;
+        padding-left: 10px;
         padding-right: 8px;
         spacing: 10px;
+        // Casilla de selección múltiple
+        Rectangle {
+            width: 18px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 5px;
+            background: root.checked ? Theme.accent : (ck-ta.has-hover ? Theme.bg-surface-hover : transparent);
+            border-width: 1.5px;
+            border-color: root.checked ? Theme.accent : Theme.border-medium;
+            if root.checked : Image {
+                source: @image-url("icons/check.svg");
+                width: 12px;
+                height: 12px;
+                colorize: Theme.accent-fg;
+            }
+            ck-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle(); } }
+        }
         VerticalLayout {
             alignment: center;
             spacing: 3px;

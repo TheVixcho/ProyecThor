@@ -173,12 +173,13 @@ ReferenceQuery ParseReference(const BibleData& bible, const std::string& query) 
     r.bookText = Trim(q.substr(0, split));
     while (!r.bookText.empty() && (r.bookText.back() == '.' || r.bookText.back() == ',')) r.bookText.pop_back();
 
-    // Números: capítulo [sep verso [- versoFin]]
+    // Números: capítulo [sep verso [- versoFin] [, verso [- versoFin]]...]
     std::vector<int>  nums;
     std::vector<char> seps; // separador ANTES de cada número (desde el 2º)
     char pendingSep = 0;
     for (size_t k = split; k < q.size();) {
-        if (std::isdigit(static_cast<unsigned char>(q[k]))) {
+        const unsigned char c = static_cast<unsigned char>(q[k]);
+        if (std::isdigit(c)) {
             int n = 0;
             while (k < q.size() && std::isdigit(static_cast<unsigned char>(q[k])) && n < 100000) {
                 n = n * 10 + (q[k] - '0');
@@ -187,25 +188,73 @@ ReferenceQuery ParseReference(const BibleData& bible, const std::string& query) 
             if (!nums.empty()) seps.push_back(pendingSep ? pendingSep : ' ');
             nums.push_back(n);
             pendingSep = 0;
-            if (nums.size() == 3) break;
+            if (nums.size() >= 64) break;
+        } else if (c == 0xE2 && k + 2 < q.size() && static_cast<unsigned char>(q[k + 1]) == 0x80 &&
+                   (static_cast<unsigned char>(q[k + 2]) == 0x93 || static_cast<unsigned char>(q[k + 2]) == 0x94)) {
+            pendingSep = '-'; // guion largo/medio "16–18"
+            k += 3;
+        } else if (c == ';' || ((std::isalpha(c) || c >= 0x80) && !nums.empty())) {
+            break; // otra cita u otro texto: fin de la parte numérica
         } else {
-            if (q[k] == '-' || q[k] == ':' || q[k] == '.' || q[k] == ',') pendingSep = q[k];
+            if (c == '-' || c == ':' || c == '.' || c == ',') {
+                // "16-18, 21": la coma no se pisa con un guion o punto posterior.
+                if (pendingSep != ',') pendingSep = static_cast<char>(c);
+            }
             ++k;
         }
     }
     if (!nums.empty()) r.chapter = nums[0];
-    if (nums.size() >= 2) {
-        if (seps[0] == '-') {
-            // "juan 3-4" sin versículo: se interpreta como capítulo 3
-        } else {
-            r.verse = nums[1];
-            if (nums.size() >= 3 && seps[1] == '-') r.verseEnd = nums[2];
+    if (nums.size() >= 2 && seps[0] != '-') { // "juan 3-4" sin versículo: capítulo 3
+        std::pair<int, int> cur{ nums[1], nums[1] };
+        for (size_t i = 2; i < nums.size(); ++i) {
+            const char sep = seps[i - 1];
+            if (sep == '-') {
+                cur.second = nums[i];
+            } else if (sep == ',' || sep == '.') {
+                r.ranges.push_back(cur);
+                cur = { nums[i], nums[i] };
+            } else {
+                break; // "jn 3 16 18": el número suelto se ignora
+            }
         }
+        r.ranges.push_back(cur);
+        for (auto& rg : r.ranges) {
+            if (rg.second < rg.first) rg.second = rg.first;
+        }
+        r.verse = r.ranges.front().first;
+        if (r.ranges.front().second > r.verse) r.verseEnd = r.ranges.front().second;
     }
 
     r.bookCandidates = MatchBooks(bible, r.bookText);
     r.looksLikeReference = !r.bookCandidates.empty();
     return r;
+}
+
+std::vector<int> ExpandRanges(const std::vector<std::pair<int, int>>& ranges) {
+    std::vector<int> out;
+    for (const auto& rg : ranges) {
+        for (int v = rg.first; v <= rg.second && out.size() < 500; ++v) {
+            if (v >= 1) out.push_back(v);
+        }
+    }
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
+std::string FormatVerseList(std::vector<int> verses) {
+    std::sort(verses.begin(), verses.end());
+    verses.erase(std::unique(verses.begin(), verses.end()), verses.end());
+    std::string out;
+    for (size_t i = 0; i < verses.size();) {
+        size_t j = i;
+        while (j + 1 < verses.size() && verses[j + 1] == verses[j] + 1) ++j;
+        if (!out.empty()) out += ", ";
+        out += std::to_string(verses[i]);
+        if (j > i) out += "-" + std::to_string(verses[j]);
+        i = j + 1;
+    }
+    return out;
 }
 
 void WordIndex::Build(const BibleData& bible) {
@@ -235,7 +284,7 @@ void WordIndex::UpdateVerse(const BibleData& bible, int book, int chapter, int v
 }
 
 std::vector<WordHit> WordIndex::Search(const BibleData& bible, const std::string& query,
-                                       int limit, int& outTotal) const {
+                                       int limit, int& outTotal, int scope, int scopeBook) const {
     outTotal = 0;
     std::vector<WordHit> hits;
     std::string q = Trim(Normalize(query));
@@ -281,6 +330,11 @@ std::vector<WordHit> WordIndex::Search(const BibleData& bible, const std::string
     std::vector<Match> matches;
     for (size_t ei = 0; ei < m_Entries.size(); ++ei) {
         const auto& e = m_Entries[ei];
+        if (scope == 3 && e.book != scopeBook) continue;
+        if (scope == 1 || scope == 2) {
+            const bool nt = CanonOf(bible, e.book) >= 40;
+            if ((scope == 1) == nt) continue;
+        }
         size_t firstPos = std::string::npos;
         int score = 0;
         bool all = true;

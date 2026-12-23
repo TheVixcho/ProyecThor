@@ -966,10 +966,10 @@ jobs:
           ## ProyecThor ${TAG} — ${CHANNEL}
 
           ### Descargas
-          - **Windows x64 (Instalador .exe):** \`ProyecThor_Setup_${FULL_VER}.exe\` (también disponible como \`ProyecThor_Setup.exe\`)
-          - **Windows ARM64 (Instalador .exe):** \`ProyecThor_Setup_${FULL_VER}_arm64.exe\` (también disponible como \`ProyecThor_Setup_arm64.exe\`)
-          - **macOS Apple Silicon — M1/M2/M3/M4 (.dmg):** \`ProyecThor-${FULL_VER}-macos-arm64.dmg\` (también disponible como \`ProyecThor-macos-arm64.dmg\`)
-          - **Linux x86_64 (.AppImage portable):** \`ProyecThor-${FULL_VER}-x86_64.AppImage\` (también disponible como \`ProyecThor-x86_64.AppImage\`)
+          - **Windows x64 (Instalador .exe):** \`ProyecThor_Setup_${FULL_VER}.exe\`
+          - **Windows ARM64 (Instalador .exe):** \`ProyecThor_Setup_${FULL_VER}_arm64.exe\`
+          - **macOS Apple Silicon — M1/M2/M3/M4 (.dmg):** \`ProyecThor-${FULL_VER}-macos-arm64.dmg\`
+          - **Linux x86_64 (.AppImage portable):** \`ProyecThor-${FULL_VER}-x86_64.AppImage\`
 
           EOF
           # Notas curadas: sección de CHANGELOG.md para esta versión (si existe)
@@ -980,7 +980,18 @@ jobs:
               on { print }
             ' CHANGELOG.md > changelog_section.md || true
             if [ -s changelog_section.md ]; then
-              { echo ""; echo "### Novedades"; cat changelog_section.md; echo ""; } >> release_notes.md
+              { echo ""; echo "### Novedades"; echo "<!--notes:es-->"; cat changelog_section.md; echo "<!--/notes-->"; echo ""; } >> release_notes.md
+            fi
+          fi
+          # Misma sección en inglés (CHANGELOG.en.md); la app elige la del idioma del usuario.
+          if [ -f CHANGELOG.en.md ]; then
+            awk -v v="${FULL_VER}" '
+              $0 ~ "^## \\[" v "\\]" { on = 1; next }
+              on && /^## \[/ { exit }
+              on { print }
+            ' CHANGELOG.en.md > changelog_section_en.md || true
+            if [ -s changelog_section_en.md ]; then
+              { echo "### What's new"; echo "<!--notes:en-->"; cat changelog_section_en.md; echo "<!--/notes-->"; echo ""; } >> release_notes.md
             fi
           fi
           echo "### Commits desde el lanzamiento anterior" >> release_notes.md
@@ -991,6 +1002,9 @@ jobs:
             git log -n 20 --pretty=format:"* %s (%h)" >> release_notes.md
           fi
           echo "" >> release_notes.md
+          # Solo se publican los archivos con versión (las copias con nombre fijo eran duplicados)
+          find release-assets -type f \( -name 'ProyecThor_Setup.exe' -o -name 'ProyecThor_Setup_arm64.exe' \
+            -o -name 'ProyecThor-macos-arm64.dmg' -o -name 'ProyecThor-x86_64.AppImage' \) -print -delete
           ls -lh release-assets/
 
       - name: Crear / Actualizar GitHub Release

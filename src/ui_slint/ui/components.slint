@@ -1,22 +1,18 @@
 import { Theme } from "theme.slint";
+import { Slider } from "std-widgets.slint";
 
+// Panel plano. La sombra solo se dibuja en paneles flotantes (elevated) para
+// ahorrar GPU en equipos modestos.
 export component GlassCard inherits Rectangle {
+    in property <bool> elevated: false;
     background: Theme.bg-glass;
     border-radius: Theme.radius-lg;
     border-width: 1px;
-    border-color: Theme.border-medium;
-    drop-shadow-blur: 18px;
-    drop-shadow-color: Theme.shadow-ambient;
-    drop-shadow-offset-y: 4px;
+    border-color: Theme.border-subtle;
+    drop-shadow-blur: root.elevated ? 18px : 0px;
+    drop-shadow-color: root.elevated ? Theme.shadow-ambient : transparent;
+    drop-shadow-offset-y: root.elevated ? 4px : 0px;
     clip: true;
-
-    // Specular Liquid Glass top rim
-    Rectangle {
-        y: 0px;
-        width: 100%;
-        height: 1px;
-        background: @linear-gradient(90deg, transparent 0%, Theme.glass-rim-top 22%, Theme.glass-rim-top 78%, transparent 100%);
-    }
 }
 
 export component ToolbarIsland inherits Rectangle {
@@ -233,28 +229,11 @@ export component GlassButton inherits Rectangle {
         : (root.primary
             ? Theme.accent-strong
             : (ta.has-hover ? Theme.border-medium : Theme.border-subtle));
-    drop-shadow-blur: root.primary ? (ta.has-hover ? 12px : 7px) : (ta.has-hover ? 8px : 0px);
-    drop-shadow-color: root.primary ? Theme.accent.transparentize(0.65) : Theme.shadow-ambient;
-    drop-shadow-offset-y: 2px;
     clip: true;
 
-    animate background       { duration: Theme.animations ? 150ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-    animate border-color     { duration: Theme.animations ? 150ms : 0ms; easing: ease-out; }
-    animate drop-shadow-blur { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
-
-    // Apple Liquid Glass top sheen + specular rim
-    Rectangle {
-        y: 0;
-        width: 100%;
-        height: 48%;
-        background: @linear-gradient(180deg, root.primary ? #ffffff36 : Theme.glass-sheen 0%, transparent 100%);
-    }
-    Rectangle {
-        y: 0;
-        width: 100%;
-        height: 1px;
-        background: root.primary ? #ffffff55 : Theme.glass-rim-top;
-    }
+    // Botón plano: sin brillos ni sombras (menos trabajo de render).
+    animate background       { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+    animate border-color     { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
 
     HorizontalLayout {
         padding-left: root.compact ? 8px : 11px;
@@ -267,14 +246,14 @@ export component GlassButton inherits Rectangle {
             width: ta.pressed ? 12px : (root.compact ? 12.5px : 13.5px);
             height: ta.pressed ? 12px : (root.compact ? 12.5px : 13.5px);
             y: (parent.height - self.height) / 2;
-            colorize: root.primary ? Theme.accent-fg : (root.danger ? #fca5a5 : Theme.text-primary);
+            colorize: root.primary ? Theme.accent-fg : (root.danger ? Theme.danger : Theme.text-primary);
             animate width  { duration: Theme.animations ? 90ms : 0ms; easing: ease-out; }
             animate height { duration: Theme.animations ? 90ms : 0ms; easing: ease-out; }
         }
 
         if root.label != "" : Text {
             text: root.label;
-            color: root.primary ? Theme.accent-fg : (root.danger ? #fca5a5 : Theme.text-primary);
+            color: root.primary ? Theme.accent-fg : (root.danger ? Theme.danger : Theme.text-primary);
             font-size: root.compact ? 11px : 11.5px;
             font-weight: 600;
             vertical-alignment: center;
@@ -318,7 +297,7 @@ export component IconButton inherits Rectangle {
         height: ta.pressed ? 13px : (ta.has-hover ? 15.5px : 14.5px);
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        colorize: root.danger ? #fca5a5 : (root.active || ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+        colorize: root.danger ? Theme.danger : (root.active || ta.has-hover ? Theme.text-primary : Theme.text-secondary);
         animate width  { duration: Theme.animations ? 100ms : 0ms; easing: ease-out; }
         animate height { duration: Theme.animations ? 100ms : 0ms; easing: ease-out; }
     }
@@ -458,6 +437,7 @@ export component SlideTile inherits Rectangle {
     in property <string> badge;
     in property <string> body;
     in property <bool> active: false;
+    in property <bool> matched: false;   // coincidencia de búsqueda (no está en vivo)
     in property <length> card-height: 92px;
     in property <length> body-font-size: 12.5px;
     callback clicked();
@@ -470,7 +450,7 @@ export component SlideTile inherits Rectangle {
     border-width: root.active ? 2px : 1px;
     border-color: root.active
         ? Theme.accent-strong
-        : (ta.has-hover ? Theme.border-medium : Theme.border-subtle);
+        : (root.matched ? Theme.stage-amber : (ta.has-hover ? Theme.border-medium : Theme.border-subtle));
     drop-shadow-blur: root.active ? 12px : (ta.has-hover ? 8px : 0px);
     drop-shadow-color: root.active ? Theme.accent.transparentize(0.65) : Theme.shadow-ambient;
     drop-shadow-offset-y: 2px;
@@ -840,7 +820,7 @@ export component StyleGalleryCard inherits Rectangle {
                         padding-left: 7px;
                         padding-right: 7px;
                         Text {
-                            text: "● " + root.assigned-screens-label;
+                            text: "• " + root.assigned-screens-label;
                             color: Theme.live-green;
                             font-size: 10px;
                             font-weight: 700;
@@ -931,7 +911,7 @@ export component StyleGalleryCard inherits Rectangle {
                         padding-left: 7px;
                         padding-right: 7px;
                         Text {
-                            text: tgt.active ? ("✓ " + tgt.label) : tgt.label;
+                            text: tgt.active ? ("• " + tgt.label) : tgt.label;
                             color: tgt.active
                                 ? (tgt.screen-id == 0 ? Theme.accent-fg : #ffffff)
                                 : Theme.text-secondary;
@@ -961,13 +941,13 @@ export component ItemRowActionBtn inherits Rectangle {
     height: 24px;
     border-radius: 6px;
     background: root.danger
-        ? (ta.pressed ? #ef444455 : (ta.has-hover ? #ef444430 : (root.dark-pill ? #09090b99 : transparent)))
+        ? (ta.pressed ? Theme.danger.transparentize(0.6) : (ta.has-hover ? Theme.danger-soft : (root.dark-pill ? #09090b99 : transparent)))
         : (root.accent
             ? (ta.pressed ? Theme.accent.transparentize(0.45) : (ta.has-hover ? Theme.accent.transparentize(0.72) : (root.dark-pill ? #09090b99 : transparent)))
             : (ta.pressed ? Theme.bg-surface-hover : (ta.has-hover ? Theme.bg-surface-2 : (root.dark-pill ? #09090b99 : transparent))));
     border-width: 1px;
     border-color: root.danger
-        ? (ta.has-hover ? #ef4444aa : (root.dark-pill ? #ffffff18 : transparent))
+        ? (ta.has-hover ? Theme.danger.transparentize(0.35) : (root.dark-pill ? #ffffff18 : transparent))
         : (ta.has-hover ? Theme.border-medium : (root.dark-pill ? #ffffff18 : transparent));
 
     animate background   { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
@@ -980,7 +960,7 @@ export component ItemRowActionBtn inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         colorize: root.danger
-            ? (ta.has-hover ? #f87171 : Theme.text-muted)
+            ? (ta.has-hover ? Theme.danger : Theme.text-muted)
             : (root.accent
                 ? (ta.has-hover ? Theme.accent-strong : Theme.text-secondary)
                 : (ta.has-hover ? Theme.text-primary : Theme.text-muted));
@@ -1141,3 +1121,663 @@ export component SupportLinkCard inherits Rectangle {
         }
     }
 }
+
+
+// ── Aviso global (toast): kind 0 info · 1 éxito · 2 aviso · 3 error ───────────
+export component Toast inherits Rectangle {
+    in property <string> text;
+    in property <int> kind: 0;
+    in property <bool> shown: false;
+    callback dismissed();
+
+    property <color> tone: root.kind == 1 ? Theme.live-green
+                         : (root.kind == 2 ? Theme.stage-amber
+                         : (root.kind == 3 ? Theme.danger : Theme.accent));
+
+    visible: root.opacity > 0.01;
+    opacity: root.shown ? 1.0 : 0.0;
+    animate opacity { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
+
+    width: min(480px, max(220px, lbl.preferred-width + 2 * Theme.space-lg + 14px));
+    height: Theme.row-h + Theme.space-sm;
+    background: Theme.bg-surface-2;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border-medium;
+    drop-shadow-blur: 18px;
+    drop-shadow-color: Theme.shadow-ambient;
+    drop-shadow-offset-y: 4px;
+    clip: true;
+
+    Rectangle { x: 0px; width: 4px; height: 100%; background: root.tone; }
+    lbl := Text {
+        x: Theme.space-lg; width: parent.width - 2 * Theme.space-lg;
+        height: parent.height;
+        text: root.text;
+        color: Theme.text-primary;
+        font-size: 12.5px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    TouchArea { clicked => { root.dismissed(); } }
+}
+
+// ── Estado vacío con icono, título, ayuda y acción opcional ──────────────────
+export component EmptyState inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> body;
+    in property <bool> compact: false;          // versión para paneles estrechos
+    in property <string> action-label: "";      // botón opcional ("Importar", "Crear"…)
+    callback action();
+
+    background: transparent;
+    min-height: root.compact ? 96px : 160px;
+    VerticalLayout {
+        alignment: center;
+        padding: Theme.space-md;
+        spacing: root.compact ? Theme.space-xs : Theme.space-sm;
+        HorizontalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: root.compact ? 22px : 32px; height: root.compact ? 22px : 32px;
+                colorize: Theme.text-muted;
+            }
+        }
+        Text {
+            text: root.title;
+            color: Theme.text-secondary;
+            font-size: root.compact ? Theme.font-body : Theme.font-title;
+            font-weight: 600;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        if root.body != "" : Text {
+            text: root.body;
+            color: Theme.text-muted;
+            font-size: root.compact ? Theme.font-meta : 11.5px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        if root.action-label != "" : HorizontalLayout {
+            alignment: center;
+            padding-top: Theme.space-xs;
+            GlassButton { label: root.action-label; compact: true; clicked => { root.action(); } }
+        }
+    }
+}
+
+// ── Chip de filtro ────────────────────────────────────────────────────────────
+export component FilterChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    callback clicked();
+
+    height: Theme.control-h-sm;
+    width: chipText.preferred-width + 2 * Theme.space-md;
+    border-radius: Theme.radius-pill;
+    background: root.selected ? Theme.accent-soft : (ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1);
+    border-width: 1px;
+    border-color: root.selected ? Theme.border-accent : Theme.border-subtle;
+    animate background   { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+    animate border-color { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+
+    chipText := Text {
+        text: root.label;
+        color: root.selected ? Theme.text-primary : Theme.text-secondary;
+        font-size: 11.5px;
+        font-weight: root.selected ? 600 : 400;
+        x: Theme.space-md;
+        vertical-alignment: center;
+        height: parent.height;
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// ── Cabecera de panel: icono + título + meta (contador/estado) + acciones ─────
+// Las acciones se pasan como hijos y se alinean a la derecha.
+export component PanelHeader inherits HorizontalLayout {
+    in property <image> icon;
+    in property <bool> has-icon: true;
+    in property <string> title;
+    in property <string> meta: "";
+
+    height: Theme.control-h;
+    spacing: Theme.space-sm;
+    if root.has-icon : Image {
+        source: root.icon;
+        width: Theme.icon-sm; height: Theme.icon-sm;
+        y: (parent.height - self.height) / 2;
+        colorize: Theme.text-secondary;
+    }
+    Text {
+        text: root.title;
+        color: Theme.text-primary;
+        font-size: Theme.font-title;
+        font-weight: 700;
+        vertical-alignment: center;
+        overflow: elide;
+        horizontal-stretch: 1;
+        min-width: 40px;
+    }
+    if root.meta != "" : Text {
+        text: root.meta;
+        color: Theme.text-muted;
+        font-size: Theme.font-meta;
+        vertical-alignment: center;
+    }
+    HorizontalLayout {
+        spacing: Theme.space-xs;
+        alignment: end;
+        @children
+    }
+}
+
+// ── Etiqueta de sección (texto pequeño, discreto) ─────────────────────────────
+export component SectionLabel inherits Text {
+    color: Theme.text-muted;
+    font-size: Theme.font-section;
+    font-weight: 700;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// ── Contador en píldora ───────────────────────────────────────────────────────
+export component CountBadge inherits Rectangle {
+    in property <string> text;
+    in property <bool> active: false;
+    height: 18px;
+    width: max(22px, cb-lbl.preferred-width + 2 * Theme.space-sm - 2px);
+    border-radius: 9px;
+    background: root.active ? Theme.accent-soft : Theme.bg-surface-1;
+    cb-lbl := Text {
+        text: root.text;
+        color: root.active ? Theme.text-primary : Theme.text-muted;
+        font-size: 10px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// ── Pestaña de un control segmentado (Fondos | Overlays | Estilos…) ───────────
+// Se colocan varias en un HorizontalLayout dentro de SegmentBar.
+export component SegmentBar inherits Rectangle {
+    height: Theme.control-h-sm + 2 * Theme.space-xxs;
+    border-radius: Theme.radius-sm + Theme.space-xxs;
+    background: Theme.bg-surface-0;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+    HorizontalLayout {
+        padding: Theme.space-xxs;
+        spacing: Theme.space-xxs;
+        @children
+    }
+}
+
+export component SegmentTab inherits Rectangle {
+    in property <string> label;
+    in property <string> count: "";
+    // Solo icono (sin texto ni contador)
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <bool> selected: false;
+    callback clicked();
+
+    horizontal-stretch: 1;
+    height: Theme.control-h-sm;
+    border-radius: Theme.radius-sm;
+    background: root.selected ? Theme.bg-surface-hover : (ta.has-hover ? Theme.bg-surface-1 : transparent);
+    border-width: 1px;
+    border-color: root.selected ? Theme.border-medium : transparent;
+    animate background { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: Theme.space-xs;
+        padding-left: Theme.space-xs;
+        padding-right: Theme.space-xs;
+        if root.has-icon : Image {
+            source: root.icon;
+            width: 16px;
+            height: 16px;
+            y: (parent.height - self.height) / 2;
+            colorize: root.selected ? Theme.accent-strong : Theme.text-secondary;
+        }
+        if !root.has-icon : Text {
+            text: root.label;
+            color: root.selected ? Theme.text-primary : Theme.text-secondary;
+            font-size: 11px;
+            font-weight: root.selected ? 700 : 500;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if !root.has-icon && root.count != "" : Text {
+            text: root.count;
+            color: root.selected ? Theme.accent-strong : Theme.text-muted;
+            font-size: 10px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// ── Campo de búsqueda plano con icono y botón de limpiar ──────────────────────
+export component SearchField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder: "Buscar...";
+    in property <bool> large: false;
+    out property <bool> has-focus: input.has-focus;
+    callback edited(string);
+    callback accepted(string);
+
+    property <length> pad: root.large ? Theme.space-md : Theme.space-sm + Theme.space-xxs;
+    property <length> ico: root.large ? Theme.icon-md : Theme.icon-sm;
+
+    height: root.large ? 40px : Theme.control-h;
+    border-radius: Theme.radius-md;
+    background: Theme.bg-input;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : (field-ta.has-hover ? Theme.border-medium : Theme.border-subtle);
+    animate border-color { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+
+    field-ta := TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
+
+    Image {
+        source: @image-url("icons/search.svg");
+        x: root.pad; y: (parent.height - self.height) / 2;
+        width: root.ico; height: root.ico;
+        colorize: input.has-focus ? Theme.accent-strong : Theme.text-muted;
+    }
+    if root.text == "" : Text {
+        x: root.pad + root.ico + Theme.space-sm;
+        width: parent.width - self.x - root.pad;
+        height: parent.height;
+        text: root.placeholder;
+        color: Theme.text-muted;
+        font-size: root.large ? 13px : Theme.font-body;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    input := TextInput {
+        x: root.pad + root.ico + Theme.space-sm;
+        width: parent.width - self.x - root.pad - (root.text != "" ? 22px : 0px);
+        height: parent.height;
+        vertical-alignment: center;
+        single-line: true;
+        color: Theme.text-primary;
+        selection-background-color: Theme.accent-soft;
+        font-size: root.large ? 13px : Theme.font-body;
+        text <=> root.text;
+        edited => { root.edited(self.text); }
+        accepted => { root.accepted(self.text); }
+    }
+    if root.text != "" : Rectangle {
+        x: parent.width - self.width - root.pad + 4px;
+        y: (parent.height - self.height) / 2;
+        width: 20px; height: 20px;
+        border-radius: 10px;
+        background: clr-ta.has-hover ? Theme.bg-surface-hover : transparent;
+        Image {
+            source: @image-url("icons/x.svg");
+            width: 11px; height: 11px;
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            colorize: clr-ta.has-hover ? Theme.text-primary : Theme.text-muted;
+        }
+        clr-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.text = ""; root.edited(""); }
+        }
+    }
+}
+
+// ── Fila de lista seleccionable ───────────────────────────────────────────────
+// Fondo y borde según hover/selección, barra de acento a la izquierda cuando
+// está seleccionada. El contenido (hijos) va dentro del TouchArea para que los
+// botones de la fila reciban clics sin que la fila pierda el hover.
+export component ListRow inherits Rectangle {
+    in property <bool> selected: false;
+    in property <bool> live: false;             // en reproducción / activo en salida
+    out property <bool> hovered: row-ta.has-hover;
+    callback clicked();
+    callback right-clicked();
+
+    height: Theme.row-h;
+    border-radius: Theme.radius-sm;
+    background: root.live ? Theme.live-green-soft
+        : (root.selected ? Theme.accent-soft
+        : (row-ta.has-hover ? Theme.bg-surface-1 : transparent));
+    border-width: 1px;
+    border-color: root.live ? Theme.live-green.transparentize(0.4)
+        : (root.selected ? Theme.border-accent
+        : (row-ta.has-hover ? Theme.border-subtle : transparent));
+    animate background   { duration: Theme.animations ? 100ms : 0ms; }
+    animate border-color { duration: Theme.animations ? 100ms : 0ms; }
+
+    if root.selected || root.live : Rectangle {
+        x: 0px; y: (parent.height - self.height) / 2;
+        width: 3px; height: parent.height - 2 * Theme.space-sm;
+        border-radius: 1.5px;
+        background: root.live ? Theme.live-green : Theme.accent;
+    }
+
+    row-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                root.right-clicked();
+            }
+        }
+        @children
+    }
+}
+
+// ── Banda del ecualizador con indicador de la corrección dinámica en vivo ─────
+export component EqBand inherits Rectangle {
+    in property <string> freq;
+    in property <string> name;
+    in-out property <float> value;
+    in property <float> dyn-offset: 0.0;      // dB aplicados por el EQ dinámico
+    in property <bool> dyn-active: false;
+    callback edited();
+
+    background: transparent;
+    VerticalLayout {
+        spacing: 3px;
+        HorizontalLayout {
+            alignment: space-between;
+            Text { text: root.freq; color: Theme.text-secondary; font-size: 10px; font-weight: 700; }
+            Text { text: Math.round(root.value) + " dB"; color: Theme.accent-strong; font-size: 10px; font-weight: 700; }
+        }
+        Slider { minimum: -12; maximum: 12; value <=> root.value; changed => { root.edited(); } }
+        // Barra de corrección dinámica: crece desde el centro hacia +/- según los dB aplicados.
+        Rectangle {
+            height: 4px;
+            border-radius: 2px;
+            background: Theme.bg-surface-2;
+            opacity: root.dyn-active ? 1.0 : 0.0;
+            animate opacity { duration: Theme.animations ? 180ms : 0ms; }
+            Rectangle {
+                property <length> half: parent.width / 2;
+                property <length> w: Math.min(self.half, Math.abs(root.dyn-offset) / 6.0 * self.half);
+                x: root.dyn-offset >= 0 ? self.half : self.half - self.w;
+                width: self.w;
+                height: parent.height;
+                border-radius: 2px;
+                background: root.dyn-offset >= 0 ? Theme.accent-strong : Theme.stage-amber;
+            }
+            Rectangle { x: parent.width / 2 - 0.5px; width: 1px; height: parent.height; background: Theme.border-medium; }
+        }
+        Text { text: root.name; color: Theme.text-muted; font-size: 9px; horizontal-alignment: center; }
+    }
+}
+
+// ── Slider de efecto con etiqueta y porcentaje ────────────────────────────────
+export component FxSlider inherits Rectangle {
+    in property <string> label;
+    in-out property <float> value;
+    callback edited();
+
+    height: Theme.control-h-sm;
+    background: transparent;
+    HorizontalLayout {
+        spacing: Theme.space-md;
+        Text { text: root.label; width: 78px; color: Theme.text-secondary; font-size: 11px; font-weight: 700; vertical-alignment: center; }
+        Slider { minimum: 0; maximum: 100; value <=> root.value; changed => { root.edited(); } }
+        Text { text: Math.round(root.value) + " %"; width: 38px; color: root.value > 0 ? Theme.accent-strong : Theme.text-muted; font-size: 10.5px; font-weight: 700; horizontal-alignment: right; vertical-alignment: center; }
+    }
+}
+
+// ── Paneles acoplables: movibles por arrastre y redimensionables ───────────────
+// Asa de arrastre en el borde superior de un panel. Informa del desplazamiento
+// horizontal relativo; quien lo recibe decide cuándo intercambiar de sitio.
+export component PanelGrip inherits Rectangle {
+    callback step(length);
+    callback finished();
+    height: 12px;
+
+    grip-ta := TouchArea {
+        mouse-cursor: MouseCursor.move;
+        moved => { root.step(self.mouse-x - self.pressed-x); }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { root.finished(); }
+        }
+    }
+    Rectangle {
+        width: grip-ta.pressed ? 56px : (grip-ta.has-hover ? 46px : 34px);
+        height: 4px;
+        x: (parent.width - self.width) / 2;
+        y: 4px;
+        border-radius: 2px;
+        background: (grip-ta.pressed || grip-ta.has-hover) ? Theme.accent-strong : Theme.border-medium.transparentize(0.35);
+        animate width { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+    }
+}
+
+// Divisor vertical entre columnas. `dir` = +1 si el divisor está en el borde derecho del
+// panel que redimensiona, −1 si está en el izquierdo. Emite incrementos ya con signo.
+export component PanelSplitter inherits Rectangle {
+    in property <int> dir: 1;
+    callback resize(length);
+    callback finished();
+    width: 10px;
+
+    sp-ta := TouchArea {
+        mouse-cursor: MouseCursor.col-resize;
+        moved => { root.resize(root.dir * (self.mouse-x - self.pressed-x)); }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { root.finished(); }
+        }
+    }
+    Rectangle {
+        width: (sp-ta.pressed || sp-ta.has-hover) ? 4px : 2px;
+        height: (sp-ta.pressed || sp-ta.has-hover) ? 64px : 36px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 2px;
+        background: (sp-ta.pressed || sp-ta.has-hover) ? Theme.accent-strong : Theme.border-medium.transparentize(0.5);
+        animate width  { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+        animate height { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+    }
+}
+
+// Marco de un panel: su contenido se maqueta con un ancho de referencia y se reduce en
+// proporción si el panel es más estrecho (nunca se corta). Lleva el asa para moverlo.
+export component PanelFrame inherits Rectangle {
+    in property <length> ref-w: 300px;
+    in property <bool> grip-visible: true;
+    callback drag-step(length);
+    callback drag-end();
+    property <float> s: Math.min(1.0, Math.max(0.5, self.width / root.ref-w));
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width / root.s;
+        height: parent.height / root.s;
+        transform-scale: root.s;
+        transform-origin: { x: 0px, y: 0px };
+        @children
+    }
+    if root.grip-visible : PanelGrip {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        step(d) => { root.drag-step(d); }
+        finished => { root.drag-end(); }
+    }
+}
+
+// ── Botón de la barra superior: misma forma, tamaño y estados para todas las acciones ──
+// Con `label` muestra icono + texto; sin él, solo el icono (cuadrado). `primary` lo rellena
+// con el color de acento (acción destacada, p. ej. actualizar).
+export component BarButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label: "";
+    in property <bool> active: false;
+    in property <bool> primary: false;
+    in property <color> accent-color: Theme.accent-strong;
+    in property <string> tooltip: "";
+    callback clicked();
+    callback hovered-changed(bool, string);
+
+    height: 32px;
+    width: bb-lay.preferred-width;
+    border-radius: 9px;
+    background: root.primary
+        ? (bb-ta.pressed ? root.accent-color.transparentize(0.5) : (bb-ta.has-hover ? root.accent-color.transparentize(0.6) : root.accent-color.transparentize(0.75)))
+        : (root.active
+            ? root.accent-color.transparentize(0.82)
+            : (bb-ta.pressed ? Theme.bg-surface-2 : (bb-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1)));
+    border-width: 1px;
+    border-color: (root.primary || root.active)
+        ? root.accent-color.transparentize(0.4)
+        : (bb-ta.has-hover ? Theme.border-medium : Theme.border-subtle);
+    animate background   { duration: Theme.animations ? 140ms : 0ms; easing: ease-out; }
+    animate border-color { duration: Theme.animations ? 140ms : 0ms; easing: ease-out; }
+
+    bb-lay := HorizontalLayout {
+        padding-left: root.label == "" ? 8px : 10px;
+        padding-right: root.label == "" ? 8px : 12px;
+        spacing: 7px;
+        Image {
+            source: root.icon;
+            width: 16px;
+            height: 16px;
+            y: (parent.height - self.height) / 2;
+            colorize: (root.primary || root.active || bb-ta.has-hover) ? root.accent-color : Theme.text-secondary;
+            animate colorize { duration: Theme.animations ? 140ms : 0ms; easing: ease-out; }
+        }
+        if root.label != "" : Text {
+            text: root.label;
+            color: root.primary ? root.accent-color : ((root.active || bb-ta.has-hover) ? Theme.text-primary : Theme.text-secondary);
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+
+    bb-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => { root.hovered-changed(self.has-hover, root.tooltip); }
+    }
+}
+
+// Pad estilo controlador MIDI / mesa de sonido (bajo el Preview): cuadrícula de colores.
+// Con escena asignada se "enciende" con el color y un brillo; vacío queda tenue con un "+".
+export component PadChip inherits Rectangle {
+    in property <string> name;
+    in property <string> summary;
+    in property <bool> assigned: false;
+    in property <int> number: 1;
+    in property <color> pad-color: Theme.accent-strong;
+    callback trigger();
+    callback save-here();
+
+    height: 54px;
+    border-radius: 9px;
+    background: root.assigned
+        ? (pc-ta.pressed ? root.pad-color : root.pad-color.transparentize(pc-ta.has-hover ? 0.15 : 0.3))
+        : root.pad-color.transparentize(pc-ta.pressed ? 0.7 : (pc-ta.has-hover ? 0.82 : 0.9));
+    border-width: 1.5px;
+    border-color: root.assigned ? root.pad-color.brighter(0.3) : root.pad-color.transparentize(0.55);
+    drop-shadow-blur: root.assigned ? (pc-ta.has-hover ? 14px : 9px) : 0px;
+    drop-shadow-color: root.pad-color.transparentize(0.45);
+    animate background   { duration: Theme.animations ? 90ms : 0ms; easing: ease-out; }
+    animate border-color { duration: Theme.animations ? 90ms : 0ms; easing: ease-out; }
+    animate drop-shadow-blur { duration: Theme.animations ? 120ms : 0ms; }
+
+    // Número del pad (esquina superior izquierda)
+    Text {
+        x: 6px;
+        y: 4px;
+        text: root.number;
+        color: root.assigned ? #ffffffcc : root.pad-color.transparentize(0.25);
+        font-size: 9.5px;
+        font-weight: 800;
+    }
+    if !root.assigned : Image {
+        source: @image-url("icons/plus.svg");
+        width: 14px;
+        height: 14px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        colorize: root.pad-color.transparentize(0.25);
+    }
+    if root.assigned : Text {
+        x: 4px;
+        y: parent.height - 20px;
+        width: parent.width - 8px;
+        height: 16px;
+        text: root.name;
+        color: #ffffff;
+        font-size: 10.5px;
+        font-weight: 800;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    pc-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { if (root.assigned) { root.trigger(); } else { root.save-here(); } }
+    }
+}
+
+// Botón de control en vivo (bajo el Preview): icono sobre etiqueta, estilo ProPresenter.
+export component LiveTile inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    in property <color> accent: root.danger ? Theme.danger : Theme.accent-strong;
+    callback clicked();
+
+    height: 46px;
+    horizontal-stretch: 1;
+    border-radius: 9px;
+    opacity: root.enabled ? 1.0 : 0.45;
+    background: root.active ? root.accent.transparentize(0.8)
+        : lt-ta.pressed ? root.accent.transparentize(0.75)
+        : lt-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1;
+    border-width: 1px;
+    border-color: root.active ? root.accent.transparentize(0.35)
+        : lt-ta.has-hover ? (root.danger ? Theme.danger.transparentize(0.4) : Theme.border-medium) : Theme.border-subtle;
+    animate background   { duration: Theme.animations ? 110ms : 0ms; easing: ease-out; }
+    animate border-color { duration: Theme.animations ? 110ms : 0ms; easing: ease-out; }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 3px;
+        padding-left: 3px;
+        padding-right: 3px;
+        HorizontalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 17px;
+                height: 17px;
+                colorize: (root.active || lt-ta.has-hover || root.danger) ? root.accent : Theme.text-secondary;
+            }
+        }
+        if root.label != "" : Text {
+            text: root.label;
+            color: root.active ? Theme.text-primary : Theme.text-secondary;
+            font-size: 10px;
+            font-weight: root.active ? 700 : 600;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+    lt-ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+

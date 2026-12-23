@@ -80,7 +80,10 @@ bool ParseHttpUrl(const std::string& url, std::string& host, int& port, std::str
         host = hostPort.substr(0, colon);
         try { port = std::stoi(hostPort.substr(colon + 1)); } catch (...) { port = 80; }
     }
-    return !host.empty() && port > 0;
+    if (port <= 0 || port > 65535) return false;
+    // Solo IPv4 literal: UPnP en LAN siempre anuncia IPs; evita resolver nombres arbitrarios.
+    in_addr tmp{};
+    return !host.empty() && inet_pton(AF_INET, host.c_str(), &tmp) == 1;
 }
 
 std::string XmlEscape(const std::string& in) {
@@ -107,6 +110,8 @@ bool FetchDeviceDescription(const std::string& locationUrl, SmartTvDevice& outDe
     httplib::Client cli(host, port);
     cli.set_connection_timeout(1, 500000);
     cli.set_read_timeout(2, 0);
+    cli.set_write_timeout(2, 0);
+    cli.set_payload_max_length(512 * 1024); // un descriptor UPnP real pesa unos pocos KB
 
     auto res = cli.Get(path);
     if (!res || res->status < 200 || res->status >= 300) return false;
@@ -130,11 +135,10 @@ bool FetchDeviceDescription(const std::string& locationUrl, SmartTvDevice& outDe
     if (ctrlUrl.rfind("http://", 0) == 0) {
         std::string ch, cp;
         int cport = port;
-        if (ParseHttpUrl(ctrlUrl, ch, cport, cp)) {
-            host = ch;
-            port = cport;
-            ctrlUrl = cp;
-        }
+        // Solo se acepta el mismo host que anunció el dispositivo (no redirigir POST a terceros).
+        if (!ParseHttpUrl(ctrlUrl, ch, cport, cp) || ch != host) return false;
+        port    = cport;
+        ctrlUrl = cp;
     } else if (!ctrlUrl.empty() && ctrlUrl[0] != '/') {
         ctrlUrl = "/" + ctrlUrl;
     }
@@ -167,7 +171,10 @@ std::vector<std::string> SendSsdpSearch(const std::string& targetIp, int timeout
     sockaddr_in dest{};
     dest.sin_family = AF_INET;
     dest.sin_port   = htons(1900);
-    inet_pton(AF_INET, targetIp.c_str(), &dest.sin_addr);
+    if (inet_pton(AF_INET, targetIp.c_str(), &dest.sin_addr) != 1) { // IP manual inválida
+        CloseSocket(sock);
+        return locations;
+    }
 
     static const char* kSearchTargets[] = {
         "urn:schemas-upnp-org:device:MediaRenderer:1",
@@ -239,6 +246,8 @@ bool SendSoapAction(const SmartTvDevice& tv,
     httplib::Client cli(tv.ip, tv.port);
     cli.set_connection_timeout(3, 0);
     cli.set_read_timeout(4, 0);
+    cli.set_write_timeout(4, 0);
+    cli.set_payload_max_length(512 * 1024);
 
     std::ostringstream env;
     env << "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
