@@ -124,6 +124,38 @@ if(NOT nlohmann_json_FOUND)
     endif()
 endif()
 
+# ══════════════════════════════════════════════════════════════════════════════
+#  Core de dominio (C++ puro, SIN Slint) + pruebas unitarias
+#  Los módulos de src/core/domain/*.cpp solo dependen de la biblioteca estándar y
+#  nlohmann_json. Las pruebas usan un mini runner propio (tests/ptest.h): sin
+#  dependencias externas. OFF por defecto: no afecta al CI ni a Windows/macOS.
+#
+#  Ejecutar (directorio de build SEPARADO; PROYECTHOR_BUILD_SLINT=OFF evita compilar la app):
+#    cmake -S . -B build-tests -DPROYECTHOR_BUILD_TESTS=ON -DPROYECTHOR_BUILD_SLINT=OFF -G Ninja \
+#      && cmake --build build-tests && ctest --test-dir build-tests --output-on-failure
+#  (Con solo -DPROYECTHOR_BUILD_TESTS=ON también funciona, pero compila además la app:
+#   usa --target proyecthor_core_tests para construir únicamente las pruebas.)
+#  Un caso concreto: build-tests/proyecthor_core_tests <subcadena-del-nombre>
+# ══════════════════════════════════════════════════════════════════════════════
+option(PROYECTHOR_BUILD_TESTS "Compilar ProyecThorCore (dominio en C++ puro) y sus pruebas unitarias" OFF)
+if(PROYECTHOR_BUILD_TESTS)
+    enable_testing()
+
+    file(GLOB PROYECTHOR_CORE_DOMAIN_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/core/domain/*.cpp")
+    add_library(ProyecThorCore STATIC ${PROYECTHOR_CORE_DOMAIN_SOURCES})
+    target_include_directories(ProyecThorCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/core/domain")
+    target_compile_features(ProyecThorCore PUBLIC cxx_std_17)
+    target_link_libraries(ProyecThorCore PUBLIC nlohmann_json::nlohmann_json)
+
+    file(GLOB PROYECTHOR_TEST_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp")
+    add_executable(proyecthor_core_tests ${PROYECTHOR_TEST_SOURCES})
+    target_include_directories(proyecthor_core_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
+    target_link_libraries(proyecthor_core_tests PRIVATE ProyecThorCore)
+    add_test(NAME proyecthor_core_tests COMMAND proyecthor_core_tests)
+endif()
+
 # ── SDKs compartidos / usados por ProyecThor ──────────────────────────────────
 # libmpv (MPV_SDK) y cpp-httplib (HTTPLIB_DIR) los usa el target ProyecThor.
 # Las rutas de IMGUI/GLFW/GLEW de la antigua interfaz ImGui fueron eliminadas.
