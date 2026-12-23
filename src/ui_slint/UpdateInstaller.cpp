@@ -267,8 +267,19 @@ std::string Download(const Asset& asset, const std::function<bool(float)>& progr
         });
     if (!safeName || !IsAssetForThisPlatform(asset.name) ||
         asset.url.rfind(kDownloadPrefix, 0) != 0 ||
-        asset.url.find_first_of("\" \r\n") != std::string::npos || asset.size == 0) {
+        asset.url.find_first_of("\" \r\n\\") != std::string::npos ||
+        asset.url.find("..") != std::string::npos || asset.size == 0) {
         error = "La publicación no tiene un archivo válido para este sistema.";
+        return "";
+    }
+    // El SHA-256 es obligatorio: sin él no hay forma de verificar lo que se va a ejecutar.
+    std::string expectedSha = asset.sha256;
+    std::transform(expectedSha.begin(), expectedSha.end(), expectedSha.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (expectedSha.size() != 64 ||
+        !std::all_of(expectedSha.begin(), expectedSha.end(),
+                     [](unsigned char c) { return std::isxdigit(c) != 0; })) {
+        error = "La publicación no incluye un SHA-256 verificable; descárgala manualmente desde la página de versiones.";
         return "";
     }
 
@@ -279,9 +290,12 @@ std::string Download(const Asset& asset, const std::function<bool(float)>& progr
     const fs::path file = dir / asset.name;
 
     bool cancelled = false;
-    const int rc = Run({"curl", "-fsSL", "--retry", "3", "--connect-timeout", "15",
+    // Solo HTTPS (también en redirecciones), tope de tamaño y de tiempo total.
+    const int rc = Run({"curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https",
+                        "--retry", "3", "--connect-timeout", "15", "--max-time", "3600",
+                        "--max-filesize", std::to_string(asset.size + 1024),
                         "--speed-limit", "1024", "--speed-time", "60",
-                        "-A", "ProyecThor", "-o", ToUtf8(file), asset.url},
+                        "-A", "ProyecThor", "-o", ToUtf8(file), "--", asset.url},
         [&]() {
             std::error_code sizeEc;
             const auto done = fs::file_size(file, sizeEc);
@@ -299,7 +313,7 @@ std::string Download(const Asset& asset, const std::function<bool(float)>& progr
         error = "No se pudo descargar (curl código " + std::to_string(rc) + "). Revisa la conexión.";
     } else if (fs::file_size(file, ec) != asset.size || ec) {
         error = "La descarga quedó incompleta.";
-    } else if (!asset.sha256.empty() && Sha256(file) != asset.sha256) {
+    } else if (Sha256(file) != expectedSha) {
         error = "El archivo descargado no coincide con el publicado (SHA-256).";
     }
     if (!error.empty()) {

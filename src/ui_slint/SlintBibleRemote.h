@@ -6,6 +6,8 @@
 #include <string>
 #include <thread>
 
+namespace httplib { class Server; }
+
 namespace ProyecThor::SlintUI {
 
 // Control remoto web (LAN) solo para la Biblia: pensado para el navegador del celular.
@@ -32,12 +34,16 @@ public:
 
 private:
     void HttpThreadFunc(int port);
+    void SetupRoutes(httplib::Server& svr);
+    void StopLocked();
     std::string RunOnUiThread(const std::string& action, const std::string& argsJson, bool& ok);
 
     std::atomic<bool> m_Running{false};
     int               m_Port = 8091;
     std::string       m_BaseURL;
 
+    std::mutex                    m_LifecycleMutex; // serializa Start/Stop
+    std::atomic<bool>             m_HttpDone{true};
     mutable std::mutex            m_Mutex;
     Handler                       m_Handler;
     std::function<std::string()>  m_PinFn;

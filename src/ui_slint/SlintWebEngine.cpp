@@ -795,9 +795,10 @@ void SlintWebEngine::DecodeAndEmitImageBytes(const std::string& b64Data) {
         return;
     }
 
-    std::vector<uint8_t> rgba(static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
-    std::memcpy(rgba.data(), px, rgba.size());
+    // Construcción por rango: una sola pasada (resize+memcpy escribía el búfer dos veces).
+    std::vector<uint8_t> rgba(px, px + static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
     stbi_image_free(px);
+    compressed = std::vector<uint8_t>(); // libera el JPEG/PNG antes de entregar el frame
 
     FrameCallback cb;
     {
@@ -825,7 +826,11 @@ void SlintWebEngine::HandleCdpMessage(const std::string& jsonText) {
             int64_t prevMs = m_LastFrameEmitMs.load(std::memory_order_relaxed);
             if (nowMs - prevMs >= 50) { // Cap ~20 FPS for smooth UI without saturating Slint thread
                 m_LastFrameEmitMs.store(nowMs, std::memory_order_relaxed);
-                DecodeAndEmitImageBytes(params.value("data", ""));
+                // Referencia al base64 dentro del JSON (value() copiaría el string entero).
+                const auto it = params.find("data");
+                if (it != params.end() && it->is_string()) {
+                    DecodeAndEmitImageBytes(it->get_ref<const std::string&>());
+                }
             }
             return;
         }
@@ -875,7 +880,8 @@ void SlintWebEngine::HandleCdpMessage(const std::string& jsonText) {
     if (j.contains("result") && j["result"].is_object()) {
         const auto& res = j["result"];
         if (res.contains("data")) {
-            DecodeAndEmitImageBytes(res.value("data", ""));
+            const auto& d = res["data"];
+            if (d.is_string()) DecodeAndEmitImageBytes(d.get_ref<const std::string&>());
             return;
         }
         if (res.contains("result") && res["result"].is_object()) {

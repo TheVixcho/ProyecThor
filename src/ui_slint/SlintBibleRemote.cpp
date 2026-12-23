@@ -6,6 +6,7 @@
 #include <slint.h>
 
 #include <chrono>
+#include <thread>
 #include <future>
 #include <memory>
 
@@ -146,11 +147,13 @@ function buzz(){try{navigator.vibrate&&navigator.vibrate(12);}catch(e){}}
 function showPin(v){$('pinBox').classList.toggle('show',v);if(v){$('pinIn').value=pin;setTimeout(()=>$('pinIn').focus(),50);}}
 
 async function api(a,args={},post=false){
+  if($('pinBox').classList.contains('show'))throw new Error('pin');
   const o={headers:{'X-Sync-Token':pin}};let u='/api/'+a;
   if(post){o.method='POST';o.headers['Content-Type']='application/json';o.body=JSON.stringify(args);}
   else{const q=new URLSearchParams(args).toString();if(q)u+='?'+q;}
   const r=await fetch(u,o);
   if(r.status===401){showPin(true);throw new Error('pin');}
+  if(r.status===429){showPin(true);toast('Demasiados intentos, espera 1 min');throw new Error('pin');}
   if(!r.ok)throw new Error('HTTP '+r.status);
   $('dot').classList.add('on');
   return r.json();
@@ -317,10 +320,17 @@ void SlintBibleRemote::SetPinProvider(std::function<std::string()> fn) {
 }
 
 bool SlintBibleRemote::Start(int port) {
-    if (m_Running.load()) return true;
-    Stop(); // limpia un hilo/servidor anterior que hubiera terminado solo
+    std::lock_guard<std::mutex> life(m_LifecycleMutex);
+    if (m_Running.load() && m_HttpThread.joinable() && !m_HttpDone.load()) return true;
+    StopLocked(); // limpia un hilo/servidor anterior que hubiera terminado solo
 
     auto* svr = new httplib::Server();
+    // Límites: cuerpos JSON diminutos; evita leer ~100 MB antes de autenticar.
+    svr->set_payload_max_length(64 * 1024);
+    svr->set_read_timeout(5, 0);
+    svr->set_write_timeout(5, 0);
+    svr->set_keep_alive_max_count(20);
+    SetupRoutes(*svr);
     if (!svr->bind_to_port("0.0.0.0", port)) {
         delete svr;
         return false; // puerto ocupado
@@ -331,18 +341,30 @@ bool SlintBibleRemote::Start(int port) {
         std::lock_guard<std::mutex> lk(m_Mutex);
         m_ServerPtr = svr;
     }
+    m_HttpDone.store(false);
     m_Running.store(true);
     m_HttpThread = std::thread(&SlintBibleRemote::HttpThreadFunc, this, port);
     return true;
 }
 
 void SlintBibleRemote::Stop() {
+    std::lock_guard<std::mutex> life(m_LifecycleMutex);
+    StopLocked();
+}
+
+void SlintBibleRemote::StopLocked() {
     httplib::Server* svr = nullptr;
     {
         std::lock_guard<std::mutex> lk(m_Mutex);
         svr = static_cast<httplib::Server*>(m_ServerPtr);
     }
-    if (svr) svr->stop();
+    // stop() solo actúa cuando listen ya está activo: reintentar hasta que el hilo termine.
+    if (svr) {
+        while (m_HttpThread.joinable() && !m_HttpDone.load()) {
+            svr->stop();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
     if (m_HttpThread.joinable()) m_HttpThread.join();
     {
         std::lock_guard<std::mutex> lk(m_Mutex);
@@ -382,14 +404,8 @@ std::string SlintBibleRemote::RunOnUiThread(const std::string& action, const std
     return fut.get();
 }
 
-void SlintBibleRemote::HttpThreadFunc(int /*port*/) {
-    httplib::Server* svr = nullptr;
-    {
-        std::lock_guard<std::mutex> lk(m_Mutex);
-        svr = static_cast<httplib::Server*>(m_ServerPtr);
-    }
-    if (!svr) { m_Running.store(false); return; }
-
+void SlintBibleRemote::SetupRoutes(httplib::Server& server) {
+    httplib::Server* svr = &server;
     const std::string page = BuildPage();
 
     auto checkToken = [this](const httplib::Request& req, httplib::Response& res) -> bool {
@@ -398,15 +414,7 @@ void SlintBibleRemote::HttpThreadFunc(int /*port*/) {
             std::lock_guard<std::mutex> lk(m_Mutex);
             pinFn = m_PinFn;
         }
-        const std::string expected = pinFn ? pinFn() : std::string();
-        std::string provided = req.get_header_value("X-Sync-Token");
-        if (provided.empty() && req.has_param("pin")) provided = req.get_param_value("pin");
-        if (!expected.empty() && provided != expected) {
-            res.status = 401;
-            res.set_content("{\"error\":\"PIN incorrecto\"}", "application/json");
-            return false;
-        }
-        return true;
+        return AuthorizePin(pinFn ? pinFn() : std::string(), req, res);
     };
 
     svr->Get("/", [page](const httplib::Request&, httplib::Response& res) {
@@ -431,7 +439,7 @@ void SlintBibleRemote::HttpThreadFunc(int /*port*/) {
         }
 
         bool ok = false;
-        std::string out = RunOnUiThread(action, args.dump(), ok);
+        std::string out = RunOnUiThread(action, args.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace), ok);
         res.status = ok ? 200 : 503;
         res.set_header("Cache-Control", "no-store");
         res.set_content(out, "application/json; charset=utf-8");
@@ -439,8 +447,20 @@ void SlintBibleRemote::HttpThreadFunc(int /*port*/) {
     svr->Get(R"(/api/(\w+))", apiHandler);
     svr->Post(R"(/api/(\w+))", apiHandler);
 
-    svr->listen_after_bind();
+}
+
+void SlintBibleRemote::HttpThreadFunc(int /*port*/) {
+    httplib::Server* svr = nullptr;
+    {
+        std::lock_guard<std::mutex> lk(m_Mutex);
+        svr = static_cast<httplib::Server*>(m_ServerPtr);
+    }
+    try {
+        if (svr) svr->listen_after_bind();
+    } catch (...) {
+    }
     m_Running.store(false);
+    m_HttpDone.store(true);
 }
 
 } // namespace ProyecThor::SlintUI

@@ -5,9 +5,11 @@
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 
+#include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <sstream>
 #include <vector>
 
@@ -128,6 +130,87 @@ std::string DetectLanIPv4() {
 #endif
 }
 
+bool ConstantTimeEquals(const std::string& a, const std::string& b) {
+    // Recorre siempre max(len) bytes; la longitud se mezcla en el resultado.
+    const size_t n = a.size() > b.size() ? a.size() : b.size();
+    unsigned diff = static_cast<unsigned>(a.size() ^ b.size());
+    for (size_t i = 0; i < n; ++i) {
+        const unsigned ca = i < a.size() ? static_cast<unsigned char>(a[i]) : 0u;
+        const unsigned cb = i < b.size() ? static_cast<unsigned char>(b[i]) : 0u;
+        diff |= ca ^ cb;
+    }
+    return diff == 0;
+}
+
+bool PinRateLimiter::IsBlocked(const std::string& ip, int& retryAfterSec) {
+    std::lock_guard<std::mutex> lk(m_Mutex);
+    auto it = m_Map.find(ip);
+    if (it == m_Map.end()) return false;
+    const auto now = std::chrono::steady_clock::now();
+    if (now - it->second.first >= kWindow) { m_Map.erase(it); return false; }
+    if (it->second.fails < kMaxFails) return false;
+    retryAfterSec = static_cast<int>(
+        std::chrono::duration_cast<std::chrono::seconds>(kWindow - (now - it->second.first)).count()) + 1;
+    return true;
+}
+
+void PinRateLimiter::RegisterFailure(const std::string& ip) {
+    std::lock_guard<std::mutex> lk(m_Mutex);
+    const auto now = std::chrono::steady_clock::now();
+    if (m_Map.size() > 512) {              // acota la memoria ante barridos de IPs
+        for (auto it = m_Map.begin(); it != m_Map.end();) {
+            if (now - it->second.first >= kWindow) it = m_Map.erase(it); else ++it;
+        }
+        if (m_Map.size() > 512) m_Map.clear();
+    }
+    auto& e = m_Map[ip];
+    if (e.fails == 0 || now - e.first >= kWindow) { e.fails = 0; e.first = now; }
+    ++e.fails;
+}
+
+void PinRateLimiter::RegisterSuccess(const std::string& ip) {
+    std::lock_guard<std::mutex> lk(m_Mutex);
+    m_Map.erase(ip);
+}
+
+PinRateLimiter& SharedPinLimiter() {
+    static PinRateLimiter limiter;
+    return limiter;
+}
+
+bool AuthorizePin(const std::string& expectedPin, const httplib::Request& req, httplib::Response& res) {
+    auto& limiter = SharedPinLimiter();
+    const std::string& ip = req.remote_addr;
+
+    int retry = 0;
+    if (limiter.IsBlocked(ip, retry)) {
+        res.status = 429;
+        res.set_header("Retry-After", std::to_string(retry));
+        res.set_content("{\"error\":\"demasiados intentos\"}", "application/json");
+        return false;
+    }
+    if (expectedPin.empty()) {             // sin PIN configurado: cerrado, no abierto
+        res.status = 503;
+        res.set_content("{\"error\":\"pin no configurado\"}", "application/json");
+        return false;
+    }
+    std::string provided = req.get_header_value("X-Sync-Token");
+    if (provided.empty() && req.has_param("pin")) provided = req.get_param_value("pin");
+    if (provided.empty()) {                // la página sondea sin PIN al abrir: no cuenta como intento
+        res.status = 401;
+        res.set_content("{\"error\":\"invalid pin\"}", "application/json");
+        return false;
+    }
+    if (!ConstantTimeEquals(provided, expectedPin)) {
+        limiter.RegisterFailure(ip);
+        res.status = 401;
+        res.set_content("{\"error\":\"invalid pin\"}", "application/json");
+        return false;
+    }
+    limiter.RegisterSuccess(ip);
+    return true;
+}
+
 SlintMobileServer::SlintMobileServer() = default;
 
 SlintMobileServer::~SlintMobileServer() {
@@ -159,49 +242,80 @@ std::string SlintMobileServer::GetPairingURI() const {
     return "proyecthor://sync?host=" + ip + "&port=" + std::to_string(m_Port) + "&pin=" + GetPairingPin();
 }
 
+std::string SlintMobileServer::GetLastError() const {
+    std::lock_guard<std::mutex> lk(m_Mutex);
+    return m_LastError;
+}
+
 bool SlintMobileServer::Start(int port) {
-    if (m_Running.load()) return true;
-    m_Port = port;
+    std::lock_guard<std::mutex> life(m_LifecycleMutex);
+    // Idempotente: ya en marcha (hilo vivo) -> nada que hacer.
+    if (m_Running.load() && m_HttpThread.joinable() && !m_HttpDone.load()) return true;
+    StopLocked(); // limpia restos de un hilo que terminó solo (listen falló) antes de reasignar
+
+    auto svr = std::make_unique<httplib::Server>();
+    // Límites: los endpoints no reciben cuerpos grandes; evita leer ~100 MB antes de autenticar.
+    svr->set_payload_max_length(64 * 1024);
+    svr->set_read_timeout(5, 0);
+    svr->set_write_timeout(5, 0);
+    svr->set_idle_interval(0, 100000);
+    svr->set_keep_alive_max_count(20);
+    SetupRoutes(*svr);
+
+    // Bind síncrono: así Start devuelve el resultado real (puerto ocupado -> false).
+    if (!svr->bind_to_port("0.0.0.0", port)) {
+        std::lock_guard<std::mutex> lk(m_Mutex);
+        m_LastError = "No se pudo abrir el puerto " + std::to_string(port) + " (¿ocupado?)";
+        return false;
+    }
+    {
+        std::lock_guard<std::mutex> lk(m_Mutex);
+        m_LastError.clear();
+    }
+    m_Port    = port;
     m_BaseURL = "http://" + DetectLanIPv4() + ":" + std::to_string(port);
+    m_Server  = std::move(svr);
+    m_HttpDone.store(false);
     m_Running.store(true);
 
-    m_HttpThread      = std::thread(&SlintMobileServer::HttpThreadFunc, this, port);
+    m_HttpThread      = std::thread(&SlintMobileServer::HttpThreadFunc, this);
     m_DiscoveryThread = std::thread(&SlintMobileServer::DiscoveryThreadFunc, this);
     return true;
 }
 
 void SlintMobileServer::Stop() {
-    if (!m_Running.exchange(false)) return;
-
-    {
-        std::lock_guard<std::mutex> lk(m_Mutex);
-        if (m_ServerPtr) {
-            static_cast<httplib::Server*>(m_ServerPtr)->stop();
-        }
-    }
-    if (m_HttpThread.joinable())      m_HttpThread.join();
-    if (m_DiscoveryThread.joinable()) m_DiscoveryThread.join();
+    std::lock_guard<std::mutex> life(m_LifecycleMutex);
+    StopLocked();
 }
 
-void SlintMobileServer::HttpThreadFunc(int port) {
-    httplib::Server svr;
-    {
-        std::lock_guard<std::mutex> lk(m_Mutex);
-        m_ServerPtr = &svr;
+void SlintMobileServer::StopLocked() {
+    m_Running.store(false); // el hilo de descubrimiento sale por esta señal
+    // stop() solo surte efecto cuando listen ya está activo; reintentamos hasta que el
+    // hilo termine para no perder la carrera "Stop antes de listen".
+    if (m_Server) {
+        while (m_HttpThread.joinable() && !m_HttpDone.load()) {
+            m_Server->stop();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
     }
+    // Siempre join si es joinable (aunque el hilo haya acabado solo): evita std::terminate.
+    if (m_HttpThread.joinable())      m_HttpThread.join();
+    if (m_DiscoveryThread.joinable()) m_DiscoveryThread.join();
+    m_Server.reset();
+}
 
+void SlintMobileServer::HttpThreadFunc() {
+    try {
+        if (m_Server) m_Server->listen_after_bind();
+    } catch (...) {
+    }
+    m_Running.store(false);
+    m_HttpDone.store(true);
+}
+
+void SlintMobileServer::SetupRoutes(httplib::Server& svr) {
     auto checkToken = [this](const httplib::Request& req, httplib::Response& res) -> bool {
-        std::string expected = GetPairingPin();
-        std::string provided = req.get_header_value("X-Sync-Token");
-        if (provided.empty() && req.has_param("pin")) {
-            provided = req.get_param_value("pin");
-        }
-        if (!expected.empty() && provided != expected) {
-            res.status = 401;
-            res.set_content("{\"error\":\"invalid pin\"}", "application/json");
-            return false;
-        }
-        return true;
+        return AuthorizePin(GetPairingPin(), req, res);
     };
 
     // Mobile web remote landing page (works directly from any phone browser!)
@@ -228,14 +342,15 @@ input{width:140px;padding:9px;border-radius:8px;border:1px solid #3f3f46;backgro
 <script>
 const p=new URLSearchParams(location.search).get('pin'); if(p) document.getElementById('pin').value=p;
 function hdr(){return {'X-Sync-Token':document.getElementById('pin').value.trim()};}
-async function act(u){await fetch(u,{method:'POST',headers:hdr()});poll();}
-async function poll(){try{const r=await fetch('/remote/state',{headers:hdr()});if(r.ok){const j=await r.json();document.getElementById('live').textContent=j.text||'(Sin texto en vivo)';}}catch(e){}}
+let bad=false;document.getElementById('pin').addEventListener('input',()=>{bad=false;});
+async function act(u){if(bad)return;const r=await fetch(u,{method:'POST',headers:hdr()});if(r.status==401||r.status==429)bad=true;poll();}
+async function poll(){if(bad||hdr()['X-Sync-Token'].length<6)return;try{const r=await fetch('/remote/state',{headers:hdr()});if(r.status==401||r.status==429){bad=true;document.getElementById('live').textContent=r.status==429?'Demasiados intentos, espera 1 min':'PIN incorrecto';return;}if(r.ok){const j=await r.json();document.getElementById('live').textContent=j.text||'(Sin texto en vivo)';}}catch(e){}}
 setInterval(poll,900);poll();
 </script></body></html>)HTML";
         res.set_content(html, "text/html; charset=utf-8");
     });
 
-    svr.Get("/sync/hello", [&](const httplib::Request& req, httplib::Response& res) {
+    svr.Get("/sync/hello", [this, checkToken](const httplib::Request& req, httplib::Response& res) {
         if (!checkToken(req, res)) return;
         nlohmann::json j = {
             {"app", "ProyecThor"},
@@ -245,7 +360,7 @@ setInterval(poll,900);poll();
         res.set_content(j.dump(), "application/json");
     });
 
-    svr.Get("/sync/manifest", [&](const httplib::Request& req, httplib::Response& res) {
+    svr.Get("/sync/manifest", [this, checkToken](const httplib::Request& req, httplib::Response& res) {
         if (!checkToken(req, res)) return;
         std::string root;
         {
@@ -255,19 +370,25 @@ setInterval(poll,900);poll();
         nlohmann::json arr = nlohmann::json::array();
         std::error_code ec;
         if (!root.empty() && fs::exists(root, ec)) {
-            for (const auto& entry : fs::recursive_directory_iterator(root, ec)) {
-                if (!entry.is_regular_file(ec)) continue;
-                auto rel = fs::relative(entry.path(), root, ec).generic_string();
-                arr.push_back({
-                    {"path", rel},
-                    {"size", entry.file_size(ec)}
-                });
+            try {
+                // operator++ del iterador puede lanzar aunque se pase ec (archivo borrado a mitad).
+                fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end;
+                for (; !ec && it != end; it.increment(ec)) {
+                    std::error_code e2;
+                    if (!it->is_regular_file(e2)) continue;
+                    auto rel = fs::relative(it->path(), root, e2).generic_string();
+                    arr.push_back({
+                        {"path", rel},
+                        {"size", it->file_size(e2)}
+                    });
+                }
+            } catch (...) {
             }
         }
-        res.set_content(arr.dump(), "application/json");
+        res.set_content(arr.dump(2, ' ', false, nlohmann::json::error_handler_t::replace), "application/json");
     });
 
-    svr.Get("/remote/state", [&](const httplib::Request& req, httplib::Response& res) {
+    svr.Get("/remote/state", [this, checkToken](const httplib::Request& req, httplib::Response& res) {
         if (!checkToken(req, res)) return;
         std::function<std::string()> fn;
         {
@@ -277,7 +398,7 @@ setInterval(poll,900);poll();
         res.set_content(fn ? fn() : "{}", "application/json");
     });
 
-    svr.Post("/remote/next", [&](const httplib::Request& req, httplib::Response& res) {
+    svr.Post("/remote/next", [this, checkToken](const httplib::Request& req, httplib::Response& res) {
         if (!checkToken(req, res)) return;
         std::function<void()> fn;
         { std::lock_guard<std::mutex> lk(m_Mutex); fn = m_Callbacks.onNextSlide; }
@@ -285,7 +406,7 @@ setInterval(poll,900);poll();
         res.set_content("{\"ok\":true}", "application/json");
     });
 
-    svr.Post("/remote/prev", [&](const httplib::Request& req, httplib::Response& res) {
+    svr.Post("/remote/prev", [this, checkToken](const httplib::Request& req, httplib::Response& res) {
         if (!checkToken(req, res)) return;
         std::function<void()> fn;
         { std::lock_guard<std::mutex> lk(m_Mutex); fn = m_Callbacks.onPrevSlide; }
@@ -293,7 +414,7 @@ setInterval(poll,900);poll();
         res.set_content("{\"ok\":true}", "application/json");
     });
 
-    svr.Post("/remote/clear", [&](const httplib::Request& req, httplib::Response& res) {
+    svr.Post("/remote/clear", [this, checkToken](const httplib::Request& req, httplib::Response& res) {
         if (!checkToken(req, res)) return;
         std::function<void()> fn;
         { std::lock_guard<std::mutex> lk(m_Mutex); fn = m_Callbacks.onClearText; }
@@ -301,7 +422,7 @@ setInterval(poll,900);poll();
         res.set_content("{\"ok\":true}", "application/json");
     });
 
-    svr.Post("/remote/audience", [&](const httplib::Request& req, httplib::Response& res) {
+    svr.Post("/remote/audience", [this, checkToken](const httplib::Request& req, httplib::Response& res) {
         if (!checkToken(req, res)) return;
         std::function<void()> fn;
         { std::lock_guard<std::mutex> lk(m_Mutex); fn = m_Callbacks.onToggleAudience; }
@@ -309,13 +430,6 @@ setInterval(poll,900);poll();
         res.set_content("{\"ok\":true}", "application/json");
     });
 
-    svr.listen("0.0.0.0", port);
-
-    {
-        std::lock_guard<std::mutex> lk(m_Mutex);
-        m_ServerPtr = nullptr;
-    }
-    m_Running.store(false);
 }
 
 void SlintMobileServer::DiscoveryThreadFunc() {

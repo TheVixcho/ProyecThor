@@ -2,7 +2,11 @@
 #include "SongTextCleaner.h"
 
 #include <array>
+#include <atomic>
 #include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <mutex>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -472,6 +476,9 @@ private:
     void PushOvSelectedToUi();
     void FillOvElementModel(std::shared_ptr<slint::VectorModel<OverlayElementItem>>& model, const CustomOverlayConfig& cfg);
     void RemoveLayerOnScreen(int screenIdx, const std::string& layerId);
+    void PublishDebugLog();
+    // Libera la fuente RGBA cacheada de la imagen estática si ya ninguna pantalla la usa.
+    void ReleaseStaticSourceIfUnused();
     void ToggleLayerOnScreen(int screenIdx, const std::string& layerId);
     void SendCurrentSelectionToScreen(int screenIdx);
     void ClonePublicToScreen(int screenIdx);
@@ -711,6 +718,39 @@ private:
     std::string m_LastSeenVersion;
     bool        m_WhatsNewPending = false;
     std::shared_ptr<std::atomic<bool>> m_AppAliveFlag;
+
+    // Hilos desacoplados con contador de vida: el destructor espera (acotado) a que
+    // terminen antes de liberar los miembros que usan. Captura excepciones del hilo
+    // (un throw en un hilo detached sería std::terminate en directo).
+    std::shared_ptr<std::atomic<int>> m_ActiveTasks = std::make_shared<std::atomic<int>>(0);
+    template <class F>
+    void SpawnTracked(F&& fn) {
+        auto counter = m_ActiveTasks;
+        counter->fetch_add(1, std::memory_order_acq_rel);
+        try {
+            std::thread([counter, f = std::forward<F>(fn)]() mutable {
+                try { f(); } catch (...) {}
+                counter->fetch_sub(1, std::memory_order_acq_rel);
+            }).detach();
+        } catch (...) {
+            counter->fetch_sub(1, std::memory_order_acq_rel);
+        }
+    }
+    void WaitForTrackedTasks(int maxMs);
+
+    // Worker único del navegador embebido (scroll/clic/teclas): una cola ordenada en
+    // vez de un hilo por evento; los scrolls consecutivos se fusionan (suma de dy).
+    std::thread                           m_WebWorker;
+    std::mutex                            m_WebWorkerMutex;
+    std::condition_variable               m_WebWorkerCv;
+    std::deque<std::function<void()>>     m_WebWorkerQueue;
+    int                                   m_WebPendingScrollDy = 0;
+    bool                                  m_WebScrollQueued    = false;
+    bool                                  m_WebWorkerStop      = false;
+    void PostWebTask(std::function<void()> task);
+    void PostWebScroll(int dy);
+    void StopWebWorker();
+    std::atomic<bool> m_BibleRemoteBusy{false};   // Start/Stop del mando bíblico en curso
     std::string          m_StaticSrcPath;
     std::vector<uint8_t> m_StaticSrcRgba;
     int                  m_StaticSrcW = 0;
@@ -927,7 +967,7 @@ private:
     int                      m_DocSubtab = 0; // 0=PDF/Imágenes, 1=Navegador
     std::vector<std::string> m_DocPagePaths;
     int                      m_ActiveDocPageIdx = -1;
-    uint64_t                 m_DocOpenGen = 0;   // descarta renders de PDF obsoletos
+    std::atomic<uint64_t>   m_DocOpenGen{0};   // descarta renders de PDF obsoletos
     SlintWebEngine           m_WebEngine;
     slint::Image             m_WebLatestFrame;
     bool                     m_HasWebFrame = false;

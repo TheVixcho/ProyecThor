@@ -10,7 +10,7 @@ namespace ProyecThor::Update {
 struct Asset {
     std::string name;
     std::string url;
-    std::string sha256;       // hex en minúsculas; vacío si GitHub no lo publica
+    std::string sha256;       // hex (64 car.); obligatorio: Download() rechaza si falta
     std::uint64_t size = 0;
 };
 

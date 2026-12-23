@@ -71,10 +71,9 @@ public:
     // Non-blocking O(1) swap of latest background-rendered frame into outImage.
     bool PollFrame(slint::Image& outImage);
 
-    // Encodes the latest decoded RGBA frame into JPEG bytes for LAN streaming.
-    bool EncodeLatestFrameJpeg(std::vector<uint8_t>& outJpeg, int quality = 75);
-
-    // Copies the latest decoded frame into tight RGB24 bytes (for async FrameEncodeWorker).
+    // Entrega (swap, sin esperar al render) el último frame ya reducido a RGB24 que el
+    // hilo de render preparó bajo demanda (para el FrameEncodeWorker). Devuelve false si
+    // no hay frame nuevo desde la última llamada. Llamarla es lo que "pide" frames LAN.
     bool CopyLatestFrameRgb(std::vector<uint8_t>& outRgb, int maxW, int maxH, int& outW, int& outH);
 
     // Crea la instancia de libmpv por adelantado (el splash la usa para que el
@@ -161,10 +160,21 @@ private:
 
     int m_TargetW = 960;
     int m_TargetH = 540;
-    int m_LanBufW = 0;
-    int m_LanBufH = 0;
     std::mutex m_RenderMutex;
-    std::vector<uint8_t> m_LanPixelBuf;
+
+    // Frame LAN reducido a RGB24, producido por el hilo de render solo si hay demanda.
+    // m_LanMutex protege únicamente el swap de m_LanRgb (nunca se mantiene durante la
+    // conversión) y es independiente de m_RenderMutex: la UI no espera al render.
+    std::mutex            m_LanMutex;
+    std::vector<uint8_t>  m_LanRgb;            // listo para entregar (bajo m_LanMutex)
+    int                   m_LanRgbW = 0;
+    int                   m_LanRgbH = 0;
+    std::atomic<bool>     m_LanFresh{false};   // m_LanRgb contiene un frame no entregado
+    std::atomic<int64_t>  m_LanDemandUs{0};    // última petición de CopyLatestFrameRgb
+    std::atomic<int>      m_LanReqW{0};
+    std::atomic<int>      m_LanReqH{0};
+    std::vector<uint8_t>  m_LanWork;           // solo hilo de render
+    std::vector<int>      m_LanXMap;           // solo hilo de render
 };
 
 } // namespace ProyecThor::SlintUI
