@@ -1,4 +1,5 @@
 #include "SlintApp.h"
+#include "domain/ScreenSettings.h"
 #include "AppPaths.h"
 #include "BibleXmlIO.h"
 #include "BibleEdits.h"
@@ -2409,7 +2410,7 @@ void SlintApp::BindCallbacks() {
         m_AlertPulsePhase = 0.0f;
         SyncAlertConfig();
         SyncScreenOutputs();
-        if (!m_AudienceFrozen && !m_Screens[0].alertText.empty()) {
+        if (!AudienceFrozen() && !m_Screens[0].alertText.empty()) {
             if (m_Main->get_alert_anim_mode() == 2) {
                 m_Projector->set_alert_visible(false);
                 slint::ComponentWeakHandle<ProjectorWindow> weakProj(m_Projector);
@@ -2601,20 +2602,17 @@ void SlintApp::BindCallbacks() {
         }
     });
     m_Main->on_select_output_target([this](int mode) {
-        m_OutputTargetMode = std::max(0, mode);
-        m_Main->set_output_target_mode(m_OutputTargetMode);
-        if (m_OutputTargetMode >= 1 && (m_OutputTargetMode - 1) < static_cast<int>(m_Screens.size())) {
-            m_InspectedScreenIdx = m_OutputTargetMode - 1;
-            m_Main->set_inspected_screen_idx(m_InspectedScreenIdx);
-        }
+        // El registro decide el destino (0=Todas, n=pantalla n-1) e inspecciona la pantalla elegida.
+        m_Registry.setTargetFromLegacyMode(std::max(0, mode));
+        m_Main->set_output_target_mode(OutputTargetMode());
+        m_Main->set_inspected_screen_idx(InspectedScreenIdx());
         SyncInspectedScreenToPreview();
         RefreshActiveLayersModel();
         RefreshScreenMatrixModel();
     });
     m_Main->on_inspect_screen([this](int scrIdx) {
-        if (scrIdx >= 0 && scrIdx < static_cast<int>(m_Screens.size())) {
-            m_InspectedScreenIdx = scrIdx;
-            m_Main->set_inspected_screen_idx(m_InspectedScreenIdx);
+        if (m_Registry.inspect(ScreenIdAt(scrIdx))) {
+            m_Main->set_inspected_screen_idx(InspectedScreenIdx());
             SyncInspectedScreenToPreview();
             RefreshActiveLayersModel();
             RefreshScreenMatrixModel();
@@ -3623,8 +3621,9 @@ void SlintApp::SetScreenLiveText(ScreenOutputState& sc, const std::string& rawTe
     sc.isBible     = isBible;
     sc.rawText     = rawText;
     sc.rawRef      = rawRef;
-    sc.displayText = sc.textStyle.uppercase ? ToUpperUtf8(rawText) : rawText;
-    sc.displayRef  = (isBible && sc.textStyle.indexUppercase) ? ToUpperUtf8(rawRef) : rawRef;
+    const auto& st = StyleOf(sc);
+    sc.displayText = st.uppercase ? ToUpperUtf8(rawText) : rawText;
+    sc.displayRef  = (isBible && st.indexUppercase) ? ToUpperUtf8(rawRef) : rawRef;
 }
 
 void SlintApp::ApplyStyleToProjector(const SavedTextStyle& st) {
@@ -3687,21 +3686,14 @@ void SlintApp::SyncProjectorStyle() {
 
     if (m_Main->get_style_editor_open()) {
         // While editing in Style Editor, live-preview onto Projector only if targeting All or Público
-        if (!m_AudienceFrozen && (m_StyleTargetMode == 0 || m_StyleTargetMode == 1)) {
+        if (!AudienceFrozen() && (m_StyleTargetMode == 0 || m_StyleTargetMode == 1)) {
             ApplyStyleToProjector(CaptureCurrentStyleFromUI(""));
         }
         return;
     }
 
-    // Normal mode: every screen uses its own independent SavedTextStyle
-    for (auto& sc : m_Screens) {
-        if (!sc.rawText.empty()) {
-            sc.displayText = sc.textStyle.uppercase ? ToUpperUtf8(sc.rawText) : sc.rawText;
-        }
-        if (!sc.rawRef.empty()) {
-            sc.displayRef = (sc.isBible && sc.textStyle.indexUppercase) ? ToUpperUtf8(sc.rawRef) : sc.rawRef;
-        }
-    }
+    // Normal mode: every screen uses its own independent SavedTextStyle (estado en m_Registry)
+    for (auto& sc : m_Screens) RefreshScreenDisplay(sc);
     SyncScreenOutputs();
 }
 
@@ -3800,7 +3792,7 @@ std::string SlintApp::GetStyleTargetShortLabel(int targetMode) const {
     if (scrIdx == 0) return "Público";
     if (scrIdx == 1) return "LAN (8080)";
     if (scrIdx == 2) return "Stage";
-    if (scrIdx >= 0 && scrIdx < static_cast<int>(m_Screens.size())) return m_Screens[scrIdx].name;
+    if (scrIdx >= 0 && scrIdx < static_cast<int>(m_Screens.size())) return ScreenLogic(scrIdx).name;
     return "Todas las pantallas";
 }
 
@@ -3811,18 +3803,18 @@ void SlintApp::SelectStyleTarget(int targetMode) {
     if (m_StyleTargetMode >= 1) {
         int scrIdx = m_StyleTargetMode - 1;
         if (scrIdx < static_cast<int>(m_Screens.size())) {
-            m_Main->set_active_saved_style_idx(m_Screens[scrIdx].assignedStyleIdx);
-            m_InspectedScreenIdx = scrIdx;
+            m_Main->set_active_saved_style_idx(AssignedStyleIdx(scrIdx));
+            m_Registry.inspect(ScreenIdAt(scrIdx));
             m_Main->set_inspected_screen_idx(scrIdx);
             SyncInspectedScreenToPreview();
             RefreshActiveLayersModel();
             RefreshScreenMatrixModel();
         }
     } else if (!m_Screens.empty()) {
-        int firstIdx = m_Screens[0].assignedStyleIdx;
+        int firstIdx = AssignedStyleIdx(0);
         bool allLinkedSame = true;
         for (int i = 1; i < static_cast<int>(m_Screens.size()); ++i) {
-            if (!m_Screens[i].useOwnStyle && m_Screens[i].assignedStyleIdx != firstIdx) {
+            if (!UsesOwnStyle(i) && AssignedStyleIdx(i) != firstIdx) {
                 allLinkedSame = false;
                 break;
             }
@@ -3834,49 +3826,29 @@ void SlintApp::SelectStyleTarget(int targetMode) {
 
 void SlintApp::SetScreenOwnStyle(int screenIdx, bool enabled) {
     if (screenIdx <= 0 || screenIdx >= static_cast<int>(m_Screens.size())) return;
-    m_Screens[screenIdx].useOwnStyle = enabled;
-    if (!enabled && !m_Screens.empty()) {
-        ApplyStyleToScreen(screenIdx, m_Screens[0].textStyle, m_Screens[0].assignedStyleIdx);
-    }
+    // El registro decide: al desactivar copia el estilo (y la asignación) de Público.
+    m_Registry.setOwnStyle(ScreenIdAt(screenIdx), enabled);
+    RefreshScreenDisplay(m_Screens[screenIdx]);
     SyncScreenOutputs();
     RefreshSavedStylesModel();
     SavePersistedState();
 }
 
-void SlintApp::ApplyStyleToScreen(int screenIdx, const SavedTextStyle& st, int styleIdx) {
-    if (screenIdx < 0 || screenIdx >= static_cast<int>(m_Screens.size())) return;
-    auto& sc = m_Screens[screenIdx];
-    sc.textStyle        = st;
-    sc.assignedStyleIdx = styleIdx;
-    if (!sc.rawText.empty()) {
-        sc.displayText = sc.textStyle.uppercase ? ToUpperUtf8(sc.rawText) : sc.rawText;
-    }
-    if (!sc.rawRef.empty()) {
-        sc.displayRef = (sc.isBible && sc.textStyle.indexUppercase) ? ToUpperUtf8(sc.rawRef) : sc.rawRef;
-    }
-}
-
 void SlintApp::ApplyCustomStyleToScreen(int styleIdx, int screenIdx) {
-    if (styleIdx < 0 || styleIdx >= static_cast<int>(m_SavedStyles.size())) return;
-    const auto& st = m_SavedStyles[styleIdx];
+    if (styleIdx < 0 || styleIdx >= static_cast<int>(m_StyleStore.size())) return;
+    const std::string styleName = m_StyleStore.styles()[styleIdx].name;
     if (screenIdx < 0) {
         // Todas: el estilo se aplica a todas las pantallas.
-        for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
-            ApplyStyleToScreen(i, st, styleIdx);
-        }
-    } else if (screenIdx == 0) {
-        // Público: solo cambia el estilo de Público; el resto de pantallas no se toca.
-        if (!m_Screens.empty()) {
-            ApplyStyleToScreen(0, st, styleIdx);
-        }
+        m_StyleStore.applyToScreen(m_Registry, styleName, proyecthor::core::kAllScreens);
     } else if (screenIdx < static_cast<int>(m_Screens.size())) {
-        // Pantalla secundaria específica (LAN, Stage, Sala Extra): activa estilo independiente
-        // automáticamente y NO afecta a Público ni a otras pantallas.
-        m_Screens[screenIdx].useOwnStyle = true;
-        ApplyStyleToScreen(screenIdx, st, styleIdx);
+        // Público: solo cambia Público. Pantalla secundaria (LAN, Stage, sala): el registro activa el
+        // estilo independiente y NO afecta a Público ni a otras pantallas.
+        m_StyleStore.applyToScreen(m_Registry, styleName, ScreenIdAt(screenIdx));
     } else {
         return;
     }
+    for (auto& sc : m_Screens) RefreshScreenDisplay(sc);
+    const SavedTextStyle& st = m_StyleStore.styles()[styleIdx];
 
     if (screenIdx <= 0) {
         ApplyStyleStructToUI(st);
@@ -3885,7 +3857,7 @@ void SlintApp::ApplyCustomStyleToScreen(int styleIdx, int screenIdx) {
         m_Main->set_active_saved_style_idx(styleIdx);
     }
     if (screenIdx >= 0 && screenIdx < static_cast<int>(m_Screens.size())) {
-        m_InspectedScreenIdx = screenIdx;
+        m_Registry.inspect(ScreenIdAt(screenIdx));
         m_Main->set_inspected_screen_idx(screenIdx);
     }
     SyncScreenOutputs();
@@ -3900,9 +3872,9 @@ void SlintApp::OpenNewStyleEditor() {
         ? (m_StyleTargetMode - 1)
         : 0;
     if (seedIdx >= 0 && seedIdx < static_cast<int>(m_Screens.size())) {
-        ApplyStyleStructToUI(m_Screens[seedIdx].textStyle);
+        ApplyStyleStructToUI(StyleOf(seedIdx));
     }
-    m_Main->set_editing_style_name("Mi Estilo " + slint::SharedString(std::to_string(m_SavedStyles.size() + 1)));
+    m_Main->set_editing_style_name("Mi Estilo " + slint::SharedString(std::to_string(m_StyleStore.size() + 1)));
     m_Main->set_style_editor_box(0);
     m_Main->set_style_editor_open(true);
     m_OverlayEditorOpen = false;
@@ -3910,11 +3882,11 @@ void SlintApp::OpenNewStyleEditor() {
 }
 
 void SlintApp::OpenEditStyleEditor(int idx) {
-    if (idx < 0 || idx >= static_cast<int>(m_SavedStyles.size())) return;
+    if (idx < 0 || idx >= static_cast<int>(m_StyleStore.size())) return;
     m_StyleBeforeEdit = CaptureCurrentStyleFromUI("");
     m_EditingStyleIdx = idx;
-    ApplyStyleStructToUI(m_SavedStyles[idx]);
-    m_Main->set_editing_style_name(slint::SharedString(m_SavedStyles[idx].name));
+    ApplyStyleStructToUI(m_StyleStore.styles()[idx]);
+    m_Main->set_editing_style_name(slint::SharedString(m_StyleStore.styles()[idx].name));
     m_Main->set_style_editor_box(0);
     m_Main->set_style_editor_open(true);
     m_OverlayEditorOpen = false;
@@ -3925,32 +3897,34 @@ void SlintApp::SaveStyleEditor(const std::string& rawName) {
     std::string cleanName = rawName;
     while (!cleanName.empty() && cleanName.front() == ' ') cleanName.erase(cleanName.begin());
     while (!cleanName.empty() && cleanName.back() == ' ')  cleanName.pop_back();
-    if (cleanName.empty()) cleanName = "Estilo " + std::to_string(m_SavedStyles.size() + 1);
+    if (cleanName.empty()) cleanName = "Estilo " + std::to_string(m_StyleStore.size() + 1);
 
     SavedTextStyle st = CaptureCurrentStyleFromUI(cleanName);
+    std::string finalName;   // nombre definitivo en el StyleStore (único)
     int savedIdx = -1;
 
-    if (m_EditingStyleIdx >= 0 && m_EditingStyleIdx < static_cast<int>(m_SavedStyles.size())) {
-        // Delete old .theme file if renamed
-        if (m_SavedStyles[m_EditingStyleIdx].name != cleanName) {
+    if (m_EditingStyleIdx >= 0 && m_EditingStyleIdx < static_cast<int>(m_StyleStore.size())) {
+        const std::string oldName = m_StyleStore.styles()[m_EditingStyleIdx].name;
+        finalName = oldName;
+        if (oldName != cleanName) {
+            // Renombrado: borra el .theme viejo y actualiza la referencia de las pantallas que lo usan
             std::error_code ec;
-            fs::remove(fs::path(ProyecThor::GetAppDataRoot()) / "themes" / (SanitizeFilename(m_SavedStyles[m_EditingStyleIdx].name) + ".theme"), ec);
+            fs::remove(fs::path(ProyecThor::GetAppDataRoot()) / "themes" / (SanitizeFilename(oldName) + ".theme"), ec);
+            const std::string renamed = m_StyleStore.renameAndRelink(m_Registry, oldName, cleanName);
+            if (!renamed.empty()) finalName = renamed;
         }
-        m_SavedStyles[m_EditingStyleIdx] = st;
-        savedIdx = m_EditingStyleIdx;
+        m_StyleStore.update(finalName, st);
     } else {
-        for (int i = 0; i < static_cast<int>(m_SavedStyles.size()); ++i) {
-            if (m_SavedStyles[i].name == cleanName) {
-                m_SavedStyles[i] = st;
-                savedIdx = i;
-                break;
-            }
-        }
-        if (savedIdx < 0) {
-            m_SavedStyles.push_back(st);
-            savedIdx = static_cast<int>(m_SavedStyles.size()) - 1;
+        const int existing = m_StyleStore.indexOf(cleanName);
+        if (existing >= 0) {
+            finalName = m_StyleStore.styles()[existing].name;
+            m_StyleStore.update(finalName, st);
+        } else {
+            finalName = m_StyleStore.add(st);
         }
     }
+    savedIdx = m_StyleStore.indexOf(finalName);
+    st = *m_StyleStore.find(finalName); // con el nombre definitivo
 
     SaveThemeFileToDisk(st);
     m_Main->set_style_editor_open(false);
@@ -3959,22 +3933,17 @@ void SlintApp::SaveStyleEditor(const std::string& rawName) {
     // Apply saved style to targeted screen(s) AND refresh any screen already using this edited style
     if (m_StyleTargetMode <= 1) {
         // 0 = Todas (todas las pantallas), 1 = solo Público (más las que ya usaban este estilo al editarlo)
-        for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
-            if (m_StyleTargetMode == 0 || i == 0 || (m_EditingStyleIdx >= 0 && m_Screens[i].assignedStyleIdx == savedIdx)) {
-                ApplyStyleToScreen(i, st, savedIdx);
-            }
-        }
+        m_Registry.applyStyle(m_StyleTargetMode == 0 ? proyecthor::core::kAllScreens
+                                                     : proyecthor::core::toInt(proyecthor::core::ScreenId::Public),
+                              st, finalName);
     } else {
-        int targetScr = m_StyleTargetMode - 1;
-        if (targetScr >= 1 && targetScr < static_cast<int>(m_Screens.size())) {
-            m_Screens[targetScr].useOwnStyle = true;
-        }
-        for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
-            if (i == targetScr || (m_EditingStyleIdx >= 0 && m_Screens[i].assignedStyleIdx == savedIdx)) {
-                ApplyStyleToScreen(i, st, savedIdx);
-            }
+        const int targetId = ScreenIdAt(m_StyleTargetMode - 1);
+        if (m_StyleTargetMode - 1 >= 1 && targetId >= 0) {
+            m_Registry.applyStyle(targetId, st, finalName); // activa el estilo propio de esa pantalla
         }
     }
+    if (m_EditingStyleIdx >= 0) m_Registry.refreshStyleUsers(finalName, st);
+    for (auto& sc : m_Screens) RefreshScreenDisplay(sc);
 
     SyncScreenOutputs();
     RefreshSavedStylesModel();
@@ -3988,33 +3957,32 @@ void SlintApp::CancelStyleEditor() {
 }
 
 void SlintApp::DuplicateCustomStyle(int idx) {
-    if (idx < 0 || idx >= static_cast<int>(m_SavedStyles.size())) return;
-    SavedTextStyle copy = m_SavedStyles[idx];
+    if (idx < 0 || idx >= static_cast<int>(m_StyleStore.size())) return;
+    SavedTextStyle copy = m_StyleStore.styles()[idx];
     copy.name += " (Copia)";
-    m_SavedStyles.push_back(copy);
-    SaveThemeFileToDisk(copy);
+    const std::string finalName = m_StyleStore.add(copy); // nombre único
+    SaveThemeFileToDisk(*m_StyleStore.find(finalName));
     RefreshSavedStylesModel();
     SavePersistedState();
 }
 
 void SlintApp::LoadCustomStyle(int idx) {
-    if (idx < 0 || idx >= static_cast<int>(m_SavedStyles.size())) return;
+    if (idx < 0 || idx >= static_cast<int>(m_StyleStore.size())) return;
     m_Main->set_active_saved_style_idx(idx);
     int screenTarget = (m_StyleTargetMode <= 0) ? -1 : (m_StyleTargetMode - 1);
     ApplyCustomStyleToScreen(idx, screenTarget);
 }
 
 void SlintApp::DeleteCustomStyle(int idx) {
-    if (idx < 0 || idx >= static_cast<int>(m_SavedStyles.size())) return;
+    if (idx < 0 || idx >= static_cast<int>(m_StyleStore.size())) return;
+    const std::string name = m_StyleStore.styles()[idx].name;
     std::error_code ec;
-    fs::remove(fs::path(ProyecThor::GetAppDataRoot()) / "themes" / (SanitizeFilename(m_SavedStyles[idx].name) + ".theme"), ec);
-    m_SavedStyles.erase(m_SavedStyles.begin() + idx);
+    fs::remove(fs::path(ProyecThor::GetAppDataRoot()) / "themes" / (SanitizeFilename(name) + ".theme"), ec);
+    // Las pantallas que lo usaban conservan sus parámetros pero quedan como personalizadas
+    // (las referencias son por nombre: no hay índices que desplazar).
+    m_StyleStore.removeAndForget(m_Registry, name);
     if (m_Main->get_active_saved_style_idx() == idx) m_Main->set_active_saved_style_idx(-1);
     else if (m_Main->get_active_saved_style_idx() > idx) m_Main->set_active_saved_style_idx(m_Main->get_active_saved_style_idx() - 1);
-    for (auto& sc : m_Screens) {
-        if (sc.assignedStyleIdx == idx) sc.assignedStyleIdx = -1;
-        else if (sc.assignedStyleIdx > idx) sc.assignedStyleIdx -= 1;
-    }
     SyncLanStyleProperties();
     RefreshSavedStylesModel();
     RefreshScreenMatrixModel();
@@ -4026,15 +3994,19 @@ void SlintApp::RefreshSavedStylesModel() {
     static const char* kFamNames[] = { "Default", "Sans", "Serif", "Mono" };
     static const int kFontWeights[] = { 400, 700, 900 };
 
-    auto shortScreenName = [](int i, const ScreenOutputState& sc) -> std::string {
+    auto shortScreenName = [this](int i) -> std::string {
         if (i == 0) return "Público";
         if (i == 1) return "LAN";
         if (i == 2) return "Stage";
-        return sc.name;
+        return ScreenLogic(i).name;
     };
 
-    for (int sidx = 0; sidx < static_cast<int>(m_SavedStyles.size()); ++sidx) {
-        const auto& st = m_SavedStyles[sidx];
+    // Estilo guardado asignado a cada pantalla (por nombre en el registro → índice en la lista).
+    std::vector<int> assignedOf(m_Screens.size(), -1);
+    for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) assignedOf[i] = AssignedStyleIdx(i);
+
+    for (int sidx = 0; sidx < static_cast<int>(m_StyleStore.size()); ++sidx) {
+        const auto& st = m_StyleStore.styles()[sidx];
         StyleCardItem card;
         card.name             = slint::SharedString(st.name);
         card.text_color       = slint::Color::from_rgb_uint8(st.colorR, st.colorG, st.colorB);
@@ -4060,18 +4032,18 @@ void SlintApp::RefreshSavedStylesModel() {
         bool activeOnTarget = false;
         bool allLinkedUsing = !m_Screens.empty();
         for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
-            bool isAssigned = (m_Screens[i].assignedStyleIdx == sidx);
-            if ((i == 0 || !m_Screens[i].useOwnStyle) && !isAssigned) allLinkedUsing = false;
+            bool isAssigned = (assignedOf[i] == sidx);
+            if ((i == 0 || !UsesOwnStyle(i)) && !isAssigned) allLinkedUsing = false;
             if (isAssigned) {
                 if (!assignedLbl.empty()) assignedLbl += ", ";
-                assignedLbl += shortScreenName(i, m_Screens[i]);
+                assignedLbl += shortScreenName(i);
             }
             if (m_StyleTargetMode == i + 1 && isAssigned) {
                 activeOnTarget = true;
             }
             StyleScreenTarget tgt;
             tgt.screen_id = i;
-            tgt.label     = slint::SharedString(shortScreenName(i, m_Screens[i]));
+            tgt.label     = slint::SharedString(shortScreenName(i));
             tgt.active    = isAssigned;
             targetsModel->push_back(tgt);
         }
@@ -4089,46 +4061,8 @@ void SlintApp::SaveThemeFileToDisk(const SavedTextStyle& st) {
     std::error_code ec;
     fs::create_directories(dir, ec);
     const fs::path themePath = dir / (SanitizeFilename(st.name) + ".theme");
-    std::ostringstream f;   // se escribe de forma atómica al final
-
-    f << "lyricsPosX="  << st.lyricsPosX  << "\n";
-    f << "lyricsPosY="  << st.lyricsPosY  << "\n";
-    f << "lyricsSizeW=" << st.lyricsWidth << "\n";
-    f << "lyricsSizeH=" << st.lyricsHeight << "\n";
-    f << "lyricsSize="  << st.textSize    << "\n";
-    f << "lyricsHAlign="<< st.textAlign   << "\n";
-    f << "lyricsVAlign="<< st.textValign  << "\n";
-    f << "lyricsColor=" << (st.colorR / 255.0f) << "," << (st.colorG / 255.0f) << "," << (st.colorB / 255.0f) << ",1\n";
-    f << "indexEnabled="   << (st.indexEnabled ? 1 : 0) << "\n";
-    f << "indexPosX="      << st.indexPosX   << "\n";
-    f << "indexPosY="      << st.indexPosY   << "\n";
-    f << "indexWidth="     << st.indexWidth  << "\n";
-    f << "indexSizeW="     << st.indexWidth  << "\n";
-    f << "indexSizeH="     << st.indexHeight << "\n";
-    f << "indexSize="      << st.indexSize   << "\n";
-    f << "indexAlign="     << st.indexAlign  << "\n";
-    f << "indexFontFam="   << st.indexFontFamIdx << "\n";
-    f << "indexFontWt="    << st.indexFontWtIdx  << "\n";
-    f << "indexColor="     << (st.indexColorR / 255.0f) << "," << (st.indexColorG / 255.0f) << "," << (st.indexColorB / 255.0f) << ",1\n";
-    f << "indexShadow="    << (st.indexShadow ? 1 : 0) << "\n";
-    f << "indexOutline="   << (st.indexOutline ? 1 : 0) << "\n";
-    f << "indexGlow="      << (st.indexGlow ? 1 : 0) << "\n";
-    f << "indexBoxBg="     << (st.indexBoxBg ? 1 : 0) << "\n";
-    f << "indexUpper="     << (st.indexUppercase ? 1 : 0) << "\n";
-    f << "lyricsFont="  << st.fontName    << "\n";
-    f << "indexFont="   << st.indexFontName << "\n";
-    f << "slintFontFam="<< st.fontFamIdx  << "\n";
-    f << "slintFontWt=" << st.fontWtIdx   << "\n";
-    f << "slintShadow=" << (st.shadow ? 1 : 0) << "\n";
-    f << "slintOutline="<< (st.outline ? 1 : 0) << "\n";
-    f << "slintGlow="   << (st.glow ? 1 : 0) << "\n";
-    f << "slintNeon="   << (st.neon ? 1 : 0) << "\n";
-    f << "slint3D="     << (st.text3d ? 1 : 0) << "\n";
-    f << "slintUnder="  << (st.underline ? 1 : 0) << "\n";
-    f << "slintUpper="  << (st.uppercase ? 1 : 0) << "\n";
-    f << "slintBoxBg="  << (st.boxBg ? 1 : 0) << "\n";
-    f << "slintTextFit="<< st.textFitMode << "\n";
-    WriteTextAtomic(themePath, f.str());
+    // Serialización del dominio (StyleStore::toThemeText); la escritura es atómica.
+    WriteTextAtomic(themePath, proyecthor::core::StyleStore::toThemeText(st));
 }
 
 void SlintApp::LoadThemeFilesFromDisk() {
@@ -4139,79 +4073,15 @@ void SlintApp::LoadThemeFilesFromDisk() {
     for (const auto& entry : fs::directory_iterator(dir, ec)) {
         if (!entry.is_regular_file(ec) || entry.path().extension() != ".theme") continue;
         std::string themeName = PathToUtf8(entry.path().stem());
-        bool alreadyLoaded = false;
-        for (const auto& s : m_SavedStyles) {
-            if (s.name == themeName) { alreadyLoaded = true; break; }
-        }
-        if (alreadyLoaded) continue;
+        if (m_StyleStore.indexOf(themeName) >= 0) continue; // ya cargado desde settings_slint.json
 
         std::ifstream f(entry.path());
         if (!f.is_open()) continue;
+        std::ostringstream buf;
+        buf << f.rdbuf();
         SavedTextStyle st;
-        st.name = themeName;
-        std::string line;
-        while (std::getline(f, line)) {
-            if (!line.empty() && line.back() == '\r') line.pop_back();
-            auto eq = line.find('=');
-            if (eq == std::string::npos) continue;
-            std::string k = line.substr(0, eq);
-            std::string v = line.substr(eq + 1);
-            try {
-                if (k == "lyricsPosX")        st.lyricsPosX   = std::stof(v);
-                else if (k == "lyricsPosY")   st.lyricsPosY   = std::stof(v);
-                else if (k == "lyricsSizeW")  st.lyricsWidth  = std::stof(v);
-                else if (k == "lyricsSizeH")  st.lyricsHeight = std::stof(v);
-                else if (k == "lyricsSize" || k == "size") st.textSize = std::stof(v);
-                else if (k == "lyricsHAlign") st.textAlign    = std::stoi(v);
-                else if (k == "lyricsVAlign") st.textValign   = std::stoi(v);
-                else if (k == "indexEnabled") st.indexEnabled    = (std::stoi(v) != 0);
-                else if (k == "indexPosX")    st.indexPosX       = std::stof(v);
-                else if (k == "indexPosY")    st.indexPosY       = std::stof(v);
-                else if (k == "indexWidth" || k == "indexSizeW") st.indexWidth = std::stof(v);
-                else if (k == "indexHeight" || k == "indexSizeH") st.indexHeight = std::stof(v);
-                else if (k == "indexSize")    st.indexSize       = std::stof(v);
-                else if (k == "indexAlign")   st.indexAlign      = std::stoi(v);
-                else if (k == "indexFontFam") st.indexFontFamIdx = std::stoi(v);
-                else if (k == "indexFontWt")  st.indexFontWtIdx  = std::stoi(v);
-                else if (k == "indexShadow")  st.indexShadow     = (std::stoi(v) != 0);
-                else if (k == "indexOutline") st.indexOutline    = (std::stoi(v) != 0);
-                else if (k == "indexGlow")    st.indexGlow       = (std::stoi(v) != 0);
-                else if (k == "indexBoxBg")   st.indexBoxBg      = (std::stoi(v) != 0);
-                else if (k == "indexUpper")   st.indexUppercase  = (std::stoi(v) != 0);
-                else if (k == "indexColor") {
-                    std::istringstream ss(v);
-                    std::string tok;
-                    float rgb[3] = {0.98f, 0.75f, 0.14f};
-                    for (int c = 0; c < 3 && std::getline(ss, tok, ','); ++c) rgb[c] = std::stof(tok);
-                    st.indexColorR = static_cast<uint8_t>(std::clamp(rgb[0] * 255.0f, 0.0f, 255.0f));
-                    st.indexColorG = static_cast<uint8_t>(std::clamp(rgb[1] * 255.0f, 0.0f, 255.0f));
-                    st.indexColorB = static_cast<uint8_t>(std::clamp(rgb[2] * 255.0f, 0.0f, 255.0f));
-                }
-                else if (k == "lyricsFont" || k == "font") st.fontName = v;
-                else if (k == "indexFont")    st.indexFontName = v;
-                else if (k == "slintFontFam") st.fontFamIdx   = std::stoi(v);
-                else if (k == "slintFontWt")  st.fontWtIdx    = std::stoi(v);
-                else if (k == "slintShadow")  st.shadow       = (std::stoi(v) != 0);
-                else if (k == "slintOutline") st.outline      = (std::stoi(v) != 0);
-                else if (k == "slintGlow")    st.glow         = (std::stoi(v) != 0);
-                else if (k == "slintNeon")    st.neon         = (std::stoi(v) != 0);
-                else if (k == "slint3D")      st.text3d       = (std::stoi(v) != 0);
-                else if (k == "slintUnder")   st.underline    = (std::stoi(v) != 0);
-                else if (k == "slintUpper")   st.uppercase    = (std::stoi(v) != 0);
-                else if (k == "slintBoxBg")   st.boxBg        = (std::stoi(v) != 0);
-                else if (k == "slintTextFit") st.textFitMode  = std::clamp(std::stoi(v), 0, 2);
-                else if (k == "lyricsColor" || k == "color") {
-                    std::istringstream ss(v);
-                    std::string tok;
-                    float rgb[3] = {1, 1, 1};
-                    for (int c = 0; c < 3 && std::getline(ss, tok, ','); ++c) rgb[c] = std::stof(tok);
-                    st.colorR = static_cast<uint8_t>(std::clamp(rgb[0] * 255.0f, 0.0f, 255.0f));
-                    st.colorG = static_cast<uint8_t>(std::clamp(rgb[1] * 255.0f, 0.0f, 255.0f));
-                    st.colorB = static_cast<uint8_t>(std::clamp(rgb[2] * 255.0f, 0.0f, 255.0f));
-                }
-            } catch (...) {}
-        }
-        m_SavedStyles.push_back(st);
+        if (!proyecthor::core::StyleStore::fromThemeText(buf.str(), themeName, st)) continue; // sin claves reconocibles
+        m_StyleStore.add(std::move(st));
     }
 }
 
@@ -4225,7 +4095,7 @@ void SlintApp::ApplyShaders() {
     bool fsr   = m_Main->get_fsr_enabled();
 
     m_Player.SetVideoFilters(br, ct, sat, gm, blur, preset, fsr);
-    if (!m_AudienceFrozen) {
+    if (!AudienceFrozen()) {
         m_Projector->set_vignette_enabled(m_Main->get_shader_vignette());
         m_Projector->set_shader_brightness(static_cast<float>(br));
         m_Projector->set_shader_preset(preset);
@@ -4268,7 +4138,7 @@ void SlintApp::ApplyEqPreset(int presetIdx) {
 }
 
 void SlintApp::TriggerSlideTransition() {
-    if (m_AudienceFrozen) return;
+    if (AudienceFrozen()) return;
     int type = m_Main->get_transition_type();
     if (type == 0) {
         m_Projector->set_transition_visible(true);
@@ -4342,7 +4212,7 @@ void SlintApp::SyncTilesState() {
     if (cur >= 0 && idx2 >= 0 && idx2 < count) {
         if (auto s2 = m_SlidesModel->row_data(idx2)) {
             std::string body = std::string(s2->body);
-            bool upper = !m_Screens.empty() ? m_Screens[0].textStyle.uppercase : m_Main->get_text_uppercase();
+            bool upper = !m_Screens.empty() ? StyleOf(0).uppercase : m_Main->get_text_uppercase();
             if (upper) body = ToUpperUtf8(body);
             m_Projector->set_tile2_text(slint::SharedString(body));
             m_Projector->set_tile2_ref(s2->ref_text);
@@ -4582,7 +4452,7 @@ void SlintApp::ReapplyCurrentStaticImage() {
     if (RenderScaledStaticImage(m_CurrentBgPath, img)) {
         m_Main->set_live_preview_image(img);
         m_Main->set_has_live_preview_image(true);
-        if (!m_AudienceFrozen) {
+        if (!AudienceFrozen()) {
             m_Projector->set_bg_image(img);
             m_Projector->set_has_bg_image(true);
         }
@@ -4741,7 +4611,7 @@ void SlintApp::DeliverVideoFrameToOutputs() {
     if (!m_Screens.empty() && m_Screens[0].bgIsVideo) {
         m_Screens[0].bgImage    = frame;
         m_Screens[0].hasBgImage = true;
-        if (!m_AudienceFrozen) {
+        if (!AudienceFrozen()) {
             m_Projector->set_bg_image(frame);
             m_Projector->set_has_bg_image(true);
         }
@@ -4802,11 +4672,11 @@ void SlintApp::DeliverVideoFrameToOutputs() {
     }
 
     if ((seq % previewDecim) == 0 || seq <= 2) {
-        if (m_InspectedScreenIdx >= 0 && m_InspectedScreenIdx < static_cast<int>(m_Screens.size()) &&
-            m_Screens[m_InspectedScreenIdx].bgIsVideo) {
-            if (m_InspectedScreenIdx > 0) {
-                m_Screens[m_InspectedScreenIdx].bgImage    = frame;
-                m_Screens[m_InspectedScreenIdx].hasBgImage = true;
+        if (InspectedScreenIdx() >= 0 && InspectedScreenIdx() < static_cast<int>(m_Screens.size()) &&
+            m_Screens[InspectedScreenIdx()].bgIsVideo) {
+            if (InspectedScreenIdx() > 0) {
+                m_Screens[InspectedScreenIdx()].bgImage    = frame;
+                m_Screens[InspectedScreenIdx()].hasBgImage = true;
             }
             m_Main->set_live_preview_image(frame);
             m_Main->set_has_live_preview_image(true);
@@ -4882,10 +4752,11 @@ void SlintApp::ToggleStageWindow() {
 }
 
 void SlintApp::ToggleFreeze() {
-    m_AudienceFrozen = !m_AudienceFrozen;
-    m_Main->set_audience_frozen(m_AudienceFrozen);
-    AppendDebugLog(m_AudienceFrozen ? "FREEZE ACTIVADO: ventana secundaria congelada." : "FREEZE DESACTIVADO: sincronizando salida.");
-    if (!m_AudienceFrozen) {
+    // El congelado de la audiencia es estado lógico de Público en el registro.
+    m_Registry.setFrozen(proyecthor::core::toInt(proyecthor::core::ScreenId::Public), !AudienceFrozen());
+    m_Main->set_audience_frozen(AudienceFrozen());
+    AppendDebugLog(AudienceFrozen() ? "FREEZE ACTIVADO: ventana secundaria congelada." : "FREEZE DESACTIVADO: sincronizando salida.");
+    if (!AudienceFrozen()) {
         ResyncProjectorFromLive();
     }
 }
@@ -4902,7 +4773,7 @@ void SlintApp::ApplyScalingMode(int mode) {
     m_BgScaleMode = std::clamp(mode, 0, 2);
     m_Main->set_bg_scale_mode(m_BgScaleMode);
     m_Player.SetScaleMode(m_BgScaleMode);
-    if (!m_AudienceFrozen) {
+    if (!AudienceFrozen()) {
         m_Projector->set_bg_scale_mode(m_BgScaleMode);
     }
     ReapplyCurrentStaticImage();
@@ -5889,7 +5760,7 @@ void SlintApp::ToggleOverlayQueueItem(int index) {
         }
         return;
     }
-    int refScr = (m_InspectedScreenIdx >= 0 && m_InspectedScreenIdx < static_cast<int>(m_Screens.size())) ? m_InspectedScreenIdx : 0;
+    int refScr = (InspectedScreenIdx() >= 0 && InspectedScreenIdx() < static_cast<int>(m_Screens.size())) ? InspectedScreenIdx() : 0;
     if (m_Screens[refScr].overlayPath == o.path && m_Screens[refScr].hasOverlayImage) {
         for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
             if (!IsScreenTargeted(i)) continue;
@@ -5921,7 +5792,7 @@ void SlintApp::ToggleOverlayQueueItem(int index) {
 void SlintApp::RefreshOverlayQueueModel() {
     MarkServiceDirty();
     m_OverlayQueueModel->clear();
-    int refScr = (m_InspectedScreenIdx >= 0 && m_InspectedScreenIdx < static_cast<int>(m_Screens.size())) ? m_InspectedScreenIdx : 0;
+    int refScr = (InspectedScreenIdx() >= 0 && InspectedScreenIdx() < static_cast<int>(m_Screens.size())) ? InspectedScreenIdx() : 0;
     const bool hasImgLive = !m_Screens.empty() && m_Screens[refScr].hasOverlayImage;
     const std::string activeImgPath = !m_Screens.empty() ? m_Screens[refScr].overlayPath : m_ActiveOverlayPath;
     const bool hasCovLive = !m_Screens.empty() && m_Screens[refScr].hasCustomOverlay;
@@ -6002,13 +5873,15 @@ void SlintApp::TriggerPad(int index) {
     SelectTextColor(p.textColorIdx);
 
     if (!m_Screens.empty()) {
-        m_Screens[0].textStyle.textSize   = p.textSize;
-        m_Screens[0].textStyle.textAlign  = p.textAlign;
-        m_Screens[0].textStyle.textValign = p.textValign;
-        m_Screens[0].textStyle.colorR     = static_cast<uint8_t>(std::clamp(m_Main->get_text_color_r(), 0.0f, 255.0f));
-        m_Screens[0].textStyle.colorG     = static_cast<uint8_t>(std::clamp(m_Main->get_text_color_g(), 0.0f, 255.0f));
-        m_Screens[0].textStyle.colorB     = static_cast<uint8_t>(std::clamp(m_Main->get_text_color_b(), 0.0f, 255.0f));
-        m_Screens[0].assignedStyleIdx     = -1;
+        // Ajuste manual del estilo de Público desde el pad: queda como personalizado (sin estilo guardado).
+        auto& pubSt = StyleOfMut(0);
+        pubSt.textSize   = p.textSize;
+        pubSt.textAlign  = p.textAlign;
+        pubSt.textValign = p.textValign;
+        pubSt.colorR     = static_cast<uint8_t>(std::clamp(m_Main->get_text_color_r(), 0.0f, 255.0f));
+        pubSt.colorG     = static_cast<uint8_t>(std::clamp(m_Main->get_text_color_g(), 0.0f, 255.0f));
+        pubSt.colorB     = static_cast<uint8_t>(std::clamp(m_Main->get_text_color_b(), 0.0f, 255.0f));
+        m_Registry.find(ScreenIdAt(0))->styleName.clear();
         SetScreenLiveText(m_Screens[0], p.text, p.ref, false);
     }
     if (m_Screens.size() > 2) {
@@ -6062,25 +5935,19 @@ void SlintApp::RefreshPadsModel() {
 }
 
 // ── Persistence (settings_slint.json) ────────────────────────────────────────
-template <typename StyleT>
-static nlohmann::json SavedStyleToJson(const StyleT& st) {
-    return {
-        {"name", st.name}, {"textSize", st.textSize}, {"marginH", st.marginH},
-        {"lyricsPosX", st.lyricsPosX}, {"lyricsPosY", st.lyricsPosY},
-        {"lyricsWidth", st.lyricsWidth}, {"lyricsHeight", st.lyricsHeight},
-        {"indexEnabled", st.indexEnabled}, {"indexPosX", st.indexPosX}, {"indexPosY", st.indexPosY},
-        {"indexWidth", st.indexWidth}, {"indexHeight", st.indexHeight}, {"indexSize", st.indexSize}, {"indexAlign", st.indexAlign},
-        {"indexFontFamIdx", st.indexFontFamIdx}, {"indexFontName", st.indexFontName}, {"indexFontWtIdx", st.indexFontWtIdx},
-        {"indexColorR", st.indexColorR}, {"indexColorG", st.indexColorG}, {"indexColorB", st.indexColorB},
-        {"indexShadow", st.indexShadow}, {"indexOutline", st.indexOutline}, {"indexGlow", st.indexGlow},
-        {"indexBoxBg", st.indexBoxBg}, {"indexUppercase", st.indexUppercase},
-        {"textAlign", st.textAlign}, {"textValign", st.textValign},
-        {"colorR", st.colorR}, {"colorG", st.colorG}, {"colorB", st.colorB},
-        {"fontFamIdx", st.fontFamIdx}, {"fontName", st.fontName}, {"fontWtIdx", st.fontWtIdx},
-        {"shadow", st.shadow}, {"outline", st.outline}, {"glow", st.glow},
-        {"neon", st.neon}, {"text3d", st.text3d}, {"underline", st.underline},
-        {"uppercase", st.uppercase}, {"boxBg", st.boxBg}, {"textFitMode", st.textFitMode}
-    };
+// Estilos por pantalla. Se escriben DOS representaciones:
+//  · "screenStyles": formato histórico (array por posición con assignedStyleIdx/useOwnStyle). Lo siguen
+//    leyendo las versiones anteriores y es el que se migra si no existe "screenRegistry".
+//  · "screenRegistry": ScreenRegistry::toJson() (ids estables, styleName, nextRoomId). Es la fuente
+//    autoritativa cuando está presente.
+void SlintApp::SaveScreenStylesToJson(nlohmann::json& j) const {
+    proyecthor::core::saveScreenRegistry(m_Registry, m_StyleStore, j);
+}
+
+void SlintApp::LoadScreenStylesFromJson(const nlohmann::json& j) {
+    // estilo global ya cargado en la UI: base de las pantallas del formato histórico
+    proyecthor::core::loadScreenRegistry(j, m_StyleStore, CaptureCurrentStyleFromUI(""), m_Registry);
+    SyncScreensToRegistry();
 }
 
 void SlintApp::LoadPersistedState() {
@@ -6125,104 +5992,14 @@ void SlintApp::LoadPersistedState() {
         m_Main->set_tiles_layout(j.value("tilesLayout", 0));
         m_Main->set_text_box_bg(j.value("textBoxBg", false));
 
-        auto parseStyleJson = [](const nlohmann::json& js, const SavedTextStyle& base) {
-            SavedTextStyle st = base;
-            st.name            = js.value("name", base.name);
-            st.textSize        = js.value("textSize", base.textSize);
-            st.marginH         = js.value("marginH", base.marginH);
-            st.lyricsPosX      = js.value("lyricsPosX", base.lyricsPosX);
-            st.lyricsPosY      = js.value("lyricsPosY", base.lyricsPosY);
-            st.lyricsWidth     = js.value("lyricsWidth", base.lyricsWidth);
-            st.lyricsHeight    = js.value("lyricsHeight", base.lyricsHeight);
-            st.indexEnabled    = js.value("indexEnabled", base.indexEnabled);
-            st.indexPosX       = js.value("indexPosX", base.indexPosX);
-            st.indexPosY       = js.value("indexPosY", base.indexPosY);
-            st.indexWidth      = js.value("indexWidth", base.indexWidth);
-            st.indexHeight     = js.value("indexHeight", base.indexHeight);
-            st.indexSize       = js.value("indexSize", base.indexSize);
-            st.indexAlign      = js.value("indexAlign", base.indexAlign);
-            st.indexFontFamIdx = js.value("indexFontFamIdx", base.indexFontFamIdx);
-            st.indexFontName   = js.value("indexFontName", base.indexFontName);
-            st.indexFontWtIdx  = js.value("indexFontWtIdx", base.indexFontWtIdx);
-            st.indexColorR     = static_cast<uint8_t>(js.value("indexColorR", static_cast<int>(base.indexColorR)));
-            st.indexColorG     = static_cast<uint8_t>(js.value("indexColorG", static_cast<int>(base.indexColorG)));
-            st.indexColorB     = static_cast<uint8_t>(js.value("indexColorB", static_cast<int>(base.indexColorB)));
-            st.indexShadow     = js.value("indexShadow", base.indexShadow);
-            st.indexOutline    = js.value("indexOutline", base.indexOutline);
-            st.indexGlow       = js.value("indexGlow", base.indexGlow);
-            st.indexBoxBg      = js.value("indexBoxBg", base.indexBoxBg);
-            st.indexUppercase  = js.value("indexUppercase", base.indexUppercase);
-            st.textAlign       = js.value("textAlign", base.textAlign);
-            st.textValign      = js.value("textValign", base.textValign);
-            st.colorR          = static_cast<uint8_t>(js.value("colorR", static_cast<int>(base.colorR)));
-            st.colorG          = static_cast<uint8_t>(js.value("colorG", static_cast<int>(base.colorG)));
-            st.colorB          = static_cast<uint8_t>(js.value("colorB", static_cast<int>(base.colorB)));
-            st.fontFamIdx      = js.value("fontFamIdx", base.fontFamIdx);
-            st.fontName        = js.value("fontName", base.fontName);
-            st.fontWtIdx       = js.value("fontWtIdx", base.fontWtIdx);
-            st.shadow          = js.value("shadow", base.shadow);
-            st.outline         = js.value("outline", base.outline);
-            st.glow            = js.value("glow", base.glow);
-            st.neon            = js.value("neon", base.neon);
-            st.text3d          = js.value("text3d", base.text3d);
-            st.underline       = js.value("underline", base.underline);
-            st.uppercase       = js.value("uppercase", base.uppercase);
-            st.boxBg           = js.value("boxBg", base.boxBg);
-            st.textFitMode     = std::clamp(js.value("textFitMode", base.textFitMode), 0, 2);
-            return st;
-        };
-
         if (j.contains("savedStyles") && j["savedStyles"].is_array()) {
-            m_SavedStyles.clear();
-            SavedTextStyle defaults;
-            for (const auto& js : j["savedStyles"]) {
-                SavedTextStyle st = parseStyleJson(js, defaults);
-                if (!st.name.empty()) m_SavedStyles.push_back(st);
-            }
+            m_StyleStore.fromJson(j["savedStyles"]);
         }
         int colIdx = j.value("textColorIdx", 0);
         m_Main->set_text_color_idx(colIdx);
         m_Main->set_text_color(TextColorFromIndex(colIdx));
 
-        SavedTextStyle globalFallback = CaptureCurrentStyleFromUI("");
-        for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
-            m_Screens[i].textStyle = globalFallback;
-            if (i == 2) m_Screens[i].textStyle.textSize = 40.0f; // Stage classic default
-            m_Screens[i].assignedStyleIdx = -1;
-            m_Screens[i].useOwnStyle      = false;
-        }
-        if (j.contains("screenStyles") && j["screenStyles"].is_array()) {
-            const auto& arr = j["screenStyles"];
-            for (int i = 0; i < static_cast<int>(arr.size()); ++i) {
-                const auto& item = arr[i];
-                if (i >= static_cast<int>(m_Screens.size())) {
-                    ScreenOutputState extra;
-                    extra.id           = i;
-                    extra.name         = item.value("name", "Sala " + std::to_string(i));
-                    extra.roleBadge    = "SALA INDEPENDIENTE";
-                    extra.isCustomRoom = true;
-                    extra.textStyle    = globalFallback;
-                    extra.useOwnStyle  = false;
-                    m_Screens.push_back(std::move(extra));
-                }
-                if (item.contains("style") && item["style"].is_object()) {
-                    m_Screens[i].textStyle = parseStyleJson(item["style"], m_Screens[i].textStyle);
-                }
-                int aIdx = item.value("assignedStyleIdx", -1);
-                if (aIdx >= 0 && aIdx < static_cast<int>(m_SavedStyles.size())) {
-                    m_Screens[i].assignedStyleIdx = aIdx;
-                } else {
-                    m_Screens[i].assignedStyleIdx = -1;
-                }
-                if (i > 0) {
-                    if (item.contains("useOwnStyle")) {
-                        m_Screens[i].useOwnStyle = item.value("useOwnStyle", false);
-                    } else {
-                        m_Screens[i].useOwnStyle = (m_Screens[i].assignedStyleIdx != m_Screens[0].assignedStyleIdx);
-                    }
-                }
-            }
-        }
+        LoadScreenStylesFromJson(j);
         m_StyleTargetMode = std::clamp(j.value("styleTargetMode", 0), 0, static_cast<int>(m_Screens.size()));
         m_Main->set_style_target_mode(m_StyleTargetMode);
         m_Main->set_style_target_label(slint::SharedString(GetStyleTargetShortLabel(m_StyleTargetMode)));
@@ -6495,24 +6272,9 @@ void SlintApp::SavePersistedState() {
     j["tilesLayout"]     = m_Main->get_tiles_layout();
     j["textBoxBg"]       = m_Main->get_text_box_bg();
 
-    nlohmann::json stylesArr = nlohmann::json::array();
-    for (const auto& st : m_SavedStyles) {
-        stylesArr.push_back(SavedStyleToJson(st));
-    }
-    j["savedStyles"]     = stylesArr;
+    j["savedStyles"]     = m_StyleStore.toJson();
     j["styleTargetMode"] = m_StyleTargetMode;
-
-    nlohmann::json scrStylesArr = nlohmann::json::array();
-    for (const auto& sc : m_Screens) {
-        scrStylesArr.push_back({
-            {"id", sc.id},
-            {"name", sc.name},
-            {"assignedStyleIdx", sc.assignedStyleIdx},
-            {"useOwnStyle", sc.useOwnStyle},
-            {"style", SavedStyleToJson(sc.textStyle)}
-        });
-    }
-    j["screenStyles"]    = scrStylesArr;
+    SaveScreenStylesToJson(j);
     j["textColorIdx"]    = m_Main->get_text_color_idx();
     j["fullscreen"]                  = m_Main->get_fullscreen_output();
     j["stageFullscreen"]             = m_Main->get_stage_fullscreen();
@@ -6734,12 +6496,12 @@ void SlintApp::OnTick() {
             m_AlertTickerPos += 0.0042f * fpsScale;
             if (m_AlertTickerPos > 1.0f) m_AlertTickerPos = 0.0f;
             m_Main->set_alert_ticker_pos(m_AlertTickerPos);
-            if (!m_AudienceFrozen) m_Projector->set_alert_ticker_pos(m_AlertTickerPos);
+            if (!AudienceFrozen()) m_Projector->set_alert_ticker_pos(m_AlertTickerPos);
         } else if (anim == 3) {
             m_AlertPulsePhase += 0.14f * fpsScale;
             float alpha = 0.72f + 0.28f * std::sin(m_AlertPulsePhase);
             m_Main->set_alert_pulse_alpha(alpha);
-            if (!m_AudienceFrozen) m_Projector->set_alert_pulse_alpha(alpha);
+            if (!AudienceFrozen()) m_Projector->set_alert_pulse_alpha(alpha);
         }
     }
 
@@ -6885,8 +6647,8 @@ void SlintApp::OnTick() {
         if (m_ActiveTab == 15 && !m_EditingOverlay.elements.empty()) {
             RefreshOvClockRows();   // solo relojes: reconstruir el modelo cada segundo rompía el arrastre
         }
-        if (m_InspectedScreenIdx >= 0 && m_InspectedScreenIdx < static_cast<int>(m_Screens.size()) &&
-            m_Screens[m_InspectedScreenIdx].hasCustomOverlay) {
+        if (InspectedScreenIdx() >= 0 && InspectedScreenIdx() < static_cast<int>(m_Screens.size()) &&
+            m_Screens[InspectedScreenIdx()].hasCustomOverlay) {
             RefreshActiveLayersModel();
         }
         if (m_ActiveTab == 14) {
@@ -7581,7 +7343,7 @@ void SlintApp::ProjectBibleVerses(int bookIdx, int chapter, const std::vector<in
     m_BibleSelCursor = present.back();
 
     // Presupuesto de caracteres por diapositiva (misma estimación que el auto-corte).
-    const SavedTextStyle st = !m_Screens.empty() ? m_Screens[0].textStyle : SavedTextStyle{};
+    const SavedTextStyle st = !m_Screens.empty() ? StyleOf(0) : SavedTextStyle{};
     const float boxW = std::clamp(st.lyricsWidth, 0.15f, 1.0f) * 1280.0f;
     const float boxH = std::clamp(st.lyricsHeight, 0.08f, 1.0f) * 720.0f;
     const float fSz  = std::max(14.0f, st.textSize);
@@ -8362,7 +8124,7 @@ void SlintApp::ProjectSelectedMedia() {
             m_Screens[i].bgPath     = entry.path;
             m_Screens[i].bgIsStatic = false;
             m_Screens[i].bgIsVideo  = entry.isVideo;
-            if (i > 0 && i != m_InspectedScreenIdx) m_Screens[i].bgImage = slint::Image();
+            if (i > 0 && i != InspectedScreenIdx()) m_Screens[i].bgImage = slint::Image();
             m_Screens[i].hasBgThumb = hasThumb;
             if (hasThumb) m_Screens[i].bgThumb = thumb;
         }
@@ -8496,7 +8258,7 @@ void SlintApp::PlayVideoQueueIndex(int idx) {
             m_Screens[i].bgPath     = item.path;
             m_Screens[i].bgIsStatic = false;
             m_Screens[i].bgIsVideo  = true;
-            if (i > 0 && i != m_InspectedScreenIdx) m_Screens[i].bgImage = slint::Image();
+            if (i > 0 && i != InspectedScreenIdx()) m_Screens[i].bgImage = slint::Image();
             m_Screens[i].hasBgThumb = hasThumb;
             if (hasThumb) m_Screens[i].bgThumb = thumb;
         }
@@ -8559,7 +8321,7 @@ void SlintApp::LoadBibleChapter(int bookIdx, int chapterOneBased) {
 
     m_SlidesModel->clear();
     m_Main->set_active_slide_index(-1);
-    const SavedTextStyle activeSt = !m_Screens.empty() ? m_Screens[0].textStyle : SavedTextStyle{};
+    const SavedTextStyle activeSt = !m_Screens.empty() ? StyleOf(0) : SavedTextStyle{};
     const bool autoSplit = (activeSt.textFitMode == 2);
 
     auto splitVerseToBox = [&activeSt](const std::string& text) -> std::vector<std::string> {
@@ -9841,7 +9603,7 @@ void SlintApp::SelectDockBackground(int index) {
             m_Screens[i].bgPath     = entry.path;
             m_Screens[i].bgIsStatic = false;
             m_Screens[i].bgIsVideo  = true;
-            if (i > 0 && i != m_InspectedScreenIdx) m_Screens[i].bgImage = slint::Image();
+            if (i > 0 && i != InspectedScreenIdx()) m_Screens[i].bgImage = slint::Image();
             m_Screens[i].hasBgThumb = hasThumb;
             if (hasThumb) m_Screens[i].bgThumb = thumb;
         }
@@ -10222,7 +9984,7 @@ void SlintApp::OpenEditOverlayEditor(int layerIndex) {
 }
 
 void SlintApp::OpenEditActiveScreenOverlay() {
-    int idx = std::clamp(m_InspectedScreenIdx, 0, static_cast<int>(m_Screens.size()) - 1);
+    int idx = std::clamp(InspectedScreenIdx(), 0, static_cast<int>(m_Screens.size()) - 1);
     const auto& sc = m_Screens[idx];
     if (sc.hasCustomOverlay) {
         m_EditingOverlayIdx = -1;
@@ -10265,25 +10027,17 @@ void SlintApp::SyncOverlayTimerToAll(const CustomOverlayConfig& src) {
 }
 
 void SlintApp::ApplyOverlayConfigToTargets(const CustomOverlayConfig& cfg, int explicitTargetMode) {
-    int prevTarget = m_OutputTargetMode;
     if (explicitTargetMode >= 0) {
-        m_OutputTargetMode = explicitTargetMode;
-        m_Main->set_output_target_mode(m_OutputTargetMode);
-        if (m_OutputTargetMode >= 1 && (m_OutputTargetMode - 1) < static_cast<int>(m_Screens.size())) {
-            m_InspectedScreenIdx = m_OutputTargetMode - 1;
-            m_Main->set_inspected_screen_idx(m_InspectedScreenIdx);
-        }
+        m_Registry.setTargetFromLegacyMode(explicitTargetMode);
+        m_Main->set_output_target_mode(OutputTargetMode());
+        if (explicitTargetMode >= 1) m_Main->set_inspected_screen_idx(InspectedScreenIdx());
     }
     for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
         if (!IsScreenTargeted(i)) continue;
         m_Screens[i].customOverlay    = cfg;
         m_Screens[i].hasCustomOverlay = true;
     }
-    if (explicitTargetMode >= 0) {
-        // Keep user's selected explicit target visible in monitor
-    } else {
-        m_OutputTargetMode = prevTarget;
-    }
+    // Con destino explícito se conserva visible en el monitor; sin él el destino no cambió.
     RefreshOverlayQueueModel();
     RefreshOverlayLayers();
     SyncClockOverlay();
@@ -10425,7 +10179,7 @@ void SlintApp::RefreshOverlayLayers() {
     m_OverlayLayerEntries.clear();
     m_OverlayLayersModel->clear();
 
-    int refScr = (m_InspectedScreenIdx >= 0 && m_InspectedScreenIdx < static_cast<int>(m_Screens.size())) ? m_InspectedScreenIdx : 0;
+    int refScr = (InspectedScreenIdx() >= 0 && InspectedScreenIdx() < static_cast<int>(m_Screens.size())) ? InspectedScreenIdx() : 0;
     const bool covLive = !m_Screens.empty() && m_Screens[refScr].hasCustomOverlay;
     const std::string activeCovPath = covLive ? m_Screens[refScr].customOverlay.path : "";
     const std::string activeCovName = covLive ? m_Screens[refScr].customOverlay.name : "";
@@ -10507,7 +10261,7 @@ void SlintApp::SelectOverlayLayer(int index) {
     if (OutputLockBlocks()) return;
     if (index < 0 || index >= static_cast<int>(m_OverlayLayerEntries.size())) return;
     const auto& entry = m_OverlayLayerEntries[index];
-    int refScr = (m_InspectedScreenIdx >= 0 && m_InspectedScreenIdx < static_cast<int>(m_Screens.size())) ? m_InspectedScreenIdx : 0;
+    int refScr = (InspectedScreenIdx() >= 0 && InspectedScreenIdx() < static_cast<int>(m_Screens.size())) ? InspectedScreenIdx() : 0;
 
     if (entry.isCustomOverlay) {
         if (entry.customOverlayIdx < 0 || entry.customOverlayIdx >= static_cast<int>(m_CustomOverlays.size())) return;
@@ -13540,7 +13294,7 @@ void SlintApp::RefreshDebugInfo() {
        << "  |  Escalado: " << kScaleNames[std::clamp(m_BgScaleMode, 0, 2)]
        << "  |  24→60 FPS: " << (m_SmoothMotion60 ? "ON" : "OFF") << "\n"
        << "Público: " << (m_ProjectorVisible ? "ACTIVO" : "OFF") << "  |  "
-       << "Freeze: " << (m_AudienceFrozen ? "CONGELADO" : "NO")
+       << "Freeze: " << (AudienceFrozen() ? "CONGELADO" : "NO")
        << "  |  Modo Ultra-Ligero: " << (m_Main->get_performance_mode() ? "ON" : "OFF") << "\n"
        << "Video LAN (8080): " << (IsLanRunning() ? m_LanServer->GetBaseURL() : "OFF")
        << "  |  Chat LAN (8082): " << (m_ChatServer.IsRunning() ? "ON" : "OFF")
@@ -13612,39 +13366,14 @@ void SlintApp::OpenFirewallPortsAsync() {
 
 // ── Multi-Screen / Multi-Room Matrix & Photoshop-Style Real Active Layers ────
 void SlintApp::InitMultiScreens() {
+    // Registro nuevo: Público(0), LAN(1), Stage(2, letra 40) + la sala por defecto "Sala 2 / Lobby".
+    m_Registry = proyecthor::core::ScreenRegistry();
+    m_Registry.createRoom("Sala 2 / Lobby");
+    m_Registry.setTargetAll();
+    m_Registry.inspect(proyecthor::core::toInt(proyecthor::core::ScreenId::Public));
     m_Screens.clear();
+    SyncScreensToRegistry();
 
-    ScreenOutputState pub;
-    pub.id           = 0;
-    pub.name         = "Público Principal";
-    pub.roleBadge    = "HDMI / VENTANA";
-    pub.isCustomRoom = false;
-    m_Screens.push_back(std::move(pub));
-
-    ScreenOutputState lan;
-    lan.id           = 1;
-    lan.name         = "LAN / Smart TV (8080)";
-    lan.roleBadge    = "RED WI-FI / LAN";
-    lan.isCustomRoom = false;
-    m_Screens.push_back(std::move(lan));
-
-    ScreenOutputState stg;
-    stg.id                 = 2;
-    stg.name               = "Stage / Escenario";
-    stg.roleBadge          = "MONITOR ESCENARIO";
-    stg.isCustomRoom       = false;
-    stg.textStyle.textSize = 40.0f;
-    m_Screens.push_back(std::move(stg));
-
-    ScreenOutputState room2;
-    room2.id           = 3;
-    room2.name         = "Sala 2 / Lobby";
-    room2.roleBadge    = "SALA INDEPENDIENTE";
-    room2.isCustomRoom = true;
-    m_Screens.push_back(std::move(room2));
-
-    m_OutputTargetMode   = 0;
-    m_InspectedScreenIdx = 0;
     m_StyleTargetMode    = 0;
     m_Main->set_output_target_mode(0);
     m_Main->set_inspected_screen_idx(0);
@@ -13840,13 +13569,12 @@ void SlintApp::PlacementStep(bool stage, bool wantFullscreen, uint64_t gen, int 
 
 bool SlintApp::IsScreenTargeted(int screenIdx) const {
     if (screenIdx < 0 || screenIdx >= static_cast<int>(m_Screens.size())) return false;
-    if (m_OutputTargetMode == 0) return true; // 0 = Todas las pantallas
-    return screenIdx == (m_OutputTargetMode - 1);
+    return m_Registry.isTargeted(m_Registry.idAt(screenIdx)); // la decisión de destino es del registro
 }
 
 std::string SlintApp::GetActiveClockOverlayString() const {
     if (!m_Screens.empty()) {
-        int idx = std::clamp(m_InspectedScreenIdx, 0, static_cast<int>(m_Screens.size()) - 1);
+        int idx = std::clamp(InspectedScreenIdx(), 0, static_cast<int>(m_Screens.size()) - 1);
         if (m_Screens[idx].hasCustomOverlay && m_Screens[idx].customOverlay.showClock) {
             return FormatOverlayClockText(m_Screens[idx].customOverlay);
         }
@@ -13872,7 +13600,7 @@ void SlintApp::SyncClockOverlay() {
         m_Main->set_ov_ed_clock_preview(slint::SharedString(FormatOverlayClockText(m_EditingOverlay)));
     }
 
-    if (!m_Screens.empty() && !m_AudienceFrozen) {
+    if (!m_Screens.empty() && !AudienceFrozen()) {
         const auto& pub = m_Screens[0];
         m_Projector->set_show_custom_overlay(pub.hasCustomOverlay);
         m_Projector->set_ov_show_clock(pub.customOverlay.showClock);
@@ -13884,8 +13612,8 @@ void SlintApp::SyncClockOverlay() {
         bool showStgTimer = stg.hasCustomOverlay && stg.customOverlay.showClock;
         m_Stage->set_timer_text(showStgTimer ? slint::SharedString(FormatOverlayClockText(stg.customOverlay)) : "");
     }
-    if (m_InspectedScreenIdx >= 0 && m_InspectedScreenIdx < static_cast<int>(m_Screens.size())) {
-        const auto& insp = m_Screens[m_InspectedScreenIdx];
+    if (InspectedScreenIdx() >= 0 && InspectedScreenIdx() < static_cast<int>(m_Screens.size())) {
+        const auto& insp = m_Screens[InspectedScreenIdx()];
         std::string clk = FormatOverlayClockText(insp.customOverlay);
         m_Main->set_preview_ov_clock_text(slint::SharedString(clk));
         m_Main->set_preview_clock_text(slint::SharedString(clk));
@@ -13908,7 +13636,7 @@ void SlintApp::SyncLanFromScreenState() {
     }
 
     static const int kFontWeights[] = { 400, 700, 900 };
-    const auto& st = lan.textStyle;
+    const auto& st = StyleOf(lan);
     std::string resolvedFont = ResolveStyleFontName(st, false);
     if (resolvedFont.empty()) resolvedFont = "Predeterminada";
     std::string fontPath = ResolveFontFilePath(resolvedFont);
@@ -13998,10 +13726,11 @@ void SlintApp::SyncLanFromScreenState() {
 void SlintApp::SyncLanStyleProperties() {
     if (m_Screens.size() <= 1) return;
     const auto& lan = m_Screens[1];
-    std::string stName = lan.textStyle.name.empty() ? "Predeterminado" : lan.textStyle.name;
-    std::string summary = stName + " · " + std::to_string(static_cast<int>(lan.textStyle.textSize)) + "px";
-    m_Main->set_lan_own_style(lan.useOwnStyle);
-    m_Main->set_lan_assigned_style_idx(lan.assignedStyleIdx);
+    const auto& lanSt = StyleOf(lan);
+    std::string stName = lanSt.name.empty() ? "Predeterminado" : lanSt.name;
+    std::string summary = stName + " · " + std::to_string(static_cast<int>(lanSt.textSize)) + "px";
+    m_Main->set_lan_own_style(ScreenLogic(lan).ownStyle);
+    m_Main->set_lan_assigned_style_idx(AssignedStyleIdx(1));
     m_Main->set_lan_style_summary(slint::SharedString(summary));
 }
 
@@ -14030,7 +13759,7 @@ void SlintApp::UpdateLiveOutputGeometry() {
         h = static_cast<float>(sz.height) / sf;
         return true;
     };
-    const int idx = m_InspectedScreenIdx;
+    const int idx = InspectedScreenIdx();
     bool ok = false;
     if (idx == 2)      ok = fromWindow(m_Stage->window());
     else if (idx != 1) ok = fromWindow(m_Projector->window());
@@ -14058,15 +13787,15 @@ void SlintApp::UpdateLiveOutputGeometry() {
 void SlintApp::SyncInspectedScreenToPreview() {
     UpdateLiveOutputGeometry();
     if (m_Screens.empty()) return;
-    int idx = std::clamp(m_InspectedScreenIdx, 0, static_cast<int>(m_Screens.size()) - 1);
+    int idx = std::clamp(InspectedScreenIdx(), 0, static_cast<int>(m_Screens.size()) - 1);
     const auto& sc = m_Screens[idx];
-    const auto& st = sc.textStyle;
+    const auto& st = StyleOf(sc);
     static const int kFontWeights[] = { 400, 700, 900 };
 
     std::string shortName = (idx == 0) ? "Público"
                           : (idx == 1) ? "LAN (8080)"
                           : (idx == 2) ? "Stage"
-                          : sc.name;
+                          : ScreenLogic(sc).name;
     m_Main->set_inspected_screen_name(slint::SharedString(shortName));
     m_Main->set_live_is_bible(sc.isBible);
     m_Main->set_live_text(slint::SharedString(sc.displayText));
@@ -14074,7 +13803,7 @@ void SlintApp::SyncInspectedScreenToPreview() {
 
     std::string styleLabel = st.name.empty() ? "Predeterminado" : st.name;
     m_Main->set_preview_style_name(slint::SharedString(styleLabel));
-    m_Main->set_preview_own_style(sc.id > 0 && sc.useOwnStyle);
+    m_Main->set_preview_own_style(sc.id > 0 && ScreenLogic(sc).ownStyle);
     m_Main->set_preview_text_size(st.textSize);
     m_Main->set_preview_text_align(st.textAlign);
     m_Main->set_preview_text_valign(st.textValign);
@@ -14156,9 +13885,9 @@ void SlintApp::SyncScreenOutputs() {
     if (m_Screens.empty()) return;
 
     // 1. Screen 0 -> ProjectorWindow (Público Principal)
-    if (!m_AudienceFrozen) {
+    if (!AudienceFrozen()) {
         const auto& pub = m_Screens[0];
-        ApplyStyleToProjector(pub.textStyle);
+        ApplyStyleToProjector(StyleOf(pub));
         m_Projector->set_live_is_bible(pub.isBible);
         m_Projector->set_live_text(slint::SharedString(pub.displayText));
         m_Projector->set_live_ref(slint::SharedString(pub.displayRef));
@@ -14204,7 +13933,7 @@ void SlintApp::SyncScreenOutputs() {
     if (m_Screens.size() > 2) {
         static const int kFontWeights[] = { 400, 700, 900 };
         const auto& stg = m_Screens[2];
-        const auto& st  = stg.textStyle;
+        const auto& st  = StyleOf(stg);
         m_Stage->set_live_text(slint::SharedString(stg.displayText));
         m_Stage->set_live_ref(slint::SharedString(stg.displayRef));
         m_Stage->set_stage_alert(slint::SharedString(stg.alertText));
@@ -14227,7 +13956,7 @@ void SlintApp::SyncScreenOutputs() {
 void SlintApp::RefreshActiveLayersModel() {
     m_ActiveLayersModel->clear();
     if (m_Screens.empty()) return;
-    int idx = std::clamp(m_InspectedScreenIdx, 0, static_cast<int>(m_Screens.size()) - 1);
+    int idx = std::clamp(InspectedScreenIdx(), 0, static_cast<int>(m_Screens.size()) - 1);
     const auto& sc = m_Screens[idx];
 
     auto singleLine = [](const std::string& s) {
@@ -14254,7 +13983,7 @@ void SlintApp::RefreshActiveLayersModel() {
         if (!clk.empty()) lbl += ": " + clk;
         else if (!sc.customOverlay.titleText.empty()) lbl += " — " + sc.customOverlay.titleText;
         item.title    = slint::SharedString(lbl);
-        item.subtitle = slint::SharedString("Overlay Personalizado • " + sc.name);
+        item.subtitle = slint::SharedString("Overlay Personalizado • " + ScreenLogic(sc).name);
         item.accent   = slint::Color::from_rgb_uint8(56, 189, 248);
         item.has_thumbnail = false;
         m_ActiveLayersModel->push_back(item);
@@ -14266,7 +13995,7 @@ void SlintApp::RefreshActiveLayersModel() {
         item.id       = "alert";
         item.kind     = "AVISO";
         item.title    = slint::SharedString(singleLine(sc.alertText));
-        item.subtitle = slint::SharedString("Letrero en Pantalla • " + sc.name);
+        item.subtitle = slint::SharedString("Letrero en Pantalla • " + ScreenLogic(sc).name);
         item.accent   = slint::Color::from_rgb_uint8(244, 63, 94);
         item.has_thumbnail = false;
         m_ActiveLayersModel->push_back(item);
@@ -14279,7 +14008,7 @@ void SlintApp::RefreshActiveLayersModel() {
         item.kind     = "OVERLAY";
         item.title    = slint::SharedString(sc.overlayName);
         item.subtitle = slint::SharedString(std::string("Gráfico PNG Transparente • ") +
-                            (sc.overlayAboveText ? "encima de letras • " : "debajo de letras • ") + sc.name);
+                            (sc.overlayAboveText ? "encima de letras • " : "debajo de letras • ") + ScreenLogic(sc).name);
         item.accent   = slint::Color::from_rgb_uint8(45, 212, 191);
         item.has_thumbnail = true;
         item.thumbnail     = sc.hasOverlayThumb ? sc.overlayThumb : sc.overlayImage;
@@ -14295,7 +14024,7 @@ void SlintApp::RefreshActiveLayersModel() {
         item.id       = "text";
         item.kind     = slint::SharedString(sc.isBible ? "BIBLIA" : "LETRAS");
         item.title    = slint::SharedString(singleLine(sc.displayText));
-        item.subtitle = slint::SharedString(sc.displayRef.empty() ? ("Texto proyectado • " + sc.name) : (sc.displayRef + " • " + sc.name));
+        item.subtitle = slint::SharedString(sc.displayRef.empty() ? ("Texto proyectado • " + ScreenLogic(sc).name) : (sc.displayRef + " • " + ScreenLogic(sc).name));
         item.accent   = slint::Color::from_rgb_uint8(34, 197, 94);
         item.has_thumbnail = false;
         // Si hay overlay PNG, el texto puede subir (por encima del PNG) o bajar (por debajo)
@@ -14310,7 +14039,7 @@ void SlintApp::RefreshActiveLayersModel() {
         item.id       = "bg";
         item.kind     = slint::SharedString(sc.bgIsVideo ? "VIDEO" : (sc.bgIsStatic ? "IMAGEN" : "COLOR"));
         item.title    = slint::SharedString(sc.bgName);
-        item.subtitle = slint::SharedString((sc.bgIsVideo ? "Fondo Video en Vivo • " : "Fondo Activo • ") + sc.name);
+        item.subtitle = slint::SharedString((sc.bgIsVideo ? "Fondo Video en Vivo • " : "Fondo Activo • ") + ScreenLogic(sc).name);
         item.accent   = slint::Color::from_rgb_uint8(245, 158, 11);
         item.has_thumbnail = sc.hasBgThumb || sc.hasBgImage;
         if (sc.hasBgThumb)      item.thumbnail = sc.bgThumb;
@@ -14338,20 +14067,20 @@ void SlintApp::RefreshScreenMatrixModel() {
 
     for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
         const auto& sc = m_Screens[i];
-        const auto& st = sc.textStyle;
+        const auto& st = StyleOf(sc);
         const auto& cov = sc.customOverlay;
         std::string clk = FormatOverlayClockText(cov);
         ScreenMatrixItem item;
         item.id             = i;
-        item.name           = slint::SharedString(sc.name);
-        item.role_badge     = slint::SharedString(sc.roleBadge);
+        item.name           = slint::SharedString(ScreenLogic(sc).name);
+        item.role_badge     = slint::SharedString(ScreenLogic(sc).roleBadge);
         item.is_live        = (i == 0) ? m_ProjectorVisible
                             : (i == 1) ? IsLanRunning()
                             : (i == 2) ? m_StageVisible
                             : (!sc.displayText.empty() || sc.hasBgImage || sc.hasCustomOverlay || sc.hasOverlayImage || !sc.alertText.empty());
         item.is_targeted    = IsScreenTargeted(i);
-        item.is_inspected   = (i == m_InspectedScreenIdx);
-        item.is_custom_room = sc.isCustomRoom;
+        item.is_inspected   = (i == InspectedScreenIdx());
+        item.is_custom_room = ScreenLogic(sc).isRoom();
         item.bg_color       = sc.bgSolidColor;
         item.has_bg_image   = sc.hasBgImage;
         if (sc.hasBgImage) item.bg_image = sc.bgImage;
@@ -14383,8 +14112,8 @@ void SlintApp::RefreshScreenMatrixModel() {
 
         std::string stName = st.name.empty() ? "Predeterminado" : st.name;
         item.style_name         = slint::SharedString(stName);
-        item.use_own_style      = sc.useOwnStyle;
-        item.assigned_style_idx = sc.assignedStyleIdx;
+        item.use_own_style      = ScreenLogic(sc).ownStyle;
+        item.assigned_style_idx = AssignedStyleIdx(i);
         item.text_size        = st.textSize;
         item.text_align       = st.textAlign;
         item.text_valign      = st.textValign;
@@ -14519,12 +14248,12 @@ void SlintApp::RemoveActiveLayer(const std::string& layerId) {
     }
     // If inspecting a specific screen (or targeting a specific screen), remove from that screen;
     // if in "Todas" mode and inspecting Público (0), remove from all screens.
-    if (m_OutputTargetMode == 0 && m_InspectedScreenIdx == 0) {
+    if (OutputTargetMode() == 0 && InspectedScreenIdx() == 0) {
         for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
             RemoveLayerOnScreen(i, layerId);
         }
     } else {
-        RemoveLayerOnScreen(m_InspectedScreenIdx, layerId);
+        RemoveLayerOnScreen(InspectedScreenIdx(), layerId);
     }
     SyncClockOverlay();
     SyncScreenOutputs();
@@ -14555,10 +14284,10 @@ void SlintApp::MoveActiveLayer(const std::string& layerId, int dir) {
         }
     };
 
-    if (m_OutputTargetMode == 0 && m_InspectedScreenIdx == 0) {
+    if (OutputTargetMode() == 0 && InspectedScreenIdx() == 0) {
         for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) applyTo(i);
     } else {
-        applyTo(m_InspectedScreenIdx);
+        applyTo(InspectedScreenIdx());
     }
     SyncScreenOutputs();
     RefreshActiveLayersModel();
@@ -14952,10 +14681,10 @@ void SlintApp::OvCanvasProject() {
             m_Screens[i].customOverlay    = m_EditingOverlay;
             m_Screens[i].hasCustomOverlay = !m_EditingOverlay.elements.empty();
         };
-        if (m_OutputTargetMode == 0) {
+        if (OutputTargetMode() == 0) {
             for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) applyTo(i);
         } else {
-            applyTo(m_OutputTargetMode - 1);
+            applyTo(OutputTargetMode() - 1);
         }
         SyncScreenOutputs();
         RefreshActiveLayersModel();
@@ -15013,7 +14742,7 @@ void SlintApp::ToggleLayerOnScreen(int screenIdx, const std::string& layerId) {
         } else {
             std::string inp = std::string(m_Main->get_alert_input());
             if (inp.empty() && !m_Screens[0].alertText.empty()) inp = m_Screens[0].alertText;
-            if (inp.empty()) inp = "Aviso en " + sc.name;
+            if (inp.empty()) inp = "Aviso en " + ScreenLogic(sc).name;
             sc.alertText = inp;
             m_HasActivePublicAlert = true;
             RequestFastTick();
@@ -15026,8 +14755,10 @@ void SlintApp::ToggleLayerOnScreen(int screenIdx, const std::string& layerId) {
 void SlintApp::SendCurrentSelectionToScreen(int screenIdx) {
     if (OutputLockBlocks()) return;
     if (screenIdx < 0 || screenIdx >= static_cast<int>(m_Screens.size())) return;
-    int prevTarget = m_OutputTargetMode;
-    m_OutputTargetMode = screenIdx + 1; // Route exclusively to screenIdx
+    const int prevTarget    = OutputTargetMode();
+    const int prevInspected = m_Registry.inspected();
+    m_Registry.setTargetScreen(ScreenIdAt(screenIdx)); // Route exclusively to screenIdx
+    m_Registry.inspect(prevInspected);                 // la inspección no cambia mientras se proyecta
 
     int curSlide = m_Main->get_active_slide_index();
     if ((m_ActiveTab == 0 || m_ActiveTab == 1) && curSlide >= 0 && curSlide < static_cast<int>(m_SlidesModel->row_count())) {
@@ -15040,9 +14771,9 @@ void SlintApp::SendCurrentSelectionToScreen(int screenIdx) {
         ClonePublicToScreen(screenIdx);
     }
 
-    m_OutputTargetMode = prevTarget;
-    m_InspectedScreenIdx = screenIdx;
-    m_Main->set_inspected_screen_idx(m_InspectedScreenIdx);
+    RestoreOutputTarget(prevTarget);
+    m_Registry.inspect(ScreenIdAt(screenIdx));
+    m_Main->set_inspected_screen_idx(InspectedScreenIdx());
     SyncScreenOutputs();
 }
 
@@ -15051,7 +14782,7 @@ void SlintApp::ClonePublicToScreen(int screenIdx) {
     const auto& pub = m_Screens[0];
     auto& dst       = m_Screens[screenIdx];
 
-    // Preserve dst's own textStyle / assignedStyleIdx and re-apply its uppercase rules
+    // Preserve dst's own style (en m_Registry) and re-apply its uppercase rules
     SetScreenLiveText(dst, pub.rawText, pub.rawRef, pub.isBible);
     dst.bgName          = pub.bgName;
     dst.bgPath          = pub.bgPath;
@@ -15094,55 +14825,65 @@ void SlintApp::ClearAllOnScreen(int screenIdx) {
 }
 
 void SlintApp::CreateExtraScreen(const std::string& rawName) {
-    std::string clean = rawName;
-    while (!clean.empty() && clean.front() == ' ') clean.erase(clean.begin());
-    while (!clean.empty() && clean.back() == ' ')  clean.pop_back();
-    if (clean.empty()) {
-        clean = "Sala " + std::to_string(m_Screens.size());
-    }
+    // El registro recorta/valida el nombre (único; vacío → "Sala N"), copia el estilo de Público (sin
+    // estilo propio), inspecciona la sala y la deja como destino único.
+    const int id = m_Registry.createRoom(rawName);
+    SyncScreensToRegistry();
+    const std::string finalName = ScreenLogic(ScreenIndexOf(id)).name;
 
-    ScreenOutputState room;
-    room.id           = static_cast<int>(m_Screens.size());
-    room.name         = clean;
-    room.roleBadge    = "SALA INDEPENDIENTE";
-    room.isCustomRoom = true;
-    if (!m_Screens.empty()) {
-        room.textStyle        = m_Screens[0].textStyle;
-        room.assignedStyleIdx = m_Screens[0].assignedStyleIdx;
-        room.useOwnStyle      = false;
-    }
-    m_Screens.push_back(std::move(room));
-
-    m_InspectedScreenIdx = static_cast<int>(m_Screens.size()) - 1;
-    m_OutputTargetMode   = m_InspectedScreenIdx + 1;
-    m_Main->set_inspected_screen_idx(m_InspectedScreenIdx);
-    m_Main->set_output_target_mode(m_OutputTargetMode);
+    m_Main->set_inspected_screen_idx(InspectedScreenIdx());
+    m_Main->set_output_target_mode(OutputTargetMode());
     SyncScreenOutputs();
     RefreshSavedStylesModel();
     SavePersistedState();
-    AppendDebugLog("Nueva sala creada: " + clean);
+    AppendDebugLog("Nueva sala creada: " + finalName);
 }
 
 void SlintApp::DeleteExtraScreen(int screenIdx) {
-    if (screenIdx < 3 || screenIdx >= static_cast<int>(m_Screens.size())) return;
-    m_Screens.erase(m_Screens.begin() + screenIdx);
-    for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
-        m_Screens[i].id = i;
-    }
-    if (m_InspectedScreenIdx >= static_cast<int>(m_Screens.size())) {
-        m_InspectedScreenIdx = 0;
-        m_Main->set_inspected_screen_idx(0);
-    }
-    if (m_OutputTargetMode > static_cast<int>(m_Screens.size())) {
-        m_OutputTargetMode = 0;
-        m_Main->set_output_target_mode(0);
-    }
+    // Solo salas (id >= 3). Si era la inspeccionada vuelve a Público; si era el destino, a "Todas".
+    if (!m_Registry.deleteRoom(ScreenIdAt(screenIdx))) return;
+    SyncScreensToRegistry();
+    // Los índices de las salas posteriores se desplazan: reenvía a la UI los códigos históricos.
+    m_Main->set_inspected_screen_idx(InspectedScreenIdx());
+    m_Main->set_output_target_mode(OutputTargetMode());
     if (m_StyleTargetMode > static_cast<int>(m_Screens.size())) {
         SelectStyleTarget(0);
     }
     SyncScreenOutputs();
     RefreshSavedStylesModel();
     SavePersistedState();
+}
+
+void SlintApp::SyncScreensToRegistry() {
+    // Reconstruye m_Screens en el orden del registro, conservando el estado de render de las salidas
+    // que ya existían (por id estable) y creando salidas vacías para las nuevas.
+    std::vector<ScreenOutputState> aligned;
+    aligned.reserve(m_Registry.size());
+    for (const auto& ls : m_Registry.screens()) {
+        auto it = std::find_if(m_Screens.begin(), m_Screens.end(),
+                               [&](const ScreenOutputState& o) { return o.id == ls.id; });
+        if (it != m_Screens.end()) {
+            aligned.push_back(std::move(*it));
+        } else {
+            ScreenOutputState fresh;
+            fresh.id = ls.id;
+            aligned.push_back(std::move(fresh));
+        }
+    }
+    m_Screens = std::move(aligned);
+}
+
+void SlintApp::RestoreOutputTarget(int legacyMode) {
+    // setTargetFromLegacyMode también inspecciona la pantalla: se conserva la inspección actual.
+    const int inspected = m_Registry.inspected();
+    m_Registry.setTargetFromLegacyMode(legacyMode);
+    m_Registry.inspect(inspected);
+}
+
+void SlintApp::RefreshScreenDisplay(ScreenOutputState& sc) {
+    const auto& st = StyleOf(sc);
+    if (!sc.rawText.empty()) sc.displayText = st.uppercase ? ToUpperUtf8(sc.rawText) : sc.rawText;
+    if (!sc.rawRef.empty())  sc.displayRef  = (sc.isBible && st.indexUppercase) ? ToUpperUtf8(sc.rawRef) : sc.rawRef;
 }
 
 // ═════════════════════════════════════════════════════════════════════════════

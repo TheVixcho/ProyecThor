@@ -30,6 +30,8 @@
 #include "BibleTypes.h"
 #include "BibleSearch.h"
 #include "domain/ServiceQueue.h"
+#include "domain/ScreenRegistry.h"
+#include "domain/StyleStore.h"
 #include <map>
 #include <functional>
 
@@ -80,50 +82,9 @@ private:
         int         textColorIdx = 0;
     };
 
-    struct SavedTextStyle {
-        std::string name;
-        float       textSize    = 60.0f;
-        float       marginH     = 64.0f;
-        float       lyricsPosX  = 0.5f;
-        float       lyricsPosY  = 0.5f;
-        float       lyricsWidth = 0.90f;
-        float       lyricsHeight = 0.55f;
-        bool        indexEnabled = true;
-        float       indexPosX   = 0.5f;
-        float       indexPosY   = 0.86f;
-        float       indexWidth  = 0.50f;
-        float       indexHeight = 0.14f;
-        float       indexSize   = 30.0f;
-        int         indexAlign  = 1;
-        int         indexFontFamIdx = 0;
-        std::string indexFontName;
-        int         indexFontWtIdx  = 1;
-        uint8_t     indexColorR = 251;
-        uint8_t     indexColorG = 191;
-        uint8_t     indexColorB = 36;
-        bool        indexShadow = true;
-        bool        indexOutline = false;
-        bool        indexGlow   = false;
-        bool        indexBoxBg  = true;
-        bool        indexUppercase = false;
-        int         textAlign   = 1;
-        int         textValign  = 1;
-        uint8_t     colorR      = 255;
-        uint8_t     colorG      = 255;
-        uint8_t     colorB      = 255;
-        int         fontFamIdx  = 0;
-        std::string fontName;
-        int         fontWtIdx   = 1;
-        bool        shadow      = true;
-        bool        outline     = false;
-        bool        glow        = false;
-        bool        neon        = false;
-        bool        text3d      = false;
-        bool        underline   = false;
-        bool        uppercase   = false;
-        bool        boxBg       = false;
-        int         textFitMode = 0; // 0=Normal, 1=Auto-Achicar, 2=Auto-Cortar en bloques
-    };
+    // Parámetros de estilo de texto: tipo del dominio (src/core/domain/TextStyle.h), sin Slint.
+    // El alias conserva los nombres usados en SlintApp; la lista de estilos guardados vive en m_StyleStore.
+    using SavedTextStyle = proyecthor::core::TextStyle;
 
     struct SongPlaylist {
         std::string              name;
@@ -187,10 +148,10 @@ private:
     };
 
     struct ScreenOutputState {
-        int         id = 0; // 0=Público, 1=LAN, 2=Stage, >=3=Sala Extra
-        std::string name;
-        std::string roleBadge;
-        bool        isCustomRoom = false;
+        // Solo PRESENTACIÓN/render. La lógica (existencia, nombre, rol, destino, inspección, estilo
+        // propio/asignado) vive en m_Registry (core::ScreenRegistry); `id` es el id ESTABLE del registro
+        // (0=Público, 1=LAN, 2=Stage, >=3=sala). Invariante: m_Screens[i].id == m_Registry.screens()[i].id.
+        int         id = 0;
 
         std::string rawText;
         std::string rawRef;
@@ -220,10 +181,6 @@ private:
         bool                hasCustomOverlay = false;
         CustomOverlayConfig customOverlay;
         std::string         alertText;
-
-        SavedTextStyle textStyle;
-        int            assignedStyleIdx = -1; // -1 = personalizado/predeterminado, >=0 = índice en m_SavedStyles
-        bool           useOwnStyle      = false; // true = estilo independiente (no sigue ni afecta a Público)
     };
 
     void InitAssetsAndSplash();
@@ -288,7 +245,6 @@ private:
     void SelectStyleTarget(int targetMode);
     void SetScreenOwnStyle(int screenIdx, bool enabled);
     void ApplyCustomStyleToScreen(int styleIdx, int screenIdx);
-    void ApplyStyleToScreen(int screenIdx, const SavedTextStyle& st, int styleIdx);
     void ApplyStyleToProjector(const SavedTextStyle& st);
     void SyncLanStyleProperties();
     void SetScreenLiveText(ScreenOutputState& sc, const std::string& rawText, const std::string& rawRef, bool isBible);
@@ -298,6 +254,9 @@ private:
     void RefreshSavedStylesModel();
     void LoadThemeFilesFromDisk();
     void SaveThemeFileToDisk(const SavedTextStyle& st);
+    // Lee/escribe los estilos de pantalla en settings_slint.json (formato histórico + "screenRegistry").
+    void LoadScreenStylesFromJson(const nlohmann::json& j);
+    void SaveScreenStylesToJson(nlohmann::json& j) const;
     SavedTextStyle CaptureCurrentStyleFromUI(const std::string& name) const;
     void ApplyStyleStructToUI(const SavedTextStyle& st);
 
@@ -420,6 +379,30 @@ private:
     // Multi-Screen / Multi-Room Matrix & Photoshop-Style Real Active Layers
     void InitMultiScreens();
     bool IsScreenTargeted(int screenIdx) const;
+
+    // ── Frontera índice ↔ id estable del registro (m_Screens se indexa por posición) ──
+    // Invariante: m_Screens y m_Registry.screens() tienen el MISMO orden y tamaño (SyncScreensToRegistry).
+    int  ScreenIdAt(int index) const { return m_Registry.idAt(index); }
+    int  ScreenIndexOf(int id) const { return m_Registry.indexOf(id); }
+    // Estado lógico de la pantalla en la posición `index` / de la salida `sc` (nunca nullptr si hay pantallas).
+    const proyecthor::core::ScreenState& ScreenLogic(int index) const { return m_Registry.screens()[static_cast<size_t>(index)]; }
+    const proyecthor::core::ScreenState& ScreenLogic(const ScreenOutputState& sc) const { return *m_Registry.find(sc.id); }
+    const SavedTextStyle& StyleOf(int index) const { return ScreenLogic(index).style; }
+    const SavedTextStyle& StyleOf(const ScreenOutputState& sc) const { return ScreenLogic(sc).style; }
+    SavedTextStyle&       StyleOfMut(int index) { return m_Registry.find(m_Registry.idAt(index))->style; }
+    // Índice del estilo guardado asignado a la pantalla (-1 = personalizado). Se calcula por NOMBRE.
+    int  AssignedStyleIdx(int screenIndex) const { return m_StyleStore.indexOf(ScreenLogic(screenIndex).styleName); }
+    bool UsesOwnStyle(int screenIndex) const { return ScreenLogic(screenIndex).ownStyle; }
+    // Destino y pantalla inspeccionada en los códigos históricos de la UI (modo 0=Todas, n=índice+1; índice).
+    int  OutputTargetMode() const { return m_Registry.legacyTargetMode(); }
+    int  InspectedScreenIdx() const { return m_Registry.indexOf(m_Registry.inspected()); }
+    // Recalcula displayText/displayRef de una salida tras cambiar su estilo.
+    void RefreshScreenDisplay(ScreenOutputState& sc);
+    // Alinea m_Screens con el registro (crea/borra/reordena salidas conservando las que ya existen).
+    void SyncScreensToRegistry();
+    // Vuelve a un destino anterior (modo histórico) SIN cambiar la pantalla inspeccionada.
+    void RestoreOutputTarget(int legacyMode);
+    bool AudienceFrozen() const { return m_Registry.isFrozen(proyecthor::core::toInt(proyecthor::core::ScreenId::Public)); }
     std::string GetActiveClockOverlayString() const;
     void SyncClockOverlay();
     void SyncScreenOutputs();
@@ -644,7 +627,7 @@ private:
 
     bool m_ProjectorVisible = false;
     bool m_StageVisible     = false;
-    bool m_AudienceFrozen   = false;
+    // Congelado de la ventana de audiencia: vive en m_Registry (frozen de Público), ver AudienceFrozen().
 
     // Monitores físicos detectados y pantallas elegidas para Público y Stage Display.
     std::vector<MonitorInfo> m_Monitors;
@@ -796,9 +779,11 @@ private:
     void ApplyMusicEffects();
     std::atomic<uint64_t>                  m_WaveExtractGen{0};
 
+    // Dominio: pantallas lógicas (ids estables, nombre, rol, destino, inspección, estilo) y estilos guardados.
+    proyecthor::core::ScreenRegistry m_Registry;
+    proyecthor::core::StyleStore     m_StyleStore;
+    // Presentación/render por pantalla (imágenes, thumbnails, buffers), alineado con m_Registry.screens().
     std::vector<ScreenOutputState> m_Screens;
-    int                            m_OutputTargetMode   = 0; // 0=Todas, 1=Solo Público, 2=Solo LAN, 3=Solo Stage, >=4=Sala
-    int                            m_InspectedScreenIdx = 0; // 0=Público, 1=LAN, 2=Stage, >=3=Sala
     int                            m_StyleTargetMode    = 0; // 0=Todas, 1=Público, 2=LAN, 3=Stage, >=4=Sala
 
     std::vector<std::string>       m_AllSystemFonts;
@@ -825,7 +810,6 @@ private:
     std::string                      m_OvUndoKey;
     std::chrono::steady_clock::time_point m_OvUndoTime{};
     bool                             m_OverlayEditorOpen  = false;
-    std::vector<SavedTextStyle>      m_SavedStyles;
     SavedTextStyle               m_StyleBeforeEdit;
     int                          m_EditingStyleIdx = -1; // -1 = new style
 
