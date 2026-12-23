@@ -8,6 +8,7 @@ import { StyledTextBlock, CustomOverlayView, OverlayCanvasView, OverlayElementIt
 import { AppleSettingsView, MonitorDisplayItem } from "settings_view.slint";
 import { ToolbarConfig } from "toolbar_types.slint";
 import { WelcomeWizard } from "welcome_wizard.slint";
+import { SongEditorPanel, LyricsResults, LyricsHitItem, SongBlockItem, SlideLook } from "song_editor.slint";
 import { ServiceDialog, ServiceFileItem } from "service_dialog.slint";
 import { OverlayEditorStage, OvNumField, OvSwatches } from "overlay_editor.slint";
 export { Theme } from "theme.slint";
@@ -57,6 +58,8 @@ export struct SlideItem {
     edited: bool,     // Biblia: versículo con corrección guardada
 }
 
+
+export { LyricsHitItem, SongBlockItem } from "song_editor.slint";
 
 export struct QueueItem {
     title: string,
@@ -696,6 +699,19 @@ export component MainWindow inherits Window {
     in-out property <int> clean-lines-per-slide: 0;   // 0 = Auto, 1..4
     in property <bool> editor-clean-can-undo: false;
     in property <string> editor-clean-result: "";
+    // Búsqueda de letras en internet y avance automático
+    in property <[LyricsHitItem]> lyrics-results: [];
+    in property <string> lyrics-search-status: "";
+    in-out property <bool> lyrics-results-open: false;
+    in property <bool> song-has-sync: false;
+    in property <bool> auto-lyrics: false;
+    in property <[SongBlockItem]> editor-blocks: [];
+    in property <string> editor-title-warning: "";
+    in property <int> editor-deleted-count: 0;
+    // Resultados de internet en el buscador de Canciones
+    in-out property <bool> search-online: false;
+    in property <[LyricsHitItem]> online-results: [];
+    in property <string> online-status: "";
 
     // Bible fullscreen state
     in property <string> current-bible-name: "Sin Biblia";
@@ -1408,6 +1424,18 @@ export component MainWindow inherits Window {
     callback edit-song-clicked();
     callback save-song-clicked(string, string, string);
     callback clean-song-text();
+    callback search-song-lyrics();
+    callback apply-lyrics-hit(int);
+    callback close-lyrics-results();
+    callback toggle-auto-lyrics();
+    callback refresh-editor-blocks();
+    callback song-block-edited(int, string);
+    callback song-block-action(int, int);
+    callback song-block-move(int, int);
+    callback song-block-restore();
+    callback song-title-edited();
+    callback search-online-changed();
+    callback open-online-song(int);
     callback undo-clean-song();
     callback song-clean-prefs-changed();
     callback cancel-song-editor();
@@ -2230,6 +2258,41 @@ export component MainWindow inherits Window {
                             edited(txt) => { root.search-changed(txt); }
                         }
 
+                        if root.active-tab == 0 : HorizontalLayout {
+                            spacing: Theme.space-xs;
+                            alignment: start;
+                            height: 20px;
+                            Rectangle {
+                                width: 16px;
+                                height: 16px;
+                                y: 2px;
+                                border-radius: 4px;
+                                background: root.search-online ? Theme.accent : Theme.bg-input;
+                                border-width: 1px;
+                                border-color: root.search-online ? Theme.accent : Theme.border-medium;
+                                if root.search-online : Image {
+                                    source: @image-url("icons/check.svg");
+                                    colorize: Theme.accent-fg;
+                                    width: 11px;
+                                    height: 11px;
+                                }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.search-online = !root.search-online; root.search-online-changed(); }
+                                }
+                            }
+                            Text {
+                                text: @tr("Mostrar resultados online");
+                                color: Theme.text-secondary;
+                                font-size: 11.5px;
+                                vertical-alignment: center;
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.search-online = !root.search-online; root.search-online-changed(); }
+                                }
+                            }
+                        }
+
                         // Orden y tipo (Canciones / Multimedia)
                         if (root.active-tab == 0 && !root.playlist-filter-active) || root.active-tab == 2 : HorizontalLayout {
                             spacing: Theme.space-xs;
@@ -2339,6 +2402,22 @@ export component MainWindow inherits Window {
                         }
 
                         Rectangle { height: 1px; background: Theme.border-subtle; }
+
+                        if root.active-tab == 0 && root.search-online && root.search-query != "" : VerticalLayout {
+                            spacing: Theme.space-xxs;
+                            SectionLabel { text: @tr("EN INTERNET"); height: 16px; }
+                            Text {
+                                text: root.online-status;
+                                color: Theme.text-muted;
+                                font-size: 11px;
+                                overflow: elide;
+                            }
+                            LyricsResults {
+                                height: min(5, root.online-results.length) * 42px;
+                                results: root.online-results;
+                                picked(i) => { root.open-online-song(i); }
+                            }
+                        }
 
                         // Estado vacío útil
                         if root.library-items.length == 0 : EmptyState {
@@ -3295,152 +3374,63 @@ export component MainWindow inherits Window {
                     spacing: root.active-tab == 7 ? 0px : 12px;
 
                     // ── Inline Song Editor (when active-tab == 0 && song-editor-open) ──
-                    if root.active-tab == 0 && root.song-editor-open : VerticalLayout {
-                        spacing: 10px;
+                    if root.active-tab == 0 && root.song-editor-open : SongEditorPanel {
                         vertical-stretch: 1;
-
-                        HorizontalLayout {
-                            alignment: space-between;
-                            Text {
-                                text: @tr("Editor de Canciones");
-                                color: Theme.text-primary;
-                                font-size: 16px;
-                                font-weight: 700;
-                                vertical-alignment: center;
-                            }
-                            HorizontalLayout {
-                                spacing: 6px;
-                                GlassButton {
-                                    label: @tr("Cancelar");
-                                    clicked => { root.cancel-song-editor(); }
-                                }
-                                GlassButton {
-                                    label: @tr("Guardar (.txt)");
-                                    icon: @image-url("icons/save.svg");
-                                    has-icon: true;
-                                    primary: true;
-                                    clicked => { root.save-song-clicked(root.editor-song-title, root.editor-song-author, root.editor-song-body); }
-                                }
-                            }
-                        }
-
-                        HorizontalLayout {
-                            spacing: 8px;
-                            LineEdit {
-                                horizontal-stretch: 2;
-                                placeholder-text: @tr("Título de la canción...");
-                                text <=> root.editor-song-title;
-                            }
-                            LineEdit {
-                                horizontal-stretch: 1;
-                                placeholder-text: @tr("Autor / Artista...");
-                                text <=> root.editor-song-author;
-                            }
-                        }
-
-                        // Herramientas de limpieza y formato de la letra.
-                        VerticalLayout {
-                            spacing: 6px;
-                            HorizontalLayout {
-                                spacing: 6px;
-                                alignment: start;
-                                Text {
-                                    text: @tr("Quitar:");
-                                    color: Theme.text-muted;
-                                    font-size: 11.5px;
-                                    vertical-alignment: center;
-                                }
-                                FilterChip {
-                                    label: @tr("Paréntesis ( )");
-                                    selected: root.clean-parens;
-                                    clicked => { root.clean-parens = !root.clean-parens; root.song-clean-prefs-changed(); }
-                                }
-                                FilterChip {
-                                    label: @tr("Corchetes [ ]");
-                                    selected: root.clean-brackets;
-                                    clicked => { root.clean-brackets = !root.clean-brackets; root.song-clean-prefs-changed(); }
-                                }
-                                FilterChip {
-                                    label: @tr("Marcas // || x2");
-                                    selected: root.clean-marks;
-                                    clicked => { root.clean-marks = !root.clean-marks; root.song-clean-prefs-changed(); }
-                                }
-                                FilterChip {
-                                    label: @tr("Viñetas y números");
-                                    selected: root.clean-bullets;
-                                    clicked => { root.clean-bullets = !root.clean-bullets; root.song-clean-prefs-changed(); }
-                                }
-                                FilterChip {
-                                    label: @tr("Etiquetas (Coro…)");
-                                    selected: root.clean-labels;
-                                    clicked => { root.clean-labels = !root.clean-labels; root.song-clean-prefs-changed(); }
-                                }
-                                Rectangle { }
-                            }
-                            HorizontalLayout {
-                                spacing: 6px;
-                                Text {
-                                    text: @tr("Líneas por diapositiva:");
-                                    color: Theme.text-muted;
-                                    font-size: 11.5px;
-                                    vertical-alignment: center;
-                                }
-                                FilterChip {
-                                    label: @tr("Auto");
-                                    selected: root.clean-lines-per-slide == 0;
-                                    clicked => { root.clean-lines-per-slide = 0; root.song-clean-prefs-changed(); }
-                                }
-                                FilterChip {
-                                    label: "1";
-                                    selected: root.clean-lines-per-slide == 1;
-                                    clicked => { root.clean-lines-per-slide = 1; root.song-clean-prefs-changed(); }
-                                }
-                                FilterChip {
-                                    label: "2";
-                                    selected: root.clean-lines-per-slide == 2;
-                                    clicked => { root.clean-lines-per-slide = 2; root.song-clean-prefs-changed(); }
-                                }
-                                FilterChip {
-                                    label: "3";
-                                    selected: root.clean-lines-per-slide == 3;
-                                    clicked => { root.clean-lines-per-slide = 3; root.song-clean-prefs-changed(); }
-                                }
-                                FilterChip {
-                                    label: "4";
-                                    selected: root.clean-lines-per-slide == 4;
-                                    clicked => { root.clean-lines-per-slide = 4; root.song-clean-prefs-changed(); }
-                                }
-                                Rectangle { horizontal-stretch: 1; }
-                                FilterChip {
-                                    label: @tr("Aplicar al importar .txt");
-                                    selected: root.clean-on-import;
-                                    clicked => { root.clean-on-import = !root.clean-on-import; root.song-clean-prefs-changed(); }
-                                }
-                                if root.editor-clean-can-undo && root.editor-song-body == root.editor-clean-result : GlassButton {
-                                    label: @tr("Deshacer");
-                                    icon: @image-url("icons/undo.svg");
-                                    has-icon: true;
-                                    clicked => { root.undo-clean-song(); }
-                                }
-                                GlassButton {
-                                    label: @tr("Limpiar y formatear");
-                                    icon: @image-url("icons/wand.svg");
-                                    has-icon: true;
-                                    clicked => { root.clean-song-text(); }
-                                }
-                            }
-                        }
-
-                        Text {
-                            text: @tr("Separa cada estrofa con una línea en blanco:");
-                            color: Theme.text-muted;
-                            font-size: 11.5px;
-                        }
-
-                        TextEdit {
-                            vertical-stretch: 1;
-                            text <=> root.editor-song-body;
-                        }
+                        song-title <=> root.editor-song-title;
+                        song-author <=> root.editor-song-author;
+                        song-body <=> root.editor-song-body;
+                        blocks: root.editor-blocks;
+                        title-warning: root.editor-title-warning;
+                        deleted-count: root.editor-deleted-count;
+                        backdrop: root.live-preview-image;
+                        look: {
+                            background: root.live-bg-solid-color,
+                            has-image: root.has-live-preview-image,
+                            scale-mode: root.bg-scale-mode,
+                            text-size: root.text-size,
+                            fit-mode: root.text-fit-mode,
+                            align: root.text-align,
+                            valign: root.text-valign,
+                            color: root.text-color,
+                            font-family: root.font-family-name,
+                            font-weight: root.font-weight-idx == 0 ? 400 : (root.font-weight-idx == 2 ? 900 : 700),
+                            shadow: root.text-shadow,
+                            outline: root.text-outline,
+                            glow: root.text-glow,
+                            neon: root.text-neon,
+                            three-d: root.text-3d,
+                            underline: root.text-underline,
+                            box-bg: root.text-box-bg,
+                            box-x: root.lyrics-pos-x,
+                            box-y: root.lyrics-pos-y,
+                            box-w: root.lyrics-width,
+                            box-h: root.lyrics-height,
+                        };
+                        block-move(a, b) => { root.song-block-move(a, b); }
+                        restore-block => { root.song-block-restore(); }
+                        title-edited => { root.song-title-edited(); }
+                        results: root.lyrics-results;
+                        search-status: root.lyrics-search-status;
+                        results-open: root.lyrics-results-open;
+                        clean-parens <=> root.clean-parens;
+                        clean-brackets <=> root.clean-brackets;
+                        clean-labels <=> root.clean-labels;
+                        clean-marks <=> root.clean-marks;
+                        clean-bullets <=> root.clean-bullets;
+                        clean-on-import <=> root.clean-on-import;
+                        clean-lines-per-slide <=> root.clean-lines-per-slide;
+                        can-undo: root.editor-clean-can-undo && root.editor-song-body == root.editor-clean-result;
+                        save => { root.save-song-clicked(root.editor-song-title, root.editor-song-author, root.editor-song-body); }
+                        cancel => { root.cancel-song-editor(); }
+                        search => { root.search-song-lyrics(); }
+                        apply-hit(i) => { root.apply-lyrics-hit(i); }
+                        close-results => { root.close-lyrics-results(); }
+                        clean => { root.clean-song-text(); }
+                        undo => { root.undo-clean-song(); }
+                        prefs-changed => { root.song-clean-prefs-changed(); }
+                        show-cards => { root.refresh-editor-blocks(); }
+                        block-edited(i, t) => { root.song-block-edited(i, t); }
+                        block-action(i, a) => { root.song-block-action(i, a); }
                     }
 
                     // ── Mode 1: BIBLIA — buscador de pasajes + buscador de palabras + lectura continua ──
@@ -4109,6 +4099,15 @@ export component MainWindow inherits Window {
                             HorizontalLayout {
                                 spacing: 6px;
                                 alignment: end;
+
+                                if root.active-tab == 0 && root.selected-library-index >= 0 && (root.song-has-sync || root.auto-lyrics) : VerticalLayout {
+                                    alignment: center;
+                                    FilterChip {
+                                        label: @tr("Avance automático");
+                                        selected: root.auto-lyrics;
+                                        clicked => { root.toggle-auto-lyrics(); }
+                                    }
+                                }
 
                                 // Destino real de lo que se proyecta (mismo ajuste que Proyección › Enviar a). Clic = cambiar.
                                 if root.selected-library-index >= 0 : Rectangle {

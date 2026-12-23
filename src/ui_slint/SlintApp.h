@@ -17,6 +17,7 @@
 
 #include "main_window.h"
 #include "SlintVideoPlayer.h"
+#include "core/domain/LyricsSync.h"
 #include "SlintWebEngine.h"
 #include "SlintMobileServer.h"
 #include "SlintBibleRemote.h"
@@ -914,6 +915,43 @@ private:
     std::string            m_LiveSongPath;
     int                    m_LiveSongIdx = -1;
     bool        StepLiveSong(int delta);   // true si se manejó con la canción en vivo
+    void        ShowLiveSongSlide(int index);
+
+    // ── Letras de internet (lrclib.net) y avance automático ──
+    void        SearchSongLyrics();
+    void        ApplyLyricsHit(int index);
+    void        FillEditorFromHit(const proyecthor::core::LyricsHit& hit);
+    void        FetchLyrics(const std::string& query,
+                            std::function<void(bool, std::vector<proyecthor::core::LyricsHit>)> done);
+    void        SearchOnlineSongs();
+    void        OpenOnlineSong(int index);
+    void        RefreshEditorBlocks();
+    void        UpdateEditorBlock(int index, const std::string& text);
+    void        EditorBlockAction(int index, int action);
+    std::vector<std::string> m_EditorBlocks;
+    std::vector<std::pair<int, std::string>> m_DeletedBlocks;   // para "Recuperar tarjeta"
+    void        ApplyEditorBlocks();     // bloques -> texto y modelo
+    void        MoveEditorBlock(int from, int to);
+    void        RestoreEditorBlock();
+    void        UpdateTitleWarning();
+    std::vector<proyecthor::core::LyricsHit> m_OnlineHits;
+    uint64_t    m_OnlineSearchGen = 0;
+    slint::Timer m_OnlineSearchTimer;
+    void        ResetLyricsSearch();
+    void        ToggleAutoLyrics();
+    void        StopAutoLyrics();
+    void        UpdateAutoLyrics();        // desde OnTick
+    std::vector<proyecthor::core::LyricsHit> m_LyricsHits;
+    uint64_t    m_LyricsSearchGen = 0;     // descarta respuestas viejas
+    std::string m_EditorLrc;               // tiempos del resultado elegido en el editor
+    double      m_EditorLrcSecs = 0;
+    bool        m_EditorLrcPicked = false; // false = conservar los ya guardados
+    std::vector<proyecthor::core::SlideCue> m_AutoTimeline;
+    std::vector<SlideItem> m_AutoSlides;
+    std::string m_AutoPath;
+    double      m_AutoLrcSecs = 0;
+    int         m_AutoSlide = -1;          // último aviso aplicado (un cambio manual dura hasta el siguiente)
+    bool        m_AutoLengthChecked = false;
     int         m_LoadedTab = -1;          // pestaña cargada por LoadTabData (para limpiar la búsqueda)
     slint::Timer m_VideoQueueImageTimer;   // avance de imágenes en la cola de vídeos
     void        AdvanceVideoQueue();

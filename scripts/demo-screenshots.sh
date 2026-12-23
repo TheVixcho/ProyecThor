@@ -38,6 +38,9 @@ trap cleanup EXIT
 # ── Perfil de ejemplo ───────────────────────────────────────────────────────
 DATA="$DEMO_HOME/.local/share/ProyecThor/assets"
 mkdir -p "$DATA"/{songs,videos,images,backgrounds,bibles,overlays,services/templates} "$OUT"
+# Perfil ya estrenado: sin asistente de bienvenida ni ventana de novedades
+printf '{ "lastSeenVersion": "%s" }\n' "$(sed -n 's/^ *VERSION \([0-9.]*\)$/\1/p' "$ROOT/CMakeLists.txt" | head -1)" \
+    > "$DEMO_HOME/.local/share/ProyecThor/settings_slint.json"
 
 song() {  # song "Título" "Autor" "estrofa1" "estrofa2" ...
     local title="$1" author="$2"; shift 2

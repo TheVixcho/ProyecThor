@@ -3,6 +3,33 @@
 English version of [CHANGELOG.md](CHANGELOG.md). The GitHub release notes embed the section of each version;
 the app shows the one that matches the user's interface language. Keep both files in sync.
 
+## [1.0.0] - 2026-12-23
+
+First stable release of ProyecThor. It gathers everything tested during the 1.0.0-beta series.
+
+### Interface
+- Full redesign: floating section island, **More** menu, classic menu bar and automatic UI scaling on small windows (from 1280x720).
+- **Preview** docked on the right with monitor, output target (All, Audience, Stage, LAN), live controls, music player and MIDI-style color **Pads**.
+- Dockable, resizable panels with three layouts, and a first-run welcome wizard.
+
+### Songs
+- Numbered **card editor**: type, split, drag to reorder, delete and recover cards. Plain text view and preview with the projected background and style.
+- Warning when a song with the same title already exists.
+- **Online lyrics search** (lrclib.net) from the editor and from the Songs search box.
+- **Automatic slide advance** that follows the track or video using synced lyrics.
+- Lyrics cleaner on import and 1 to 4 (or automatic) lines per slide.
+
+### Service queue
+- Categories for Lyrics, Bibles, Documents, Videos and Overlays, playlists with folders and optional auto-advance.
+
+### Screens, overlays and outputs
+- Cards to monitor, create and switch Audience, LAN and Stage outputs.
+- Full overlay canvas editor.
+- LAN streaming with URL and QR, mobile remote and chat, Smart TV casting (DLNA/UPnP) and OSC.
+
+### Performance and stability
+- Lower memory use, more robust mobile and Bible servers, and SHA-256 verified updates.
+
 ## [1.0.0-beta] - 2026-12-07
 
 First public beta of the new ProyecThor (C++17 + Slint + libmpv).

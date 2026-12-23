@@ -1,4 +1,5 @@
 #include "SlintApp.h"
+#include "core/domain/SongBlocks.h"
 #include "domain/ScreenSettings.h"
 #include "AppPaths.h"
 #include "BibleXmlIO.h"
@@ -53,6 +54,8 @@ namespace fs = std::filesystem;
 namespace ProyecThor::SlintUI {
 
 namespace pcore = proyecthor::core;
+
+static std::string SongSectionLabel(const std::string& rawLine);
 
 namespace {
 // Categoría de la UI de la cola (0 letras/música, 3 Biblia, 4 documentos) → categoría del dominio.
@@ -1459,6 +1462,7 @@ void SlintApp::BindCallbacks() {
         // en un HDD hacerlo en cada pulsación congela la UI.
         m_LibrarySearchTimer.start(slint::TimerMode::SingleShot, std::chrono::milliseconds(180),
             [this]() { RefreshLibraryModel(); });
+        SearchOnlineSongs();
     });
 
     m_Main->on_library_item_selected([this](int idx) {
@@ -1520,6 +1524,21 @@ void SlintApp::BindCallbacks() {
         GuardSongEditor([]() {});
     });
     m_Main->on_clean_song_text([this]() { CleanEditorSong(); });
+    m_Main->on_search_song_lyrics([this]() { SearchSongLyrics(); });
+    m_Main->on_apply_lyrics_hit([this](int i) { ApplyLyricsHit(i); });
+    m_Main->on_close_lyrics_results([this]() {
+        ++m_LyricsSearchGen;
+        m_Main->set_lyrics_results_open(false);
+    });
+    m_Main->on_toggle_auto_lyrics([this]() { ToggleAutoLyrics(); });
+    m_Main->on_refresh_editor_blocks([this]() { RefreshEditorBlocks(); });
+    m_Main->on_song_block_edited([this](int i, slint::SharedString t) { UpdateEditorBlock(i, std::string(t)); });
+    m_Main->on_song_block_action([this](int i, int a) { EditorBlockAction(i, a); });
+    m_Main->on_song_block_move([this](int a, int b) { MoveEditorBlock(a, b); });
+    m_Main->on_song_block_restore([this]() { RestoreEditorBlock(); });
+    m_Main->on_song_title_edited([this]() { UpdateTitleWarning(); });
+    m_Main->on_search_online_changed([this]() { SearchOnlineSongs(); SavePersistedState(); });
+    m_Main->on_open_online_song([this](int i) { OpenOnlineSong(i); });
     m_Main->on_undo_clean_song([this]() { UndoEditorClean(); });
     m_Main->on_song_clean_prefs_changed([this]() { SyncSongCleanFromUi(); SavePersistedState(); });
     m_Main->on_confirm_accepted([this]() {
@@ -3159,6 +3178,26 @@ void SlintApp::RefreshLibraryModel() {
     }
 }
 
+namespace {
+fs::path SongMetaPath(const std::string& songPath) {
+    std::string fname = PathToUtf8(Utf8ToFsPath(songPath).filename());
+    for (char& ch : fname) { if (ch == ':') ch = '_'; }
+    return Utf8ToFsPath(ProyecThor::GetAssetsPath()) / "songs_meta" / Utf8ToFsPath(fname + ".json");
+}
+
+nlohmann::json ReadSongMetaJson(const std::string& songPath) {
+    std::ifstream f(SongMetaPath(songPath));
+    if (!f.is_open()) return nlohmann::json::object();
+    auto j = nlohmann::json::parse(f, nullptr, false);
+    return j.is_object() ? j : nlohmann::json::object();
+}
+
+std::string SongLrc(const nlohmann::json& meta) {
+    const auto it = meta.find("lrc");
+    return (it != meta.end() && it->is_string()) ? it->get<std::string>() : std::string();
+}
+} // namespace
+
 void SlintApp::SelectLibraryItem(int filteredIdx) {
     if (filteredIdx < 0 || filteredIdx >= static_cast<int>(m_FilteredIndices.size())) return;
     int realIdx = m_FilteredIndices[filteredIdx];
@@ -3169,6 +3208,7 @@ void SlintApp::SelectLibraryItem(int filteredIdx) {
         CloseSongEditorIfClean();
         m_Main->set_selected_item_title(slint::SharedString(entry.title));
         m_Main->set_selected_song_author(slint::SharedString(entry.author));
+        m_Main->set_song_has_sync(!SongLrc(ReadSongMetaJson(entry.path)).empty());
         std::vector<std::string> labels;
         auto stanzas = ParseSongStanzas(entry.path, &labels);
         int matchedStanza = -1;
@@ -3260,6 +3300,10 @@ void SlintApp::ProjectSlide(int index) {
     auto slide = m_SlidesModel->row_data(index);
     if (!slide.has_value()) return;
 
+    if (!m_AutoPath.empty() &&
+        (m_ActiveTab != 0 || std::string(m_Main->get_selected_library_path()) != m_AutoPath)) {
+        StopAutoLyrics();
+    }
     m_LiveIsBible = (m_ActiveTab == 1);
     m_RawLiveText = std::string(slide->body);
     m_RawLiveRef  = std::string(slide->ref_text);
@@ -3317,9 +3361,17 @@ bool SlintApp::StepLiveSong(int delta) {
     // Viendo la propia canción en vivo: la navegación normal ya la cubre.
     if (m_ActiveTab == 0 && std::string(m_Main->get_selected_library_path()) == m_LiveSongPath) return false;
     const int n = static_cast<int>(m_LiveSongSlides.size());
-    const int next = std::clamp(m_LiveSongIdx + delta, 0, n - 1);
-    m_LiveSongIdx = next;
-    const auto& sl = m_LiveSongSlides[next];
+    ShowLiveSongSlide(std::clamp(m_LiveSongIdx + delta, 0, n - 1));
+    return true;
+}
+
+// Proyecta una estrofa de m_LiveSongSlides aunque la vista muestre otra cosa.
+void SlintApp::ShowLiveSongSlide(int index) {
+    const int n = static_cast<int>(m_LiveSongSlides.size());
+    if (index < 0 || index >= n) return;
+    m_LiveSongIdx = index;
+    const auto& sl = m_LiveSongSlides[index];
+    m_LiveIsBible = false;
     m_RawLiveText = std::string(sl.body);
     m_RawLiveRef  = std::string(sl.ref_text);
     m_LiveBiblePart = 0;
@@ -3327,11 +3379,13 @@ bool SlintApp::StepLiveSong(int delta) {
         if (!IsScreenTargeted(i)) continue;
         SetScreenLiveText(m_Screens[i], m_RawLiveText, m_RawLiveRef, false);
     }
-    m_Stage->set_next_text(next + 1 < n ? m_LiveSongSlides[next + 1].body : slint::SharedString());
+    m_Stage->set_next_text(index + 1 < n ? m_LiveSongSlides[index + 1].body : slint::SharedString());
+    if (m_ActiveTab == 0 && std::string(m_Main->get_selected_library_path()) == m_LiveSongPath) {
+        m_Main->set_active_slide_index(index);
+    }
     SyncTilesState();
     SyncScreenOutputs();
     if (IsScreenTargeted(0)) TriggerSlideTransition();
-    return true;
 }
 
 void SlintApp::SyncStageNextSlide() {
@@ -3349,6 +3403,7 @@ void SlintApp::SyncStageNextSlide() {
 
 void SlintApp::ClearText() {
     if (OutputLockBlocks()) return;
+    StopAutoLyrics();
     if (IsScreenTargeted(0)) {
         m_RawLiveText.clear();
         m_RawLiveRef.clear();
@@ -4946,12 +5001,14 @@ void SlintApp::CleanEditorSong() {
     m_Main->set_editor_song_body(slint::SharedString(after));
     m_Main->set_editor_clean_result(slint::SharedString(after));
     m_Main->set_editor_clean_can_undo(true);
+    RefreshEditorBlocks();
 }
 
 void SlintApp::UndoEditorClean() {
     if (!m_Main->get_editor_clean_can_undo()) return;
     m_Main->set_editor_song_body(slint::SharedString(m_EditorCleanPrev));
     m_Main->set_editor_clean_can_undo(false);
+    RefreshEditorBlocks();
 }
 
 void SlintApp::OpenNewSongEditor() {
@@ -4964,6 +5021,8 @@ void SlintApp::OpenNewSongEditor() {
     m_EditorSnapBody.clear();
     m_EditorCleanPrev.clear();
     m_Main->set_editor_clean_can_undo(false);
+    ResetLyricsSearch();
+    RefreshEditorBlocks();
     m_Main->set_song_editor_open(true);
 }
 
@@ -5024,6 +5083,8 @@ void SlintApp::OpenEditSongEditor() {
     m_EditorSnapBody   = ss.str();
     m_EditorCleanPrev.clear();
     m_Main->set_editor_clean_can_undo(false);
+    ResetLyricsSearch();
+    RefreshEditorBlocks();
     m_Main->set_song_editor_open(true);
 }
 
@@ -5060,6 +5121,15 @@ void SlintApp::SaveEditedSong(const std::string& title, const std::string& autho
     }
     const std::string savedPath = PathToUtf8(targetPath);
     WriteSongMeta(savedPath, title.empty() ? safeName : title, author);
+    if (m_EditorLrcPicked) {
+        auto meta = ReadSongMetaJson(savedPath);
+        if (m_EditorLrc.empty()) { meta.erase("lrc"); meta.erase("lrcDuration"); }
+        else { meta["lrc"] = m_EditorLrc; meta["lrcDuration"] = m_EditorLrcSecs; }
+        WriteTextAtomic(SongMetaPath(savedPath),
+                        meta.dump(2, ' ', false, nlohmann::json::error_handler_t::replace));
+    }
+    ResetLyricsSearch();
+    StopAutoLyrics();
 
     m_EditingSongPath.clear();
     m_CachedTabEntries.erase(0);
@@ -5074,6 +5144,328 @@ void SlintApp::SaveEditedSong(const std::string& title, const std::string& autho
             break;
         }
     }
+}
+
+// ── Letras de internet y avance automático ──────────────────────────────────
+namespace {
+std::shared_ptr<slint::VectorModel<LyricsHitItem>> LyricsModel(const std::vector<pcore::LyricsHit>& hits) {
+    auto model = std::make_shared<slint::VectorModel<LyricsHitItem>>();
+    for (const auto& h : hits) {
+        LyricsHitItem item;
+        item.title  = slint::SharedString(h.title);
+        item.artist = slint::SharedString(h.artist);
+        const int secs = static_cast<int>(h.durationSec);
+        char len[16] = "";
+        if (secs > 0) std::snprintf(len, sizeof(len), "%d:%02d", secs / 60, secs % 60);
+        item.length = slint::SharedString(len);
+        item.synced = !h.synced.empty();
+        model->push_back(item);
+    }
+    return model;
+}
+
+std::string LyricsStatus(bool ok, size_t count) {
+    if (!ok) return "No se pudo buscar. Revisa la conexión.";
+    return count == 0 ? "Sin resultados en internet." : "Elige un resultado (lrclib.net)";
+}
+} // namespace
+
+void SlintApp::ResetLyricsSearch() {
+    ++m_LyricsSearchGen;
+    m_LyricsHits.clear();
+    m_EditorLrc.clear();
+    m_EditorLrcSecs   = 0;
+    m_EditorLrcPicked = false;
+    m_Main->set_lyrics_results_open(false);
+}
+
+void SlintApp::SearchSongLyrics() {
+    std::string query = std::string(m_Main->get_editor_song_title());
+    const std::string author = std::string(m_Main->get_editor_song_author());
+    if (query.find_first_not_of(" \t") == std::string::npos) {
+        ShowToast("Escribe el título de la canción para buscarla", 2);
+        return;
+    }
+    if (!author.empty()) query += " " + author;
+
+    const uint64_t gen = ++m_LyricsSearchGen;
+    m_LyricsHits.clear();
+    m_Main->set_lyrics_results(std::make_shared<slint::VectorModel<LyricsHitItem>>());
+    m_Main->set_lyrics_search_status("Buscando…");
+    m_Main->set_lyrics_results_open(true);
+
+    FetchLyrics(query, [this, gen](bool ok, std::vector<pcore::LyricsHit> hits) {
+        if (gen != m_LyricsSearchGen) return;
+        m_LyricsHits = std::move(hits);
+        m_Main->set_lyrics_results(LyricsModel(m_LyricsHits));
+        m_Main->set_lyrics_search_status(slint::SharedString(LyricsStatus(ok, m_LyricsHits.size())));
+    });
+}
+
+void SlintApp::FetchLyrics(const std::string& query,
+                           std::function<void(bool, std::vector<pcore::LyricsHit>)> done) {
+    // Codificado completo: el texto del usuario nunca llega a la shell tal cual.
+    std::string encoded;
+    for (const unsigned char c : query) {
+        if (std::isalnum(c) && c < 0x80) encoded += static_cast<char>(c);
+        else {
+            char hex[4];
+            std::snprintf(hex, sizeof(hex), "%%%02X", c);
+            encoded += hex;
+        }
+    }
+    std::string cmd = "curl -fsSL --proto \"=https\" --max-time 12 -H \"User-Agent: ProyecThor\" "
+                      "\"https://lrclib.net/api/search?q=" + encoded + "\"";
+#ifdef _WIN32
+    cmd += " 2>nul";
+#else
+    cmd += " 2>/dev/null";
+#endif
+
+    auto alive = m_AppAliveFlag;
+    SpawnTracked([alive, cmd, done = std::move(done)]() {
+        std::vector<pcore::LyricsHit> hits;
+        const bool ok = pcore::ParseLyricsSearch(RunCommandCapture(cmd), hits);
+        slint::invoke_from_event_loop([alive, done, ok, hits = std::move(hits)]() {
+            if (*alive) done(ok, hits);
+        });
+    });
+}
+
+void SlintApp::SearchOnlineSongs() {
+    const uint64_t gen = ++m_OnlineSearchGen;
+    m_OnlineSearchTimer.stop();
+    m_OnlineHits.clear();
+    m_Main->set_online_results(std::make_shared<slint::VectorModel<LyricsHitItem>>());
+    const std::string query = std::string(m_Main->get_search_query());
+    if (!m_Main->get_search_online() || m_ActiveTab != 0 || query.find_first_not_of(" \t") == std::string::npos) {
+        m_Main->set_online_status("");
+        return;
+    }
+    m_Main->set_online_status("Buscando…");
+    // Se espera a que deje de escribir antes de consultar.
+    m_OnlineSearchTimer.start(slint::TimerMode::SingleShot, std::chrono::milliseconds(600), [this, gen, query]() {
+        FetchLyrics(query, [this, gen](bool ok, std::vector<pcore::LyricsHit> hits) {
+            if (gen != m_OnlineSearchGen) return;
+            m_OnlineHits = std::move(hits);
+            m_Main->set_online_results(LyricsModel(m_OnlineHits));
+            m_Main->set_online_status(slint::SharedString(LyricsStatus(ok, m_OnlineHits.size())));
+        });
+    });
+}
+
+void SlintApp::OpenOnlineSong(int index) {
+    if (index < 0 || index >= static_cast<int>(m_OnlineHits.size())) return;
+    const pcore::LyricsHit hit = m_OnlineHits[index];
+    // Se abre en el editor para revisarla antes de guardarla.
+    GuardSongEditor([this, hit]() {
+        OpenNewSongEditor();
+        m_Main->set_editor_song_title(slint::SharedString(hit.title));
+        FillEditorFromHit(hit);
+    });
+}
+
+void SlintApp::FillEditorFromHit(const pcore::LyricsHit& hit) {
+    SyncSongCleanFromUi();
+    const std::string cleaned = ProyecThor::CleanSongText(hit.plain, m_SongClean);
+    m_EditorCleanPrev = std::string(m_Main->get_editor_song_body());
+    m_Main->set_editor_song_body(slint::SharedString(cleaned));
+    m_Main->set_editor_clean_result(slint::SharedString(cleaned));
+    m_Main->set_editor_clean_can_undo(!m_EditorCleanPrev.empty());
+    if (std::string(m_Main->get_editor_song_author()).empty()) {
+        m_Main->set_editor_song_author(slint::SharedString(hit.artist));
+    }
+    m_EditorLrc       = hit.synced;
+    m_EditorLrcSecs   = hit.durationSec;
+    m_EditorLrcPicked = true;
+    m_Main->set_lyrics_results_open(false);
+    RefreshEditorBlocks();
+}
+
+void SlintApp::ApplyLyricsHit(int index) {
+    if (index < 0 || index >= static_cast<int>(m_LyricsHits.size())) return;
+    const pcore::LyricsHit hit = m_LyricsHits[index];
+    if (std::string(m_Main->get_editor_song_body()).find_first_not_of(" \t\r\n") == std::string::npos) {
+        FillEditorFromHit(hit);
+    } else {
+        AskConfirm("Reemplazar letra", "¿Sustituir el texto del editor por la letra elegida?",
+                   "Reemplazar", false, [this, hit]() { FillEditorFromHit(hit); });
+    }
+}
+
+// ── Editor por cuadros ──────────────────────────────────────────────────────
+namespace {
+SongBlockItem MakeSongBlockItem(const std::string& text) {
+    SongBlockItem item;
+    const std::string first = text.substr(0, text.find('\n'));
+    const std::string label = SongSectionLabel(first);
+    int lines = text.empty() ? 0 : static_cast<int>(std::count(text.begin(), text.end(), '\n')) + 1;
+    if (!label.empty() && lines > 0) --lines;
+    item.label = slint::SharedString(label);
+    item.text  = slint::SharedString(text);
+    const size_t nl = text.find('\n');
+    item.body  = slint::SharedString(label.empty() ? text : (nl == std::string::npos ? std::string() : text.substr(nl + 1)));
+    item.lines = lines;
+    return item;
+}
+} // namespace
+
+void SlintApp::RefreshEditorBlocks() {
+    m_EditorBlocks = pcore::SplitSongBlocks(std::string(m_Main->get_editor_song_body()));
+    auto model = std::make_shared<slint::VectorModel<SongBlockItem>>();
+    for (const auto& b : m_EditorBlocks) model->push_back(MakeSongBlockItem(b));
+    m_Main->set_editor_blocks(model);
+    m_DeletedBlocks.clear();
+    m_Main->set_editor_deleted_count(0);
+    UpdateTitleWarning();
+}
+
+void SlintApp::UpdateEditorBlock(int index, const std::string& text) {
+    if (index < 0 || index >= static_cast<int>(m_EditorBlocks.size())) return;
+    m_EditorBlocks[index] = text;
+    m_Main->set_editor_song_body(slint::SharedString(pcore::JoinSongBlocks(m_EditorBlocks)));
+    // Sin reconstruir el modelo: el cuadro conserva el cursor.
+    m_Main->get_editor_blocks()->set_row_data(index, MakeSongBlockItem(text));
+}
+
+void SlintApp::EditorBlockAction(int index, int action) {
+    const int n = static_cast<int>(m_EditorBlocks.size());
+    if (action == 2) {
+        m_EditorBlocks.insert(m_EditorBlocks.begin() + std::clamp(index + 1, 0, n), std::string());
+    } else if (index < 0 || index >= n) {
+        return;
+    } else if (action == 3) {
+        if (!m_EditorBlocks[index].empty()) m_DeletedBlocks.emplace_back(index, m_EditorBlocks[index]);
+        m_EditorBlocks.erase(m_EditorBlocks.begin() + index);
+    } else if (action == 4) {
+        // Mitad y mitad; la etiqueta se queda con la primera parte.
+        std::vector<std::string> lines;
+        std::istringstream in(m_EditorBlocks[index]);
+        for (std::string l; std::getline(in, l);) lines.push_back(l);
+        const size_t first = (!lines.empty() && !SongSectionLabel(lines[0]).empty()) ? 1 : 0;
+        if (lines.size() - first < 2) return;
+        const size_t cut = first + (lines.size() - first + 1) / 2;
+        std::string head, tail;
+        for (size_t i = 0; i < lines.size(); ++i) {
+            std::string& part = i < cut ? head : tail;
+            if (!part.empty()) part += '\n';
+            part += lines[i];
+        }
+        m_EditorBlocks[index] = head;
+        m_EditorBlocks.insert(m_EditorBlocks.begin() + index + 1, tail);
+    } else {
+        MoveEditorBlock(index, index + (action == 0 ? -1 : 1));
+        return;
+    }
+    ApplyEditorBlocks();
+}
+
+void SlintApp::MoveEditorBlock(int from, int to) {
+    const int n = static_cast<int>(m_EditorBlocks.size());
+    if (from < 0 || from >= n || to < 0 || to >= n || from == to) return;
+    const std::string moved = m_EditorBlocks[from];
+    m_EditorBlocks.erase(m_EditorBlocks.begin() + from);
+    m_EditorBlocks.insert(m_EditorBlocks.begin() + to, moved);
+    ApplyEditorBlocks();
+}
+
+void SlintApp::RestoreEditorBlock() {
+    if (m_DeletedBlocks.empty()) return;
+    const auto [index, text] = m_DeletedBlocks.back();
+    m_DeletedBlocks.pop_back();
+    const int n = static_cast<int>(m_EditorBlocks.size());
+    m_EditorBlocks.insert(m_EditorBlocks.begin() + std::clamp(index, 0, n), text);
+    ApplyEditorBlocks();
+}
+
+void SlintApp::ApplyEditorBlocks() {
+    m_Main->set_editor_song_body(slint::SharedString(pcore::JoinSongBlocks(m_EditorBlocks)));
+    auto model = std::make_shared<slint::VectorModel<SongBlockItem>>();
+    for (const auto& b : m_EditorBlocks) model->push_back(MakeSongBlockItem(b));
+    m_Main->set_editor_blocks(model);
+    m_Main->set_editor_deleted_count(static_cast<int>(m_DeletedBlocks.size()));
+}
+
+void SlintApp::UpdateTitleWarning() {
+    const std::string key = FoldKey(std::string(m_Main->get_editor_song_title()));
+    std::string warning;
+    const auto cached = m_CachedTabEntries.find(0);
+    if (!key.empty() && cached != m_CachedTabEntries.end()) {
+        for (const auto& e : cached->second) {
+            if (e.path != m_EditingSongPath && FoldKey(e.title) == key) {
+                warning = "Ya existe una canción llamada «" + e.title + "»" +
+                          (e.author.empty() ? "" : " (" + e.author + ")") + ". Si guardas habrá dos.";
+                break;
+            }
+        }
+    }
+    m_Main->set_editor_title_warning(slint::SharedString(warning));
+}
+
+void SlintApp::StopAutoLyrics() {
+    m_AutoPath.clear();
+    m_AutoSlides.clear();
+    m_AutoTimeline.clear();
+    m_AutoSlide = -1;
+    m_Main->set_auto_lyrics(false);
+}
+
+void SlintApp::ToggleAutoLyrics() {
+    if (m_Main->get_auto_lyrics()) { StopAutoLyrics(); return; }
+    if (m_ActiveTab != 0) return;
+    const std::string path = std::string(m_Main->get_selected_library_path());
+    const auto meta = ReadSongMetaJson(path);
+
+    std::vector<SlideItem> slides;
+    std::vector<std::string> bodies;
+    for (size_t k = 0; k < m_SlidesModel->row_count(); ++k) {
+        if (auto r = m_SlidesModel->row_data(k)) {
+            slides.push_back(*r);
+            bodies.emplace_back(std::string(r->body));
+        }
+    }
+    auto timeline = pcore::BuildSlideTimeline(pcore::ParseLrc(SongLrc(meta)), bodies);
+    if (timeline.empty()) {
+        ShowToast("La letra de las diapositivas no coincide con la sincronizada", 2, 4000);
+        return;
+    }
+    const auto dur = meta.find("lrcDuration");
+    m_AutoLrcSecs  = (dur != meta.end() && dur->is_number()) ? dur->get<double>() : 0;
+    m_AutoTimeline = std::move(timeline);
+    m_AutoSlides   = std::move(slides);
+    m_AutoPath     = path;
+    m_AutoSlide    = -1;
+    m_AutoLengthChecked = false;
+    m_Main->set_auto_lyrics(true);
+    if (!m_MusicPlayer.IsPlaying() && !(m_Player.IsPlaying() && !m_Player.IsMuted())) {
+        ShowToast("Avance automático listo: reproduce la pista o el video de la canción", 0, 4000);
+    }
+}
+
+void SlintApp::UpdateAutoLyrics() {
+    if (m_AutoPath.empty()) return;
+    // Manda la pista de Música; si no, el video con sonido (los fondos van silenciados).
+    SlintVideoPlayer* player = nullptr;
+    if (m_MusicPlayer.IsPlaying()) player = &m_MusicPlayer;
+    else if (m_Player.IsPlaying() && !m_Player.IsMuted()) player = &m_Player;
+    if (!player || player->IsPaused()) return;
+
+    const int64_t length = player->GetLengthMs();
+    if (!m_AutoLengthChecked && length > 0 && m_AutoLrcSecs > 0) {
+        m_AutoLengthChecked = true;
+        if (std::abs(static_cast<double>(length) / 1000.0 - m_AutoLrcSecs) > 7.0) {
+            ShowToast("La pista dura distinto que la letra sincronizada: puede ir desfasada", 2, 5000);
+        }
+    }
+
+    // Se adelanta un poco para que la congregación llegue a leer.
+    const int target = pcore::SlideAt(m_AutoTimeline, player->GetTimeMs() + 400);
+    if (target < 0 || target == m_AutoSlide) return;
+    m_AutoSlide = target;
+    if (OutputLockBlocks()) return;
+    m_LiveSongSlides = m_AutoSlides;
+    m_LiveSongPath   = m_AutoPath;
+    ShowLiveSongSlide(target);
 }
 
 // ── Service Queue ────────────────────────────────────────────────────────────
@@ -6065,6 +6457,7 @@ void SlintApp::LoadPersistedState() {
         m_SongClean.removeBullets       = j.value("songCleanBullets", true);
         m_SongClean.linesPerSlide       = std::clamp(j.value("songCleanLinesPerSlide", 0), 0, 4);
         m_SongCleanOnImport             = j.value("songCleanOnImport", true);
+        m_Main->set_search_online(j.value("songSearchOnline", false));
         SyncSongCleanToUi();
 
         m_GpuHwdecMode      = std::clamp(j.value("gpuHwdecMode", 0), 0, 4);
@@ -6320,6 +6713,7 @@ void SlintApp::SavePersistedState() {
     j["songCleanBullets"]        = m_SongClean.removeBullets;
     j["songCleanLinesPerSlide"]  = m_SongClean.linesPerSlide;
     j["songCleanOnImport"]       = m_SongCleanOnImport;
+    j["songSearchOnline"]        = m_Main->get_search_online();
     if (m_Main->get_welcome_open()) j["welcomePending"] = true;
     j["themeIdx"]        = m_ActiveThemeIdx;
     j["enableGlassTranslucency"] = m_EnableGlassTranslucency;
@@ -6542,6 +6936,8 @@ void SlintApp::OnTick() {
             ResetMusicNowPlaying();   // fin de la lista: sin título/carátula/tiempo viejos
         }
     }
+
+    UpdateAutoLyrics();
 
     // 2. Auto-advance Video Queue when libmpv reaches natural EOF
     if (m_VideoQueuePlaying && m_Player.ConsumeEndReached()) {

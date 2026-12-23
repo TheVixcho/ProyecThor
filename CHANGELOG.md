@@ -3,7 +3,7 @@
 Todas las versiones de ProyecThor. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/);
 las notas de cada release de GitHub se generan a partir de la sección de su versión.
 
-## [1.0.0] - 2026-12-20
+## [1.0.0] - 2026-12-23
 
 Primera versión estable de ProyecThor. Reúne todo lo probado durante las betas 1.0.0-beta a 1.0.0-beta.7.
 
@@ -36,6 +36,10 @@ Primera versión estable de ProyecThor. Reúne todo lo probado durante las betas
 
 ### Canciones, Biblia y contenido
 - Limpiador de letras al importar y editor de canciones con 1, 2, 3, 4 o auto líneas por diapositiva.
+- **Editor de canciones por cuadros**: cada párrafo es una tarjeta numerada que se puede escribir, dividir, arrastrar para reordenar, borrar y recuperar. Vistas de texto corrido y de vista previa con el fondo y estilo que se proyectarán.
+- Aviso cuando ya existe una canción con el mismo título.
+- **Búsqueda de letras en internet** (lrclib.net) desde el editor y desde el buscador de Canciones (casilla «Mostrar resultados online»).
+- **Avance automático** de diapositivas siguiendo la pista o el vídeo, con las letras sincronizadas.
 - Nota flotante "Citas del sermón" que envía las citas a la cola.
 - Navegador web embebido y documentos PDF (requiere poppler `pdftoppm`).
 

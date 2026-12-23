@@ -359,7 +359,15 @@ if(PROYECTHOR_BUILD_SLINT)
                 src/core/ChatMessageStore.cpp
                 src/core/OSCSender.cpp
                 src/core/SmartTvCaster.cpp
+                src/core/domain/LyricsSync.cpp
+                src/core/domain/Naming.cpp
+                src/core/domain/OverlayDocument.cpp
+                src/core/domain/ScreenRegistry.cpp
+                src/core/domain/ScreenSettings.cpp
                 src/core/domain/ServiceQueue.cpp
+                src/core/domain/SongBlocks.cpp
+                src/core/domain/StyleStore.cpp
+                src/core/domain/TextStyle.cpp
                 src/vendor/qrcodegen/qrcodegen.cpp
                 src/vendor/stb/stb_image_write_impl.cpp
                 src/vendor/stb/stb_image_impl.cpp
@@ -385,7 +393,15 @@ if(PROYECTHOR_BUILD_SLINT)
                 src/core/ChatMessageStore.cpp
                 src/core/OSCSender.cpp
                 src/core/SmartTvCaster.cpp
+                src/core/domain/LyricsSync.cpp
+                src/core/domain/Naming.cpp
+                src/core/domain/OverlayDocument.cpp
+                src/core/domain/ScreenRegistry.cpp
+                src/core/domain/ScreenSettings.cpp
                 src/core/domain/ServiceQueue.cpp
+                src/core/domain/SongBlocks.cpp
+                src/core/domain/StyleStore.cpp
+                src/core/domain/TextStyle.cpp
                 src/vendor/qrcodegen/qrcodegen.cpp
                 src/vendor/stb/stb_image_write_impl.cpp
                 src/vendor/stb/stb_image_impl.cpp
