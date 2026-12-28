@@ -93,7 +93,6 @@ export component BibleSearchField inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     vertical-alignment: center;
-                    single-line: true;
                     font-size: 13.5px;
                     color: Theme.text-primary;
                     selection-background-color: Theme.accent.transparentize(0.55);
@@ -328,6 +327,10 @@ export component VerseRow inherits Rectangle {
     in property <bool> edited;
     in property <bool> show-actions: true;
     in property <length> font-size: 15px;
+    in property <color> ink: Theme.text-primary;
+    in property <color> ink-dim: Theme.text-secondary;
+    in property <color> number-ink: Theme.text-muted;
+    in property <string> font-family;
     callback clicked();
     callback modified-click(bool, bool); // (mayús, ctrl): selección múltiple sin proyectar
     callback edit();
@@ -344,10 +347,10 @@ export component VerseRow inherits Rectangle {
 
     border-radius: 10px;
     background: root.live ? Theme.live-green-soft
-              : (root.hl ? Theme.accent-soft : (ta.has-hover ? Theme.bg-surface-2 : transparent));
+              : (root.hl ? Theme.accent-soft : (ta.has-hover ? root.ink.with-alpha(0.08) : transparent));
     border-width: 1px;
     border-color: root.live ? Theme.live-green
-              : (root.hl ? Theme.border-accent : (ta.has-hover ? Theme.border-subtle : transparent));
+              : (root.hl ? Theme.border-accent : (ta.has-hover ? root.ink.with-alpha(0.16) : transparent));
     animate background, border-color { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
 
     ta := TouchArea {
@@ -387,10 +390,9 @@ export component VerseRow inherits Rectangle {
             width: 30px;
             text: root.number > 0 ? root.number : "";
             horizontal-alignment: right;
-            vertical-alignment: top;
             font-size: root.font-size * 0.8;
             font-weight: 800;
-            color: root.live ? Theme.live-green : (root.hl ? Theme.accent : Theme.text-muted);
+            color: root.live ? Theme.live-green : (root.hl ? Theme.accent : root.number-ink);
         }
 
         VerticalLayout {
@@ -430,7 +432,8 @@ export component VerseRow inherits Rectangle {
                 text: root.text;
                 wrap: word-wrap;
                 font-size: root.font-size;
-                color: root.live || root.hl ? Theme.text-primary : Theme.text-secondary;
+                font-family: root.font-family;
+                color: root.live || root.hl ? root.ink : root.ink-dim;
                 animate color { duration: Theme.animations ? 160ms : 0ms; }
             }
         }
@@ -517,7 +520,6 @@ export component WordHitRow inherits Rectangle {
             horizontal-stretch: 1;
             Text { text: root.hit.ref; color: Theme.accent; font-size: 11.5px; font-weight: 800; }
             HorizontalLayout {
-                spacing: 0px;
                 Text { text: root.hit.before; color: Theme.text-secondary; font-size: 13px; }
                 Rectangle {
                     width: m-txt.preferred-width + 4px;

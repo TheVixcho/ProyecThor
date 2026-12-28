@@ -62,15 +62,6 @@ void loadScreenRegistry(const nlohmann::json& settings, const StyleStore& styles
             if (auto* s = reg.find(ls.id)) s->styleName.clear();
         }
     }
-    // La sala por defecto siempre existe (comportamiento anterior a migrar al registro).
-    if (reg.size() <= static_cast<size_t>(kFirstRoomId)) {
-        const int id = reg.createRoom("Sala 2 / Lobby");
-        if (auto* room = reg.find(id)) {
-            room->style     = fallback;
-            room->styleName.clear();
-            room->ownStyle  = false;
-        }
-    }
     reg.setTargetAll();
     reg.inspect(toInt(ScreenId::Public));
 }

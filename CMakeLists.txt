@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.21)
 set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 
 project(ProyecThor
-    VERSION 1.0.0
+    VERSION 1.1.0
     LANGUAGES C CXX
 )
 
@@ -327,8 +327,18 @@ if(PROYECTHOR_BUILD_SLINT)
             # traducción (todas quedarían sin traducir).
             SLINT_NO_DEFAULT_TRANSLATION_CONTEXT ON
         )
-        slint_target_sources(ProyecThorUI src/ui_slint/ui/main_window.slint COMPILATION_UNITS 12)
+        slint_target_sources(ProyecThorUI src/ui_slint/ui/main_window.slint COMPILATION_UNITS 12 EDITION 1.18)
         target_link_libraries(ProyecThorUI PUBLIC Slint::Slint)
+        # Cada unidad generada por Slint ocupa ~3,5 GB con GCC (~1,5 GB con Clang). Sin límite,
+        # Ninja lanza una por hilo y agota la RAM: se permite una por cada 7 GB de memoria física.
+        cmake_host_system_information(RESULT _pt_ram_mib QUERY TOTAL_PHYSICAL_MEMORY)
+        math(EXPR _pt_ui_jobs "(${_pt_ram_mib} + 1024) / 7168")
+        if(_pt_ui_jobs LESS 1)
+            set(_pt_ui_jobs 1)
+        endif()
+        set(PROYECTHOR_UI_JOBS ${_pt_ui_jobs} CACHE STRING "Unidades de UI compiladas en paralelo (solo Ninja)")
+        set_property(GLOBAL APPEND PROPERTY JOB_POOLS proyecthor_ui=${PROYECTHOR_UI_JOBS})
+        set_property(TARGET ProyecThorUI PROPERTY JOB_POOL_COMPILE proyecthor_ui)
         if(MSVC)
             # /O1 /Ob1: optimiza el código generado (con /Od la interfaz iba sin inlining y se
             # notaba lenta al abrir secciones); /Ob1 limita el inlining para que compile rápido.
@@ -346,9 +356,11 @@ if(PROYECTHOR_BUILD_SLINT)
                 src/ui_slint/SlintVideoPlayer.cpp
                 src/ui_slint/SlintWebEngine.cpp
                 src/ui_slint/SlintMobileServer.cpp
-                src/ui_slint/SlintBibleRemote.cpp
+                src/ui_slint/SlintMobileApi.cpp
                 src/ui_slint/MonitorInfo.cpp
                 src/ui_slint/Shortcuts.cpp
+                src/ui_slint/SlintAppBibleExtras.cpp
+                src/core/Tts.cpp
                 src/ui_slint/UpdateInstaller.cpp
                 src/core/io/BibleXmlIO.cpp
                 src/core/BibleSearch.cpp
@@ -380,9 +392,11 @@ if(PROYECTHOR_BUILD_SLINT)
                 src/ui_slint/SlintVideoPlayer.cpp
                 src/ui_slint/SlintWebEngine.cpp
                 src/ui_slint/SlintMobileServer.cpp
-                src/ui_slint/SlintBibleRemote.cpp
+                src/ui_slint/SlintMobileApi.cpp
                 src/ui_slint/MonitorInfo.cpp
                 src/ui_slint/Shortcuts.cpp
+                src/ui_slint/SlintAppBibleExtras.cpp
+                src/core/Tts.cpp
                 src/ui_slint/UpdateInstaller.cpp
                 src/core/io/BibleXmlIO.cpp
                 src/core/BibleSearch.cpp

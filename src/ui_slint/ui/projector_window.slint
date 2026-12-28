@@ -1,4 +1,3 @@
-import { Theme } from "theme.slint";
 
 // Un elemento del compositor de overlays (canvas tipo Photoshop).
 // type: 0=Texto, 1=Imagen PNG, 2=Reloj/Timer
@@ -16,6 +15,12 @@ export struct OverlayElementItem {
     clock-text: string,  // texto ya formateado para elementos tipo reloj/timer
     image-fit: int,      // imagen: 0=contener, 1=cubrir (recorta), 2=estirar
     locked: bool,        // bloqueado en el editor (no se mueve ni se redimensiona)
+}
+
+// Fuente de overlays y avisos. Se fija desde C++ a la sans del sistema para que la salida, la vista
+// previa y la página LAN (que recibe ese mismo archivo) midan el texto igual.
+export global OutputFont {
+    in-out property <string> family: "";
 }
 
 export component StyledTextBlock inherits Rectangle {
@@ -263,6 +268,7 @@ export component CustomOverlayView inherits Rectangle {
         alignment: center;
 
         if root.title-text != "" : Text {
+            font-family: OutputFont.family;
             text: root.title-text;
             color: root.text-color.transparentize(0.08);
             font-size: Math.max(6px, root.font-size * 0.44 * root.ui-scale * 1px);
@@ -270,6 +276,7 @@ export component CustomOverlayView inherits Rectangle {
             horizontal-alignment: center;
         }
         if root.show-clock && root.clock-text != "" : Text {
+            font-family: OutputFont.family;
             text: root.clock-text;
             color: root.text-color;
             font-size: Math.max(8px, root.font-size * root.ui-scale * 1px);
@@ -277,6 +284,7 @@ export component CustomOverlayView inherits Rectangle {
             horizontal-alignment: center;
         }
         if root.sub-text != "" : Text {
+            font-family: OutputFont.family;
             text: root.sub-text;
             color: root.text-color.transparentize(0.25);
             font-size: Math.max(5.5px, root.font-size * 0.34 * root.ui-scale * 1px);
@@ -296,7 +304,6 @@ export component OverlayCanvasView inherits Rectangle {
 
     width: root.container-w;
     height: root.container-h;
-    background: transparent;
 
     for el in root.elements : Rectangle {
         x: el.x * root.container-w - self.width / 2;
@@ -315,6 +322,7 @@ export component OverlayCanvasView inherits Rectangle {
 
         // Texto
         if el.type == 0 : Text {
+            font-family: OutputFont.family;
             width: 100%;
             height: 100%;
             text: el.text;
@@ -324,11 +332,11 @@ export component OverlayCanvasView inherits Rectangle {
             horizontal-alignment: el.align == 0 ? left : (el.align == 2 ? right : center);
             vertical-alignment: center;
             wrap: word-wrap;
-            overflow: clip;
         }
 
         // Reloj / Timer (texto ya formateado en C++)
         if el.type == 2 : Text {
+            font-family: OutputFont.family;
             width: 100%;
             height: 100%;
             text: el.clock-text;
@@ -337,44 +345,15 @@ export component OverlayCanvasView inherits Rectangle {
             font-weight: el.bold ? 800 : 600;
             horizontal-alignment: el.align == 0 ? left : (el.align == 2 ? right : center);
             vertical-alignment: center;
-            overflow: clip;
         }
     }
 }
 
-export component ProjectorWindow inherits Window {
-    out property <string> window-title: @tr("ProyecThor — Salida Público");
-    title: root.window-title;
-    preferred-width: 1280px;
-    preferred-height: 720px;
-    background: #000000;
-    forward-focus: proj-keys;
-
-    callback close-requested();
-    callback next-slide-requested();
-    callback prev-slide-requested();
-    public function focus-window() { proj-keys.focus(); }
-
-    proj-keys := FocusScope {
-        width: 0px;
-        height: 0px;
-        key-pressed(event) => {
-            if (event.text == Key.Escape) {
-                root.close-requested();
-                return accept;
-            }
-            if (event.text == Key.RightArrow || event.text == Key.DownArrow || event.text == Key.PageDown) {
-                root.next-slide-requested();
-                return accept;
-            }
-            if (event.text == Key.LeftArrow || event.text == Key.UpArrow || event.text == Key.PageUp) {
-                root.prev-slide-requested();
-                return accept;
-            }
-            return reject;
-        }
-    }
-
+// Composición de la salida Público: la usan la ventana proyectada y la vista en vivo (copia exacta a escala).
+// Las escenas de salida usan colores fijos, no los del tema de la app: cada ventana tiene su propio
+// Theme y la vista previa (dentro de la ventana principal) se veía distinta a la pantalla real.
+export component OutputScene inherits Rectangle {
+    clip: true;
     in property <string> live-text: "";
     in property <string> live-ref: "";
     in property <bool> live-is-bible: false;
@@ -474,8 +453,6 @@ export component ProjectorWindow inherits Window {
     Rectangle {
         x: 0px;
         y: 0px;
-        width: 100%;
-        height: 100%;
         background: root.bg-solid-color;
     }
 
@@ -565,7 +542,6 @@ export component ProjectorWindow inherits Window {
                 text-body: root.live-ref;
                 text-size: root.index-size;
                 text-align: root.index-align;
-                text-valign: 1;
                 text-color: root.index-color;
                 font-family-name: root.index-font-family-name;
                 font-weight-val: root.index-font-weight-val;
@@ -589,6 +565,8 @@ export component ProjectorWindow inherits Window {
                 if root.live-text != "" : StyledTextBlock {
                     text-body: root.live-text;
                     text-size: root.text-size * 0.78;
+                    text-fit-mode: root.live-is-bible ? 1 : 0;
+                    fit-box-height: root.height - 150px;
                     text-align: root.text-align;
                     text-color: root.text-color;
                     font-family-name: root.font-family-name;
@@ -598,6 +576,13 @@ export component ProjectorWindow inherits Window {
                     text-glow: root.text-glow;
                     glow-color: root.glow-color;
                     text-box-bg: root.text-box-bg;
+                }
+                if root.live-is-bible && root.live-ref != "" : Text {
+                    text: root.live-ref;
+                    color: root.index-color;
+                    font-size: root.index-size * 1px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
                 }
             }
 
@@ -612,6 +597,8 @@ export component ProjectorWindow inherits Window {
                 if root.tile2-text != "" : StyledTextBlock {
                     text-body: root.tile2-text;
                     text-size: root.text-size * 0.72;
+                    text-fit-mode: root.live-is-bible ? 1 : 0;
+                    fit-box-height: root.height - 150px;
                     text-align: root.text-align;
                     text-color: #d4d4d8;
                     font-family-name: root.font-family-name;
@@ -619,6 +606,13 @@ export component ProjectorWindow inherits Window {
                     text-shadow: root.text-shadow;
                     text-outline: root.text-outline;
                     text-box-bg: root.text-box-bg;
+                }
+                if root.live-is-bible && root.tile2-ref != "" : Text {
+                    text: root.tile2-ref;
+                    color: root.index-color;
+                    font-size: root.index-size * 1px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
                 }
             }
         }
@@ -634,6 +628,8 @@ export component ProjectorWindow inherits Window {
                 if root.live-text != "" : StyledTextBlock {
                     text-body: root.live-text;
                     text-size: root.text-size * 0.80;
+                    text-fit-mode: root.live-is-bible ? 1 : 0;
+                    fit-box-height: (root.height - 90px) / 2 - 60px;
                     text-align: root.text-align;
                     text-color: root.text-color;
                     font-family-name: root.font-family-name;
@@ -643,6 +639,13 @@ export component ProjectorWindow inherits Window {
                     text-glow: root.text-glow;
                     glow-color: root.glow-color;
                     text-box-bg: root.text-box-bg;
+                }
+                if root.live-is-bible && root.live-ref != "" : Text {
+                    text: root.live-ref;
+                    color: root.index-color;
+                    font-size: root.index-size * 1px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
                 }
             }
 
@@ -657,6 +660,8 @@ export component ProjectorWindow inherits Window {
                 if root.tile2-text != "" : StyledTextBlock {
                     text-body: root.tile2-text;
                     text-size: root.text-size * 0.72;
+                    text-fit-mode: root.live-is-bible ? 1 : 0;
+                    fit-box-height: (root.height - 90px) / 2 - 60px;
                     text-align: root.text-align;
                     text-color: #d4d4d8;
                     font-family-name: root.font-family-name;
@@ -664,6 +669,13 @@ export component ProjectorWindow inherits Window {
                     text-shadow: root.text-shadow;
                     text-outline: root.text-outline;
                     text-box-bg: root.text-box-bg;
+                }
+                if root.live-is-bible && root.tile2-ref != "" : Text {
+                    text: root.tile2-ref;
+                    color: root.index-color;
+                    font-size: root.index-size * 1px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
                 }
             }
         }
@@ -735,11 +747,12 @@ export component ProjectorWindow inherits Window {
             background: root.alert-theme == 1 ? #ef4444
                       : root.alert-theme == 2 ? #f59e0b
                       : root.alert-theme == 3 ? #38bdf8
-                      : Theme.accent-strong;
+                      : #f4f4f5;
         }
 
         // Mode 1: Broadcast Scrolling Marquee Ticker (Letrero)
         if root.alert-anim-mode == 1 : marquee-txt := Text {
+            font-family: OutputFont.family;
             x: parent.width - root.alert-ticker-pos * (parent.width + self.preferred-width);
             y: 0px;
             height: parent.height;
@@ -752,6 +765,7 @@ export component ProjectorWindow inherits Window {
 
         // Modes 0 (Estático), 2 (Deslizar), 3 (Pulso)
         if root.alert-anim-mode != 1 : Text {
+            font-family: OutputFont.family;
             x: 24px;
             y: 0px;
             width: parent.width - 48px;
@@ -763,6 +777,252 @@ export component ProjectorWindow inherits Window {
             horizontal-alignment: center;
             vertical-alignment: center;
             overflow: elide;
+        }
+    }
+}
+
+export component ProjectorWindow inherits Window {
+    in-out property <string> window-title: @tr("ProyecThor — Salida Público");
+    title: root.window-title;
+    preferred-width: 1280px;
+    preferred-height: 720px;
+    background: #000000;
+    forward-focus: proj-keys;
+
+    callback close-requested();
+    callback next-slide-requested();
+    callback prev-slide-requested();
+    public function focus-window() { proj-keys.focus(); }
+
+    proj-keys := FocusScope {
+        width: 0px;
+        height: 0px;
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.close-requested();
+                return accept;
+            }
+            if (event.text == Key.RightArrow || event.text == Key.DownArrow || event.text == Key.PageDown) {
+                root.next-slide-requested();
+                return accept;
+            }
+            if (event.text == Key.LeftArrow || event.text == Key.UpArrow || event.text == Key.PageUp) {
+                root.prev-slide-requested();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    in property <string> live-text <=> scene.live-text;
+    in property <string> live-ref <=> scene.live-ref;
+    in property <bool> live-is-bible <=> scene.live-is-bible;
+    in property <string> tile2-text <=> scene.tile2-text;
+    in property <string> tile2-ref <=> scene.tile2-ref;
+    in property <string> alert-text <=> scene.alert-text;
+    in property <int> alert-anim-mode <=> scene.alert-anim-mode;
+    in property <int> alert-position <=> scene.alert-position;
+    in property <int> alert-theme <=> scene.alert-theme;
+    in property <float> alert-ticker-pos <=> scene.alert-ticker-pos;
+    in property <float> alert-pulse-alpha <=> scene.alert-pulse-alpha;
+    in property <bool> alert-visible <=> scene.alert-visible;
+    in property <bool> show-custom-overlay <=> scene.show-custom-overlay;
+    in property <[OverlayElementItem]> overlay-canvas-elements <=> scene.overlay-canvas-elements;
+    in property <bool> ov-show-clock <=> scene.ov-show-clock;
+    in property <string> ov-clock-text <=> scene.ov-clock-text;
+    in property <string> ov-title <=> scene.ov-title;
+    in property <string> ov-sub <=> scene.ov-sub;
+    in property <color> ov-text-color <=> scene.ov-text-color;
+    in property <color> ov-bg-color <=> scene.ov-bg-color;
+    in property <float> ov-bg-opacity <=> scene.ov-bg-opacity;
+    in property <bool> ov-show-border <=> scene.ov-show-border;
+    in property <color> ov-border-color <=> scene.ov-border-color;
+    in property <float> ov-font-size <=> scene.ov-font-size;
+    in property <float> ov-radius <=> scene.ov-radius;
+    in property <float> ov-box-padding <=> scene.ov-box-padding;
+    in property <float> ov-min-width <=> scene.ov-min-width;
+    in property <int> ov-pos-preset <=> scene.ov-pos-preset;
+    in property <float> ov-pos-x <=> scene.ov-pos-x;
+    in property <float> ov-pos-y <=> scene.ov-pos-y;
+    in property <image> bg-image <=> scene.bg-image;
+    in property <bool> has-bg-image <=> scene.has-bg-image;
+    in property <color> bg-solid-color <=> scene.bg-solid-color;
+    in property <image> overlay-image <=> scene.overlay-image;
+    in property <bool> has-overlay-image <=> scene.has-overlay-image;
+    in property <bool> overlay-above-text <=> scene.overlay-above-text;
+    in property <float> text-size <=> scene.text-size;
+    in property <int> text-fit-mode <=> scene.text-fit-mode;
+    in property <int> text-align <=> scene.text-align;
+    in property <int> text-valign <=> scene.text-valign;
+    in property <color> text-color <=> scene.text-color;
+    in property <string> font-family-name <=> scene.font-family-name;
+    in property <int> font-weight-val <=> scene.font-weight-val;
+    in property <bool> text-shadow <=> scene.text-shadow;
+    in property <bool> text-outline <=> scene.text-outline;
+    in property <bool> text-glow <=> scene.text-glow;
+    in property <bool> text-neon <=> scene.text-neon;
+    in property <bool> text-3d <=> scene.text-3d;
+    in property <bool> text-underline <=> scene.text-underline;
+    in property <color> glow-color <=> scene.glow-color;
+    in property <bool> text-box-bg <=> scene.text-box-bg;
+    in property <float> text-margin-h <=> scene.text-margin-h;
+    in property <float> lyrics-pos-x <=> scene.lyrics-pos-x;
+    in property <float> lyrics-pos-y <=> scene.lyrics-pos-y;
+    in property <float> lyrics-width <=> scene.lyrics-width;
+    in property <float> lyrics-height <=> scene.lyrics-height;
+    in property <bool> index-box-enabled <=> scene.index-box-enabled;
+    in property <float> index-pos-x <=> scene.index-pos-x;
+    in property <float> index-pos-y <=> scene.index-pos-y;
+    in property <float> index-width <=> scene.index-width;
+    in property <float> index-height <=> scene.index-height;
+    in property <float> index-size <=> scene.index-size;
+    in property <int> index-align <=> scene.index-align;
+    in property <color> index-color <=> scene.index-color;
+    in property <string> index-font-family-name <=> scene.index-font-family-name;
+    in property <int> index-font-weight-val <=> scene.index-font-weight-val;
+    in property <bool> index-shadow <=> scene.index-shadow;
+    in property <bool> index-outline <=> scene.index-outline;
+    in property <bool> index-glow <=> scene.index-glow;
+    in property <bool> index-box-bg <=> scene.index-box-bg;
+    in property <bool> vignette-enabled <=> scene.vignette-enabled;
+    in property <int> bg-scale-mode <=> scene.bg-scale-mode;
+    in property <int> shader-preset <=> scene.shader-preset;
+    in property <float> shader-brightness <=> scene.shader-brightness;
+    in property <bool> bg-is-static-image <=> scene.bg-is-static-image;
+    in property <int> transition-type <=> scene.transition-type;
+    in property <duration> transition-dur <=> scene.transition-dur;
+    in property <bool> transition-visible <=> scene.transition-visible;
+    in property <bool> tiles-enabled <=> scene.tiles-enabled;
+    in property <int> tiles-layout <=> scene.tiles-layout;
+    in property <bool> tiles-show-divider <=> scene.tiles-show-divider;
+
+    scene := OutputScene {
+        width: 100%;
+        height: 100%;
+    }
+}
+
+// Composición de Stage, compartida por la ventana y la vista en vivo.
+export component StageScene inherits Rectangle {
+    background: #08080a;   // el mismo de la ventana: la vista previa no tiene ventana detrás
+    clip: true;
+    in property <string> live-text: "";
+    in property <string> live-ref: "";
+    in property <string> next-text: "";
+    in property <string> clock-text: "00:00:00";
+    in property <string> timer-text: "";
+    in property <string> stage-alert: "";
+    in property <float> text-size: 40.0;
+    in property <int> text-align: 1;
+    in property <color> text-color: #ffffff;
+    in property <string> font-family-name: "";
+    in property <int> font-weight-val: 700;
+
+    VerticalLayout {
+        padding: 26px;
+        spacing: 18px;
+
+        HorizontalLayout {
+            alignment: space-between;
+            Text {
+                text: @tr("STAGE DISPLAY");
+                color: #ff9f0a;
+                font-size: 15px;
+                font-weight: 800;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.live-ref;
+                color: #d4d4d8;
+                font-size: 20px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+            HorizontalLayout {
+                spacing: 18px;
+                if root.timer-text != "" : Text {
+                    text: root.timer-text;
+                    color: #ff9f0a;
+                    font-size: 32px;
+                    font-weight: 800;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.clock-text;
+                    color: #ffffff;
+                    font-size: 32px;
+                    font-weight: 800;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        if root.stage-alert != "" : Rectangle {
+            height: 56px;
+            border-radius: 12px;
+            background: #ff453a28;
+            border-width: 2px;
+            border-color: #ff453a;
+
+            Text {
+                text: "ALERTA: " + root.stage-alert;
+                color: #fecaca;
+                font-size: 22px;
+                font-weight: 800;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 2;
+            border-radius: 16px;
+            background: #121216d6;
+            border-width: 2px;
+            border-color: #34c759.transparentize(0.35);
+            clip: true;
+
+            VerticalLayout {
+                padding: 26px;
+                alignment: center;
+                Text {
+                    text: root.live-text == "" ? "(En espera)" : root.live-text;
+                    color: root.live-text == "" ? #71717a : root.text-color;
+                    font-family: root.font-family-name;
+                    font-size: root.text-size * 1px;
+                    font-weight: root.font-weight-val;
+                    horizontal-alignment: root.text-align == 0 ? left : (root.text-align == 2 ? right : center);
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: 14px;
+            background: #1a1a20c8;
+            border-width: 1px;
+            border-color: #ffffff1c;
+
+            VerticalLayout {
+                padding: 18px;
+                spacing: 6px;
+                Text {
+                    text: @tr("SIGUIENTE");
+                    color: #71717a;
+                    font-size: 12.5px;
+                    font-weight: 700;
+                }
+                Text {
+                    text: root.next-text == "" ? "—" : root.next-text;
+                    color: #a1a1aa;
+                    font-size: 23px;
+                    font-weight: 500;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    vertical-stretch: 1;
+                }
+            }
         }
     }
 }
@@ -790,123 +1050,20 @@ export component StageWindow inherits Window {
         }
     }
 
-    in property <string> live-text: "";
-    in property <string> live-ref: "";
-    in property <string> next-text: "";
-    in property <string> clock-text: "00:00:00";
-    in property <string> timer-text: "";
-    in property <string> stage-alert: "";
-    in property <float> text-size: 40.0;
-    in property <int> text-align: 1;
-    in property <color> text-color: #ffffff;
-    in property <string> font-family-name: "";
-    in property <int> font-weight-val: 700;
+    in property <string> live-text <=> scene.live-text;
+    in property <string> live-ref <=> scene.live-ref;
+    in property <string> next-text <=> scene.next-text;
+    in property <string> clock-text <=> scene.clock-text;
+    in property <string> timer-text <=> scene.timer-text;
+    in property <string> stage-alert <=> scene.stage-alert;
+    in property <float> text-size <=> scene.text-size;
+    in property <int> text-align <=> scene.text-align;
+    in property <color> text-color <=> scene.text-color;
+    in property <string> font-family-name <=> scene.font-family-name;
+    in property <int> font-weight-val <=> scene.font-weight-val;
 
-    VerticalLayout {
-        padding: 26px;
-        spacing: 18px;
-
-        HorizontalLayout {
-            alignment: space-between;
-            Text {
-                text: @tr("STAGE DISPLAY");
-                color: Theme.stage-amber;
-                font-size: 15px;
-                font-weight: 800;
-                vertical-alignment: center;
-            }
-            Text {
-                text: root.live-ref;
-                color: Theme.accent;
-                font-size: 20px;
-                font-weight: 700;
-                vertical-alignment: center;
-            }
-            HorizontalLayout {
-                spacing: 18px;
-                if root.timer-text != "" : Text {
-                    text: root.timer-text;
-                    color: Theme.stage-amber;
-                    font-size: 32px;
-                    font-weight: 800;
-                    vertical-alignment: center;
-                }
-                Text {
-                    text: root.clock-text;
-                    color: #ffffff;
-                    font-size: 32px;
-                    font-weight: 800;
-                    vertical-alignment: center;
-                }
-            }
-        }
-
-        if root.stage-alert != "" : Rectangle {
-            height: 56px;
-            border-radius: 12px;
-            background: Theme.danger-soft;
-            border-width: 2px;
-            border-color: Theme.danger;
-
-            Text {
-                text: "ALERTA: " + root.stage-alert;
-                color: #fecaca;
-                font-size: 22px;
-                font-weight: 800;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-        }
-
-        Rectangle {
-            vertical-stretch: 2;
-            border-radius: 16px;
-            background: Theme.bg-surface-0;
-            border-width: 2px;
-            border-color: Theme.live-green.transparentize(0.35);
-            clip: true;
-
-            VerticalLayout {
-                padding: 26px;
-                alignment: center;
-                Text {
-                    text: root.live-text == "" ? "(En espera)" : root.live-text;
-                    color: root.live-text == "" ? Theme.text-muted : root.text-color;
-                    font-family: root.font-family-name;
-                    font-size: root.text-size * 1px;
-                    font-weight: root.font-weight-val;
-                    horizontal-alignment: root.text-align == 0 ? left : (root.text-align == 2 ? right : center);
-                    wrap: word-wrap;
-                }
-            }
-        }
-
-        Rectangle {
-            vertical-stretch: 1;
-            border-radius: 14px;
-            background: Theme.bg-surface-1;
-            border-width: 1px;
-            border-color: Theme.border-subtle;
-
-            VerticalLayout {
-                padding: 18px;
-                spacing: 6px;
-                Text {
-                    text: @tr("SIGUIENTE");
-                    color: Theme.text-muted;
-                    font-size: 12.5px;
-                    font-weight: 700;
-                }
-                Text {
-                    text: root.next-text == "" ? "—" : root.next-text;
-                    color: Theme.text-secondary;
-                    font-size: 23px;
-                    font-weight: 500;
-                    wrap: word-wrap;
-                    overflow: elide;
-                    vertical-stretch: 1;
-                }
-            }
-        }
+    scene := StageScene {
+        width: 100%;
+        height: 100%;
     }
 }

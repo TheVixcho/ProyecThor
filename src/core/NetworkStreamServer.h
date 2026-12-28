@@ -61,6 +61,19 @@ struct StreamSnapshot {
     uint64_t    version        = 0;
     uint64_t    fontVersion    = 0;       // cambia solo cuando cambia la fuente (evita recargar /font en cada poll)
 
+    // Referencia bíblica (caja propia, igual que en la salida) y aviso en pantalla.
+    std::string refText;                 // vacío = no se muestra
+    float       refBox[4]  = { 0.5f, 0.86f, 0.50f, 0.14f }; // x, y (centro), ancho, alto (0..1)
+    float       refSize    = 30.0f;
+    int         refAlign   = 1;
+    float       refColor[3] = { 0.98f, 0.75f, 0.14f };
+    bool        refShadow  = true;
+    bool        refBoxBg   = true;
+    int         textFitMode = 0;         // 1 = achicar si no cabe
+    // Aspecto del resto de la escena (fondo, filtros, overlay de lienzo, aviso, transición) como objeto JSON.
+    std::string lookJson = "{}";
+    uint64_t    exactVersion = 0;   // >0: hay una imagen de la escena ya dibujada en /exact (idéntica a la salida)
+
     bool            showPngOverlay = false;
     uint64_t        overlayVersion = 0;
     OverlaySnapshot overlay;
@@ -119,7 +132,7 @@ public:
     NetworkStreamServer& operator=(const NetworkStreamServer&) = delete;
 
     // Provider de estado de texto/color
-    using SnapshotProvider = std::function<StreamSnapshot()>;
+    using SnapshotProvider = std::function<StreamSnapshot(int room)>;
     void SetSnapshotProvider(SnapshotProvider provider);
 
     // Provider de frame JPEG comprimido (puede ser nullptr si no hay video)
@@ -131,11 +144,22 @@ public:
     // Debe devolver "" si se está usando la fuente por defecto del sistema
     // (en ese caso el cliente web simplemente no aplica @font-face y usa
     // su fuente sans-serif habitual).
-    using FontPathProvider = std::function<std::string()>;
+    using FontPathProvider = std::function<std::string(int room)>;
     void SetFontPathProvider(FontPathProvider provider);
 
-    using OverlayPathProvider = std::function<std::string()>;
+    using OverlayPathProvider = std::function<std::string(int room)>;
     void SetOverlayPathProvider(OverlayPathProvider provider);
+
+    using ExactProvider = std::function<std::vector<uint8_t>(int room)>;
+    void SetExactProvider(ExactProvider provider);
+
+    // El estado que recibe la página; SlintApp lo usa además para saber si el contenido ha cambiado.
+    std::string SnapshotToJSON(const StreamSnapshot& snap) const;
+
+    // Cada sala tiene su página en /sala/<id>; room = 0 es la salida LAN principal.
+    // Archivos que usa la escena (GET /asset?i=N): imágenes del lienzo y la fuente de overlays.
+    using AssetPathProvider = std::function<std::string(int room, int index)>;
+    void SetAssetPathProvider(AssetPathProvider provider);
 
     // Feed de mensajes para las rutas /chat*. nullptr (default) = esas rutas
     // devuelven 404, como si no existieran. El puntero es propiedad de quien
@@ -161,7 +185,7 @@ private:
     static std::string DetectLocalIP();
     std::string        BuildHTMLPage() const;
     static std::string BuildChatHTMLPage();
-    std::string SnapshotToJSON(const StreamSnapshot& snap) const;
+
     std::string ChatMessagesToJSON(const std::vector<ChatMessage>& msgs) const;
 
     void ServerThreadFunc(int port, std::promise<bool> startedPromise);
@@ -176,6 +200,8 @@ double m_LastCaptureTime = 0.0;
     FrameProvider       m_FrameProvider;
     FontPathProvider    m_FontPathProvider;
     OverlayPathProvider m_OverlayPathProvider;
+    AssetPathProvider   m_AssetPathProvider;
+    ExactProvider       m_ExactProvider;
     ChatMessageStore*   m_ChatStore { nullptr };
 
     std::atomic<uint64_t> m_ConfigVersion { 1 };

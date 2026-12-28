@@ -1,0 +1,66 @@
+import { Theme } from "theme.slint";
+
+// Una línea de las notas de versión, ya separada desde C++.
+export struct NoteLine {
+    kind: int,      // 0=título de versión, 1=sección, 2=cambio
+    tag: string,    // NUEVO, MEJORA, CORREGIDO, CAMBIO (o sus equivalentes en inglés)
+    tone: int,      // 0=otro, 1=nuevo, 2=mejora, 3=corregido, 4=cambio
+    text: string,
+}
+
+export component PatchNotesList inherits VerticalLayout {
+    in property <[NoteLine]> lines;
+    spacing: 8px;
+    alignment: start;
+    for line[i] in root.lines : VerticalLayout {
+        padding-top: i == 0 ? 0px : (line.kind == 0 ? 18px : (line.kind == 1 ? 8px : 0px));
+
+        if line.kind == 0 : Text {
+            text: line.text;
+            color: Theme.accent-strong;
+            font-size: 13px;
+            font-weight: 800;
+            wrap: word-wrap;
+        }
+        if line.kind == 1 : VerticalLayout {
+            spacing: 5px;
+            Text {
+                text: line.text;
+                color: Theme.text-primary;
+                font-size: 15px;
+                font-weight: 800;
+                wrap: word-wrap;
+            }
+            Rectangle { height: 1px; background: Theme.border-subtle; }
+        }
+        if line.kind == 2 : HorizontalLayout {
+            spacing: 10px;
+            VerticalLayout {
+                width: 82px;
+                alignment: start;
+                if line.tag != "" : Rectangle {
+                    property <color> tone: line.tone == 1 ? #4ade80 : (line.tone == 2 ? #38bdf8
+                        : (line.tone == 3 ? #fbbf24 : (line.tone == 4 ? #c084fc : #a1a1aa)));
+                    height: 19px;
+                    border-radius: 5px;
+                    background: self.tone.transparentize(0.84);
+                    Text {
+                        text: line.tag;
+                        color: parent.tone;
+                        font-size: 9.5px;
+                        font-weight: 800;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            Text {
+                text: line.text;
+                color: Theme.text-primary;
+                font-size: 13px;
+                horizontal-stretch: 1;
+                wrap: word-wrap;
+            }
+        }
+    }
+}

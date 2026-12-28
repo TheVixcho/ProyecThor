@@ -11,9 +11,18 @@ namespace ProyecThor::UI::BibleEdits {
 
 namespace {
 
+// u8path está obsoleto en C++20; allí la ruta UTF-8 se construye desde u8string.
+fs::path FromUtf8(const std::string& s) {
+#if defined(__cpp_char8_t)
+    return fs::path(std::u8string(s.begin(), s.end()));
+#else
+    return fs::u8path(s);
+#endif
+}
+
 fs::path EditsFileFor(const std::string& biblePath) {
-    fs::path bible = fs::u8path(biblePath);
-    return fs::u8path(ProyecThor::BiblesPath()) / "edits" / (bible.stem().string() + ".json");
+    fs::path bible = FromUtf8(biblePath);
+    return FromUtf8(ProyecThor::BiblesPath()) / "edits" / (bible.stem().string() + ".json");
 }
 
 int CanonOf(const BibleData& bible, size_t bookIdx) {

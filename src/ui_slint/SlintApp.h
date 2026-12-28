@@ -1,6 +1,9 @@
 #pragma once
 #include "SongTextCleaner.h"
 
+#include <optional>
+#include "Tts.h"
+#include <future>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -20,12 +23,12 @@
 #include "core/domain/LyricsSync.h"
 #include "SlintWebEngine.h"
 #include "SlintMobileServer.h"
-#include "SlintBibleRemote.h"
 #include "MonitorInfo.h"
 #include "Shortcuts.h"
 #include "UpdateInstaller.h"
 #include "NetworkStreamServer.h"
 #include "FrameEncodeWorker.h"
+#include "PngEncodeWorker.h"
 #include "SmartTvCaster.h"
 #include "ChatMessageStore.h"
 #include "BibleTypes.h"
@@ -246,11 +249,23 @@ private:
     void SelectStyleTarget(int targetMode);
     void SetScreenOwnStyle(int screenIdx, bool enabled);
     void ApplyCustomStyleToScreen(int styleIdx, int screenIdx);
-    void ApplyStyleToProjector(const SavedTextStyle& st);
+    void ApplyStyleToProjector(const SavedTextStyle& st, ProjectorWindow& proj);
+    void ApplyScreenToProjector(const ScreenOutputState& screen, ProjectorWindow& proj,
+                                std::shared_ptr<slint::VectorModel<OverlayElementItem>>& ovModel);
+    void RefreshMonitorMirror();
+    // Biblia: paralelo y texto a voz (SlintAppBibleExtras.cpp)
+    void BindBibleExtras();
+    void LoadParallelVersion(int versionIdx);
+    void SearchParallel(const std::string& query);
+    void ProjectParallel();
+    bool ApplyParallelTiles();
+    void LoadTtsText(int what);
+    void MirrorOutputScene(const ProjectorWindow& s);   // MirrorScenes.inc
+    void MirrorStageScene(const StageWindow& s);
     void SyncLanStyleProperties();
     void SetScreenLiveText(ScreenOutputState& sc, const std::string& rawText, const std::string& rawRef, bool isBible);
     std::string ResolveStyleFontName(const SavedTextStyle& st, bool indexBox = false) const;
-    std::string ResolveFontFilePath(const std::string& family) const;
+    std::string ResolveFontFilePath(const std::string& family, int weight = 700) const;
     std::string GetStyleTargetShortLabel(int targetMode) const;
     void RefreshSavedStylesModel();
     void LoadThemeFilesFromDisk();
@@ -411,6 +426,9 @@ private:
     void SyncInspectedScreenToPreview();
     void RefreshActiveLayersModel();
     void RefreshScreenMatrixModel();
+    void RefreshPanelScreens();   // pantallas del panel En Vivo: Público y las que estén prendidas
+    void TogglePanelScreen(int screenIdx);
+    void EnsureAudienceOutput();          // al proyectar sin ninguna salida prendida, prende Público
     void RemoveActiveLayer(const std::string& layerId);
     void MoveActiveLayer(const std::string& layerId, int dir);
 
@@ -555,19 +573,18 @@ private:
     void StopSmartTvCast(int index);
     void RefreshSmartTvModel();
     void ToggleChatServer();
-    void ToggleMobileServer();
-    void RegenerateMobilePin();
-    // Control remoto web de la Biblia (celular, puerto 8091). Se ejecuta en el hilo de UI.
-    void ToggleBibleRemote();
+
+    // ProyecThor Mobile (ver SlintMobileApi.cpp). Todo en el hilo de UI.
+    void StartMobileServer();
+    ApiReply HandleMobileApi(const std::string& method, const std::string& route, const ApiParams& params);
+    const std::vector<MediaEntry>& RemoteEntries(int tab);
+    void RemoteShowTab(int tab);
+    bool RemoteLoadBible(const std::string& file);
     void SyncBibleNoteToQueue();
     void ActivateBibleRefQueueItem(const proyecthor::core::QueueItem& q);
-    std::string HandleBibleRemote(const std::string& action, const std::string& argsJson);
-    std::string BibleRemoteStateJson();
-    bool EnsureBibleTabForRemote();
     void RefreshChatLog();
     void SendOscCommand(const std::string& host, const std::string& portStr,
                         const std::string& address, const std::string& args);
-    static std::string GenerateRandomPin6();
 
     // Persistence
     void LoadPersistedState();
@@ -625,6 +642,16 @@ private:
     slint::ComponentHandle<MainWindow>      m_Main;
     slint::ComponentHandle<ProjectorWindow> m_Projector;
     slint::ComponentHandle<StageWindow>     m_Stage;
+    std::optional<slint::ComponentHandle<ProjectorWindow>> m_Shadow; // vista previa de LAN y salas
+    std::shared_ptr<slint::VectorModel<OverlayElementItem>> m_ShadowOvCanvasModel =
+        std::make_shared<slint::VectorModel<OverlayElementItem>>();
+    slint::Timer m_MirrorTimer;
+    ProyecThor::UI::BibleData m_ParBible;
+    int         m_ParVersionIdx = -1;
+    bool        m_ParActive = false;
+    std::string m_ParLeft, m_ParText, m_ParLiveRef;
+    ProyecThor::Tts::Speaker m_Speaker;
+    slint::Timer m_TtsTimer;
 
     bool m_ProjectorVisible = false;
     bool m_StageVisible     = false;
@@ -711,7 +738,6 @@ private:
     void PostWebTask(std::function<void()> task);
     void PostWebScroll(int dy);
     void StopWebWorker();
-    std::atomic<bool> m_BibleRemoteBusy{false};   // Start/Stop del mando bíblico en curso
     std::string          m_StaticSrcPath;
     std::vector<uint8_t> m_StaticSrcRgba;
     int                  m_StaticSrcW = 0;
@@ -756,6 +782,21 @@ private:
     std::shared_ptr<slint::VectorModel<OverlayElementItem>>  m_ProjOvCanvasModel;
     std::shared_ptr<slint::VectorModel<OverlayElementItem>>  m_PreviewOvCanvasModel;
     std::shared_ptr<slint::VectorModel<ScreenMatrixItem>>    m_ScreenMatrixModel;
+    std::shared_ptr<slint::VectorModel<PanelScreen>>         m_PanelScreensModel;
+    std::shared_ptr<slint::VectorModel<PanelScreen>>         m_PanelOffModel;   // apagadas: menú «+ Pantalla»
+    // Salas prendidas: id de registro → monitor (índice) o -1 = red local.
+    std::map<int, int>                                       m_RoomDest;
+    struct RoomWindow {
+        slint::ComponentHandle<ProjectorWindow>                  win;
+        std::shared_ptr<slint::VectorModel<OverlayElementItem>>  ovModel;
+    };
+    std::map<int, RoomWindow>                                m_RoomWindows;
+    void OpenRoomOutput(int screenIdx, int dest);
+    void CloseRoomOutput(int roomId);
+    void PlaceRoomWindow(int roomId, int attempt);
+    void SyncRoomWindows();
+    void CopyOutputSettings(ProjectorWindow& win);
+    std::vector<int>                                         m_PanelOnIds;      // prendidas en el último refresco
     std::shared_ptr<slint::VectorModel<float>>               m_MusicLiveWaveModel;
     std::shared_ptr<slint::VectorModel<float>>               m_MusicTrackWaveModel;
 
@@ -1043,43 +1084,36 @@ private:
     ProyecThor::Core::NetworkStreamServer                  m_ChatServer;
     ProyecThor::Core::ChatMessageStore                     m_ChatStore;
     SlintMobileServer                                      m_MobileServer;
-    SlintBibleRemote                                       m_BibleRemote;
+    slint::Timer                                           m_PairTimer;
+    ProyecThor::UI::BibleData                              m_RemoteBible;     // Biblia que lee el celular
+    std::string                                            m_RemoteBiblePath;
+    ProyecThor::Bible::WordIndex                           m_RemoteWordIndex;
     uint64_t                                               m_StreamVersion    = 1;
-    uint64_t                                               m_SnapTransTrigger = 0;
     std::mutex                                             m_LiveSnapMutex;
-    std::string                                            m_SnapText;
-    std::string                                            m_SnapRef;
-    bool                                                   m_SnapProjecting = false;
-    float                                                  m_SnapTextSize   = 60.0f;
-    int                                                    m_SnapTextAlign  = 1;
-    int                                                    m_SnapTextValign = 1;
-    float                                                  m_SnapTextColor[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-    float                                                  m_SnapBgColor[3]   = { 0.0f, 0.0f, 0.0f };
-    float                                                  m_SnapMargins[4]   = { 96.0f, 243.0f, 96.0f, 243.0f };
-    std::string                                            m_SnapFontFamily   = "Predeterminada";
-    int                                                    m_SnapFontWeight   = 700;
-    bool                                                   m_SnapTextShadow   = true;
-    bool                                                   m_SnapTextOutline  = false;
-    bool                                                   m_SnapTextGlow     = false;
-    bool                                                   m_SnapTextNeon     = false;
-    bool                                                   m_SnapText3d       = false;
-    bool                                                   m_SnapTextUnderline = false;
-    bool                                                   m_SnapTextBoxBg    = false;
-    std::string                                            m_LanFontCacheName;
-    std::string                                            m_LanFontCachePath;
-    uint64_t                                               m_LanFontVersion   = 1;
-    int                                                    m_SnapTransType    = 1;
-    float                                                  m_SnapTransDur     = 0.35f;
+    // Lo que sirve el servidor para una página: la LAN principal (clave 0) o una sala (su id).
+    struct LanFeed {
+        ProyecThor::Core::StreamSnapshot snap;
+        std::string              fontName, fontPath, pngPath;
+        std::vector<std::string> assets;      // imágenes servidas en /asset
+        bool                     bgIsVideo = false;
+        std::string              exactKey;    // contenido del que salió la imagen exacta
+        std::vector<uint8_t>     exactPng;
+        uint64_t                 exactGen = 0;
+    };
+    std::map<int, LanFeed>                                 m_LanFeeds;       // protegido por m_LiveSnapMutex
+    void UpdateLanFeed(int key, const ScreenOutputState& screen);
+    void RenderExactFrame(int key, const ScreenOutputState& screen);
+    std::optional<slint::ComponentHandle<ProjectorWindow>>   m_ExactWindow;    // oculta: dibuja la imagen LAN
+    std::shared_ptr<slint::VectorModel<OverlayElementItem>>  m_ExactOvModel;
+    uint64_t                                                 m_ExactCounter = 0;
     std::mutex                                             m_LanFrameMutex;
     std::vector<uint8_t>                                   m_LanLatestJpeg;
     std::atomic<bool>                                      m_LanHasFrame{false};
     int64_t                                                m_LanLastCaptureMs = 0;
-    ProyecThor::Core::OverlaySnapshot                      m_SnapOverlay;
-    std::string                                            m_SnapOverlayPngPath;
-    uint64_t                                               m_LanOverlayVersion = 1;
     // Declarado DESPUES de m_LanFrameMutex/m_LanLatestJpeg/m_LiveSnapMutex: se destruye antes
     // y su hilo (join en el destructor) no toca mutex ya muertos.
     ProyecThor::Core::FrameEncodeWorker                    m_LanEncodeWorker;
+    ProyecThor::Core::PngEncodeWorker                      m_ExactEncoder;   // mismo motivo: se destruye antes que los mutex
     uint64_t                                               m_LastChatMsgId = 0;
     int                                                    m_ActiveThemeIdx = 0;
 

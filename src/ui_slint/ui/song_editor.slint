@@ -433,8 +433,8 @@ export component SongEditorPanel inherits VerticalLayout {
         property <int> cols: max(1, floor(self.width / 290px));
         property <length> cell-w: (self.width - 14px) / self.cols;
         property <length> cell-h: 156px;
-        viewport-width: self.visible-width;
-        viewport-height: ceil(root.blocks.length / self.cols) * self.cell-h + (root.blocks.length == 0 ? 40px : 0px);
+        content-width: self.visible-width;
+        content-height: ceil(root.blocks.length / self.cols) * self.cell-h + (root.blocks.length == 0 ? 40px : 0px);
 
         for block[i] in root.blocks : SongCard {
             x: mod(i, parent.cols) * parent.cell-w;
@@ -488,8 +488,8 @@ export component SongEditorPanel inherits VerticalLayout {
         property <int> cols: max(1, floor(self.width / 320px));
         property <length> cell-w: (self.width - 14px) / self.cols;
         property <length> cell-h: (self.cell-w - 8px) * 9 / 16 + 8px;
-        viewport-width: self.visible-width;
-        viewport-height: ceil(root.blocks.length / self.cols) * self.cell-h;
+        content-width: self.visible-width;
+        content-height: ceil(root.blocks.length / self.cols) * self.cell-h;
 
         for block[i] in root.blocks : SlidePreview {
             x: mod(i, parent.cols) * parent.cell-w;

@@ -93,26 +93,22 @@ TEST(ScreenSettings_LegacyInvalidStyleIndexBecomesCustom) {
     CHECK_EQ(reg.find(1)->styleName, std::string(""));
 }
 
-TEST(ScreenSettings_NoScreenStylesUsesGlobalStyleAndDefaultRoom) {
+TEST(ScreenSettings_NoScreenStylesUsesGlobalStyleWithoutRooms) {
     ScreenRegistry reg;
     loadScreenRegistry(json::object(), StyleStore(), fallbackStyle(), reg);
-    REQUIRE_EQ(reg.size(), size_t(4)); // Público, LAN, Stage + "Sala 2 / Lobby"
+    REQUIRE_EQ(reg.size(), size_t(3)); // Público, LAN y Stage; las salas las crea el usuario
     CHECK_EQ(reg.find(0)->style.textSize, 72.0f);
     CHECK_EQ(reg.find(1)->style.colorB, uint8_t(30));
     CHECK_EQ(reg.find(2)->style.textSize, 40.0f);
-    CHECK_EQ(reg.find(3)->name, std::string("Sala 2 / Lobby"));
-    CHECK_EQ(reg.find(3)->style.textSize, 72.0f);
-    CHECK(reg.find(3)->isRoom());
     CHECK(reg.targetsAll());
 }
 
-TEST(ScreenSettings_DeletedDefaultRoomIsRecreated) {
+TEST(ScreenSettings_DeletedRoomStaysDeleted) {
     json j = legacySettings();
     j["screenStyles"].erase(j["screenStyles"].begin() + 3, j["screenStyles"].end()); // solo 3 pantallas
     ScreenRegistry reg;
     loadScreenRegistry(j, twoStyles(), fallbackStyle(), reg);
-    REQUIRE_EQ(reg.size(), size_t(4));
-    CHECK_EQ(reg.screens().back().name, std::string("Sala 2 / Lobby"));
+    CHECK_EQ(reg.size(), size_t(3));
 }
 
 TEST(ScreenSettings_RoundTripKeepsStableIdsAndStyleNames) {

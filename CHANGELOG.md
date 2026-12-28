@@ -3,6 +3,29 @@
 Todas las versiones de ProyecThor. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/);
 las notas de cada release de GitHub se generan a partir de la sección de su versión.
 
+## [1.1.0] - 2026-12-27
+
+### Biblia
+- Pasajes en paralelo, pantalla completa y vista de libros en cuadrícula.
+- Fondos de papel para la lectura y ajustes de letra.
+- Lectura en voz alta (eSpeak NG, sin internet; se instala aparte).
+- Ya no se incluyen Biblias con derechos de autor. El botón «?» explica cómo descargarlas en XML e importarlas.
+
+### En Vivo y pantallas
+- Un botón por pantalla para verla y encenderla. Solo aparecen Público y las prendidas; las demás se agregan con «+ Pantalla».
+- Al proyectar letra, Biblia o fondo sin salidas prendidas se prende Público (con 2 monitores o más).
+- La vista previa usa la misma composición que la salida real de Público y Stage.
+- La página LAN muestra la referencia bíblica y usa la misma fuente, márgenes y cortes de línea que la vista previa. «Predeterminada» es ahora la sans del sistema en todas las pantallas.
+- El paralelo de la Biblia acepta varias citas separadas por «;» y las proyecta juntas.
+- En los fondos Papel y Sepia, el versículo bajo el ratón ya se puede leer.
+- Con contenido fijo (letras, biblia, fondos de imagen), la página LAN y las salas en red muestran la misma imagen que Público, píxel a píxel. Con vídeo, reloj o aviso animado se siguen dibujando en el navegador.
+- Fondos en lista o en cuadrícula, que se adapta al ancho del panel.
+- Panel de Novedades más claro, por secciones y con etiquetas.
+- El vídeo de fondo ahora llega a la página LAN.
+- La vista previa de Stage usa los mismos colores que la pantalla real.
+- Cada sala puede salir a un monitor propio o a la red local, con su dirección (/sala/número).
+- «Sala 2 / Lobby» ya no reaparece después de borrarla.
+
 ## [1.0.0] - 2026-12-23
 
 Primera versión estable de ProyecThor. Reúne todo lo probado durante las betas 1.0.0-beta a 1.0.0-beta.7.

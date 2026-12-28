@@ -1390,12 +1390,6 @@ msgstr "ACTIONS"
 msgid "Aa Bb Cc\nEjemplo"
 msgstr "Aa Bb Cc\nExample"
 
-msgid "Abrir el Stage Display (monitor del escenario)"
-msgstr "Open the Stage Display (stage monitor)"
-
-msgid "Abrir la salida Público (proyector)"
-msgstr "Open the Audience output (projector)"
-
 msgid "Abrir puertos del firewall"
 msgstr "Open firewall ports"
 
@@ -1954,9 +1948,6 @@ msgstr "Import music…"
 msgid "Importar overlay PNG…"
 msgstr "Import PNG overlay…"
 
-msgid "Iniciar la transmisión LAN"
-msgstr "Start the LAN stream"
-
 msgid "Iniciar transmisión"
 msgstr "Start streaming"
 
@@ -2269,9 +2260,6 @@ msgstr "Room"
 msgid "Salida Público (proyector)"
 msgstr "Audience output (projector)"
 
-msgid "Salida Público EN VIVO — clic para cerrarla"
-msgstr "Audience output LIVE — click to close it"
-
 msgid "Salidas › Captura"
 msgstr "Outputs › Capture"
 
@@ -2341,9 +2329,6 @@ msgstr "Only scanning the built-in song folders by default."
 msgid "Solo escaneando la carpeta interna de fondos por defecto (assets/backgrounds)."
 msgstr "Only scanning the built-in backgrounds folder by default (assets/backgrounds)."
 
-msgid "Stage Display activo — clic para cerrarlo"
-msgstr "Stage Display active — click to close it"
-
 msgid "Suave"
 msgstr "Soft"
 
@@ -2382,9 +2367,6 @@ msgstr "LAN stream"
 
 msgid "Transmisión LAN activa"
 msgstr "LAN stream active"
-
-msgid "Transmisión LAN activa — clic para detenerla"
-msgstr "LAN stream active — click to stop it"
 
 msgid "Transmisión LAN apagada"
 msgstr "LAN stream off"
@@ -2668,9 +2650,6 @@ msgstr "No active layers on "
 msgid "Proyecta letras, vídeo, música o tiempo para comenzar."
 msgstr "Project lyrics, video, music or a timer to get started."
 
-msgid "Enviando señal a:"
-msgstr "Sending signal to:"
-
 msgid "Aplicar a todas las pantallas"
 msgstr "Apply to all screens"
 
@@ -2832,3 +2811,114 @@ msgstr "Corners keep the aspect ratio; hold Shift to distort."
 
 msgid "Supr borra · flechas mueven 1 % (Mayús 5 %) · Ctrl+Z deshace"
 msgstr "Del deletes · arrows move 1 % (Shift 5 %) · Ctrl+Z undoes"
+
+msgid "¿Cómo agregar Biblias?"
+msgstr "How to add Bibles?"
+
+msgid "ProyecThor no incluye Biblias. Puedes descargarlas en formato XML desde el repositorio de Esclavo de Dios (Beblia/Holy-Bible-XML-Format) y luego importarlas con «Importar XML». Varias traducciones tienen derechos de autor: usa solo las que tengas permiso de usar."
+msgstr "ProyecThor does not include Bibles. You can download them in XML format from the Esclavo de Dios repository (Beblia/Holy-Bible-XML-Format) and then import them with “Import XML”. Several translations are copyrighted: only use the ones you have permission to use."
+
+msgid "Abrir repositorio"
+msgstr "Open repository"
+
+msgid "Importar XML"
+msgstr "Import XML"
+
+msgid "Letra"
+msgstr "Font"
+
+msgid "Libros"
+msgstr "Books"
+
+msgid "Tema"
+msgstr "Theme"
+
+msgid "Papel"
+msgstr "Paper"
+
+msgid "Noche"
+msgstr "Night"
+
+msgid "Serif"
+msgstr "Serif"
+
+msgid "Sans"
+msgstr "Sans"
+
+msgid "Sistema"
+msgstr "System"
+
+msgid "Lista"
+msgstr "List"
+
+msgid "Cuadrícula"
+msgstr "Grid"
+
+msgid "Tamaño"
+msgstr "Size"
+
+msgid "Citas en paralelo (Ro 8:28; Sal 23:1)"
+msgstr "Parallel references (Ro 8:28; Ps 23:1)"
+
+msgid "Proyectar en paralelo"
+msgstr "Project side by side"
+
+msgid "Escribe una cita y pulsa Enter. A la izquierda queda el pasaje principal."
+msgstr "Type a reference and press Enter. The main passage stays on the left."
+
+msgid "Texto a voz"
+msgstr "Text to speech"
+
+msgid "Falta eSpeak NG (libre, sin conexión). Instálalo y vuelve a abrir este panel."
+msgstr "eSpeak NG (free, offline) is missing. Install it and open this panel again."
+
+msgid "Descargar"
+msgstr "Download"
+
+msgid "Selección"
+msgstr "Selection"
+
+msgid "Masculina"
+msgstr "Male"
+
+msgid "Femenina"
+msgstr "Female"
+
+msgid "Velocidad"
+msgstr "Speed"
+
+msgid "Tono"
+msgstr "Pitch"
+
+msgid "Leyendo…"
+msgstr "Reading…"
+
+msgid "Escuchar"
+msgstr "Listen"
+
+msgid "Paralelo"
+msgstr "Parallel"
+
+msgid "Salir"
+msgstr "Exit"
+
+msgid "Pantalla completa"
+msgstr "Full screen"
+
+msgid "Se envía a todas las pantallas"
+msgstr "Sending to all screens"
+
+msgid "Se envía solo a {}"
+msgstr "Sending only to {}"
+
+msgid "Enviar a todas"
+msgstr "Send to all"
+
+msgid "Solo a {}"
+msgstr "Only to {}"
+
+msgid "Pantalla"
+msgstr "Screen"
+
+msgid "Crear una sala…"
+msgstr "Create a room…"

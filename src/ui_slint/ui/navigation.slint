@@ -35,68 +35,6 @@ export struct ShortcutItem {
     default-keys: string,
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-//  Isla de secciones (arriba): fila principal siempre visible y un botón
-//  "Más" que la despliega hacia abajo con el resto de secciones.
-// ─────────────────────────────────────────────────────────────────────────────
-component NavPill inherits Rectangle {
-    in property <image> icon;
-    in property <bool> has-icon: true;
-    in property <string> label;
-    in property <bool> active;
-    in property <bool> badge;
-    in property <bool> compact: false;   // solo icono; la etiqueta se muestra únicamente si está activa
-    in property <bool> active-label: true; // false: ni siquiera el activo muestra etiqueta (isla dentro de la barra)
-    in property <color> accent: Theme.accent-strong;
-    callback clicked();
-
-    property <bool> show-label: !root.compact || (root.active && root.active-label) || !root.has-icon;
-
-    height: 30px;
-    width: lay.preferred-width;
-    border-radius: 15px;
-    background: ta.pressed ? Theme.bg-surface-2
-        : root.active ? Theme.accent-soft
-        : ta.has-hover ? Theme.bg-surface-hover : transparent;
-    border-width: root.active ? 1px : 0px;
-    border-color: root.accent.transparentize(0.6);
-    animate background { duration: Theme.animations ? 110ms : 0ms; easing: ease-out; }
-
-    animate width { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
-
-    lay := HorizontalLayout {
-        padding-left: root.show-label ? 11px : 9px;
-        padding-right: root.show-label ? 12px : 9px;
-        spacing: 7px;
-        if root.has-icon : Image {
-            source: root.icon;
-            width: 15px;
-            height: 15px;
-            y: (parent.height - self.height) / 2;
-            colorize: root.active ? root.accent : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
-        }
-        if root.show-label : Text {
-            text: root.label;
-            color: root.active ? Theme.text-primary : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
-            font-size: 12px;
-            font-weight: root.active ? 700 : 500;
-            vertical-alignment: center;
-        }
-        if root.badge : Rectangle {
-            width: 6px;
-            height: 6px;
-            y: (parent.height - self.height) / 2;
-            border-radius: 3px;
-            background: Theme.live-green;
-        }
-    }
-
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
 // Botón de la isla estilo ProPresenter: icono sobre etiqueta, resalte al estar activo.
 component NavTile inherits Rectangle {
     in property <image> icon;
@@ -578,59 +516,106 @@ export component MenuTitle inherits Rectangle {
 }
 
 // Interruptor de salida en la barra superior: "• Público", "• Stage"…
-export component OutputToggle inherits Rectangle {
-    in property <string> label;
+// Fila del menú «+ Pantalla».
+export component AddScreenRow inherits Rectangle {
     in property <image> icon;
-    in property <bool> on;
-    in property <color> on-color: Theme.live-green;
-    in property <string> tooltip;
-    callback clicked();
-    callback hovered-changed(bool, string);
-
-    // Misma forma que el resto de botones de la barra (BarButton).
+    in property <string> label;
+    callback clicked <=> row-ta.clicked;
     height: 32px;
-    width: lay.preferred-width;
-    border-radius: 9px;
-    background: root.on ? root.on-color.transparentize(0.84)
-        : (ta.pressed ? Theme.bg-surface-2 : (ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1));
-    border-width: 1px;
-    border-color: root.on ? root.on-color.transparentize(0.4) : (ta.has-hover ? Theme.border-medium : Theme.border-subtle);
-    animate background, border-color { duration: Theme.animations ? 140ms : 0ms; easing: ease-out; }
-
-    lay := HorizontalLayout {
-        padding-left: root.label == "" ? 9px : 10px;
-        padding-right: root.label == "" ? 9px : 11px;
-        spacing: root.label == "" ? 6px : 7px;
+    border-radius: 7px;
+    background: row-ta.has-hover ? Theme.bg-surface-hover : transparent;
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        spacing: 8px;
         Image {
             source: root.icon;
-            width: 16px;
-            height: 16px;
+            width: 14px;
+            height: 14px;
             y: (parent.height - self.height) / 2;
-            colorize: root.on ? root.on-color : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+            colorize: Theme.text-secondary;
         }
-        if root.label != "" : Text {
+        Text {
             text: root.label;
-            color: root.on ? Theme.text-primary : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+            color: Theme.text-primary;
             font-size: 12px;
-            font-weight: root.on ? 700 : 600;
             vertical-alignment: center;
-        }
-        // Indicador de estado: encendido = salida abierta
-        Rectangle {
-            width: 8px;
-            height: 8px;
-            y: (parent.height - self.height) / 2;
-            border-radius: 4px;
-            background: root.on ? root.on-color : Theme.text-muted.transparentize(0.55);
-            drop-shadow-blur: root.on ? 6px : 0px;
-            drop-shadow-color: root.on ? root.on-color.transparentize(0.4) : transparent;
+            horizontal-stretch: 1;
+            overflow: elide;
         }
     }
+    row-ta := TouchArea { mouse-cursor: pointer; }
+}
 
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-        changed has-hover => { root.hovered-changed(self.has-hover, root.tooltip); }
+// Una pantalla en el panel En Vivo: el nombre elige cuál se ve en la vista
+// previa y el botón de encendido abre o cierra esa salida.
+export component ScreenChip inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> on;                  // la salida está abierta
+    in property <bool> viewing;             // es la que muestra la vista previa
+    in property <color> on-color: Theme.live-green;
+    callback view();
+    callback power();
+
+    height: 34px;
+    min-width: 0px;
+    horizontal-stretch: 1;
+    border-radius: 9px;
+    clip: true;
+    background: root.viewing ? Theme.accent-soft : (view-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1);
+    border-width: 1px;
+    border-color: root.viewing ? Theme.accent-strong.transparentize(0.3) : (view-ta.has-hover ? Theme.border-medium : Theme.border-subtle);
+    animate background, border-color { duration: Theme.animations ? 140ms : 0ms; easing: ease-out; }
+
+    HorizontalLayout {
+        Rectangle {
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                padding-left: 9px;
+                padding-right: 4px;
+                spacing: 6px;
+                Image {
+                    source: root.icon;
+                    width: 14px;
+                    height: 14px;
+                    y: (parent.height - self.height) / 2;
+                    colorize: root.viewing ? Theme.accent-strong : Theme.text-secondary;
+                }
+                Text {
+                    text: root.label;
+                    color: root.viewing ? Theme.text-primary : Theme.text-secondary;
+                    font-size: 12px;
+                    font-weight: root.viewing ? 700 : 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    overflow: elide;
+                }
+            }
+            view-ta := TouchArea { mouse-cursor: pointer; clicked => { root.view(); } }
+        }
+        Rectangle {
+            width: 30px;
+            Rectangle {
+                width: 24px;
+                height: 24px;
+                x: (parent.width - self.width) / 2 - 1px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 7px;
+                background: root.on ? root.on-color.transparentize(power-ta.has-hover ? 0.65 : 0.8)
+                    : (power-ta.has-hover ? Theme.bg-surface-2 : transparent);
+                Image {
+                    source: @image-url("icons/power.svg");
+                    width: 13px;
+                    height: 13px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    colorize: root.on ? root.on-color : Theme.text-muted;
+                }
+            }
+            power-ta := TouchArea { mouse-cursor: pointer; clicked => { root.power(); } }
+        }
     }
 }
 

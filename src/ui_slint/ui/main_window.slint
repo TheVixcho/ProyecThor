@@ -2,9 +2,10 @@ import { ScrollView, ListView, LineEdit, TextEdit, Slider } from "std-widgets.sl
 import { Theme } from "theme.slint";
 import { GlassCard, GlassButton, IconButton, IslandIconButton, ItemRowActionBtn, ItemMoreBtn, SlideTile, SwitchRow, PadTile, PadChip, ThemeSwatchButton, StyleGalleryCard, StyleScreenTarget, ScrubBar, SupportLinkCard, Toast, EmptyState, FilterChip, PanelHeader, SectionLabel, CountBadge, SegmentBar, SegmentTab, SearchField, ListRow, EqBand, FxSlider , PanelFrame, PanelGrip, PanelSplitter, BarButton, LiveTile} from "components.slint";
 import { TopBar } from "topbar.slint";
-import { NavIsland, MenuDropdown, LiveKeyButton, OutputToggle, MenuEntry, NavEntry, ShortcutItem } from "navigation.slint";
+import { NavIsland, MenuDropdown, LiveKeyButton, ScreenChip, AddScreenRow, MenuEntry, NavEntry, ShortcutItem } from "navigation.slint";
 import { BibleSearchField, BibleSuggestionList, Segmented, ChapterGrid, VerseRow, WordHitRow, BibleSuggestion, BibleWordHitItem } from "bible_components.slint";
-import { StyledTextBlock, CustomOverlayView, OverlayCanvasView, OverlayElementItem } from "projector_window.slint";
+import { ParallelPane, ParallelVerse, ReaderOptions, TtsPanel } from "bible_reader.slint";
+import { StyledTextBlock, CustomOverlayView, OverlayCanvasView, OverlayElementItem, OutputScene, StageScene } from "projector_window.slint";
 import { AppleSettingsView, MonitorDisplayItem } from "settings_view.slint";
 import { ToolbarConfig } from "toolbar_types.slint";
 import { WelcomeWizard } from "welcome_wizard.slint";
@@ -13,7 +14,9 @@ import { ServiceDialog, ServiceFileItem } from "service_dialog.slint";
 import { OverlayEditorStage, OvNumField, OvSwatches } from "overlay_editor.slint";
 export { Theme } from "theme.slint";
 export { BibleSuggestion, BibleWordHitItem } from "bible_components.slint";
-export { ProjectorWindow, StageWindow } from "projector_window.slint";
+import { PatchNotesList, NoteLine } from "patch_notes.slint";
+export { NoteLine }
+export { ProjectorWindow, StageWindow, OutputFont } from "projector_window.slint";
 export { SplashWindow } from "splash_window.slint";
 export { StyleScreenTarget } from "components.slint";
 export { ToolbarConfig } from "toolbar_types.slint";
@@ -113,6 +116,7 @@ export struct BibleBookItem {
     is-nt: bool,
     section: string,      // "Pentateuco", "Evangelios"...
     section-start: bool,  // primer libro de su sección (muestra cabecera)
+    abbr: string,         // abreviatura para la cuadrícula
     accent: color,        // color de la sección
 }
 
@@ -173,6 +177,14 @@ export struct ActiveLayerItem {
     has-thumbnail: bool,
     can-move-up: bool,
     can-move-down: bool,
+}
+
+// Pantalla que aparece en el panel En Vivo (id = índice de pantalla: 0 Público, 1 LAN, 2 Stage, 3+ salas)
+export struct PanelScreen {
+    id: int,
+    name: string,
+    on: bool,
+    dest: int,      // menú «+ Pantalla»: -2 = único destino, -1 = red local, 0+ = monitor (salas)
 }
 
 export struct ScreenMatrixItem {
@@ -320,7 +332,6 @@ export component MainWindow inherits Window {
         : root.active-tab == 15 ? @tr("Diseño › Overlays")
         : root.active-tab == 14 ? @tr("Salidas › Pantallas y salas")
         : root.active-tab == 5  ? (root.net-subtab == 1 ? @tr("Red › Chat")
-                                  : root.net-subtab == 2 ? @tr("Red › Celular")
                                   : root.net-subtab == 3 ? @tr("Red › Luces OSC")
                                   : @tr("Red › Transmisión LAN"))
         : root.active-tab == 8  ? @tr("Salidas › Captura")
@@ -350,7 +361,7 @@ export component MainWindow inherits Window {
     property <[NavEntry]> nav-col-outputs: [
         { action: "nav.screens", label: @tr("Pantallas y salas"), icon: @image-url("icons/monitor.svg"), active: root.active-tab == 14, hidden: !root.toolbar-config.show-screens },
         { action: "nav.tiles", label: @tr("Tiles"), icon: @image-url("icons/columns.svg"), active: root.active-tab == 4 && root.design-subtab == 3, hidden: !root.toolbar-config.show-tiles },
-        { action: "nav.network", label: @tr("Red y Smart TV"), icon: @image-url("icons/wifi.svg"), active: root.active-tab == 5, badge: root.lan-running || root.chat-running || root.mobile-running, hidden: !root.toolbar-config.show-network },
+        { action: "nav.network", label: @tr("Red y Smart TV"), icon: @image-url("icons/wifi.svg"), active: root.active-tab == 5, badge: root.lan-running || root.chat-running, hidden: !root.toolbar-config.show-network },
         { action: "nav.capture", label: @tr("Captura y cámaras"), icon: @image-url("icons/camera.svg"), active: root.active-tab == 8, hidden: !root.toolbar-config.show-capture },
     ];
     property <[NavEntry]> nav-col-live: [
@@ -453,8 +464,6 @@ export component MainWindow inherits Window {
     property <[MenuEntry]> menu-net: [
         { label: @tr("Transmisión LAN"), action: "net.toggle-lan", shortcut: root.sc("net.toggle-lan"), checked: root.lan-running },
         { label: @tr("Chat LAN"), action: "net.toggle-chat", shortcut: root.sc("net.toggle-chat"), checked: root.chat-running },
-        { label: @tr("Control desde el celular"), action: "net.toggle-mobile", shortcut: root.sc("net.toggle-mobile"), checked: root.mobile-running },
-        { label: @tr("Control remoto de Biblia"), action: "net.toggle-bible-remote", checked: root.bible-remote-running },
         { separator: true },
         { label: @tr("Copiar enlace LAN"), action: "net.copy-url", disabled: !root.lan-running },
         { label: @tr("Buscar Smart TVs"), action: "net.scan-tvs" },
@@ -462,7 +471,7 @@ export component MainWindow inherits Window {
         { separator: true },
         { label: @tr("Transmisión LAN y Smart TV…"), action: "nav.network" },
         { label: @tr("Chat…"), action: "nav.net-chat" },
-        { label: @tr("Celular…"), action: "nav.net-mobile" },
+        { label: @tr("Olvidar celulares emparejados"), action: "net.forget-phones" },
         { label: @tr("Luces OSC…"), action: "nav.net-osc" },
     ];
     property <[MenuEntry]> menu-tools: [
@@ -528,7 +537,6 @@ export component MainWindow inherits Window {
         else if (id == "nav.screens") { root.go-tab(14); }
         else if (id == "nav.network") { root.net-subtab = 0; root.go-tab(5); }
         else if (id == "nav.net-chat") { root.net-subtab = 1; root.go-tab(5); }
-        else if (id == "nav.net-mobile") { root.net-subtab = 2; root.go-tab(5); }
         else if (id == "nav.net-osc") { root.net-subtab = 3; root.go-tab(5); }
         else if (id == "nav.capture") { root.go-tab(8); }
         else if (id == "nav.pads") { root.go-tab(6); }
@@ -593,8 +601,7 @@ export component MainWindow inherits Window {
         // Red
         else if (id == "net.toggle-lan") { root.toggle-lan-stream(); }
         else if (id == "net.toggle-chat") { root.toggle-chat-server(); }
-        else if (id == "net.toggle-mobile") { root.toggle-mobile-server(); }
-        else if (id == "net.toggle-bible-remote") { root.toggle-bible-remote(); }
+        else if (id == "net.forget-phones") { root.forget-phones(); }
         else if (id == "net.copy-url") { root.copy-lan-url(); }
         else if (id == "net.scan-tvs") { root.net-subtab = 0; root.go-tab(5); root.scan-smart-tvs(); }
         else if (id == "net.firewall") { root.open-firewall-ports(); }
@@ -775,7 +782,6 @@ export component MainWindow inherits Window {
     in-out property <bool> output-locked: false;
     in-out property <string> output-lock-hint: "";   // aviso breve al intentar cambiar algo bloqueado
     in-out property <bool> scale-menu-open: false;
-    in-out property <bool> screen-pick-open: false;
     in-out property <int> bg-scale-mode: 0; // 0=Recortar/Llenar, 1=Estirar, 2=Original
     in-out property <int> output-res-preset: 1; // 0=720p, 1=1080p, 2=16:10, 3=4:3, 4=2160p
     in-out property <int> target-fps: 60; // 30, 60, 120
@@ -787,6 +793,7 @@ export component MainWindow inherits Window {
     in property <color> live-bg-solid-color: #030304;
     in property <string> live-overlay-name: "Sin overlay";
     in property <[LibraryItem]> bg-dock-items: [];
+    in-out property <bool> bg-grid: false;   // Fondos en cuadrícula (solo imagen y título) o en lista
     in property <[BgFolderItem]> bg-folders: [];
     in property <string> bg-current-folder-label: @tr("Raíz");
     in property <bool> bg-can-go-up: false;
@@ -808,8 +815,8 @@ export component MainWindow inherits Window {
     in-out property <length> w-content: 320px;
     in-out property <length> w-preview: 364px;
     out property <bool> side-vis: !root.is-style-editor-active && root.active-tab != 7;
-    out property <bool> vis-lib: root.side-vis && !root.content-dock-bottom;
-    out property <bool> vis-content: root.side-vis;
+    out property <bool> vis-lib: root.side-vis && !root.reading-full && !root.content-dock-bottom;
+    out property <bool> vis-content: root.side-vis && !root.reading-full;
     out property <bool> vis-preview: root.side-vis && root.live-pinned;
     property <length> grid-pad-left: root.content-dock-bottom ? 0px : (root.active-tab == 7 ? 6px : 10px);
     property <length> grid-pad-right: root.active-tab == 7 ? 6px : 10px;
@@ -1057,6 +1064,11 @@ export component MainWindow inherits Window {
     // Photoshop-Style Real Active Layers & Multi-Screen / Multi-Room Output Matrix
     in property <[ActiveLayerItem]> active-layers: [];
     in property <[ScreenMatrixItem]> screen-matrix-items: [];
+    in property <[PanelScreen]> panel-screens: [];
+    in property <[PanelScreen]> panel-screens-off: [];   // apagadas: menú «+ Pantalla»
+    in-out property <bool> add-screen-open: false;
+    callback toggle-panel-screen(int);
+    callback open-room(int, int);
     // Panel de contenido: acciones secundarias desplegadas bajo el título (botón «⋯»).
     in-out property <bool> item-more-open: false;
     // Contenido y Vista previa en columnas separadas (solo con sitio de sobra).
@@ -1286,7 +1298,7 @@ export component MainWindow inherits Window {
     in-out property <image> help-qr-image;
     in-out property <string> help-qr-label: @tr("Discord (Soporte y Comunidad)");
     in-out property <string> help-qr-url: "https://discord.gg/QJ6wGHQjs6";
-    in property <string> changelog-text: "";
+    in property <[NoteLine]> changelog-lines: [];
 
     // Tab 12: Consola Debug
     in property <string> debug-stats: "";
@@ -1303,15 +1315,12 @@ export component MainWindow inherits Window {
     in property <image> chat-qr-image;
     in property <bool> has-chat-qr: false;
 
-    in-out property <bool> mobile-running: false;
-    in property <string> mobile-url: "Inactivo — pulsa Iniciar para conectar tu celular";
-    in property <string> mobile-pin: "000000";
-    in property <image> mobile-qr-image;
-    in property <bool> has-mobile-qr: false;
-    in-out property <bool> bible-remote-running: false;
-    in property <string> bible-remote-url: "Inactivo";
-    in property <image> bible-remote-qr-image;
-    in property <bool> has-bible-remote-qr: false;
+    // Isla de emparejamiento del celular
+    in-out property <bool> pair-visible: false;
+    in property <string> pair-pin;
+    in property <string> pair-device;
+    callback cancel-pairing();
+    callback forget-phones();
 
     in property <string> chat-log: "Pulsa 'Iniciar Chat LAN (Puerto 8082)' para abrir el chat ligero sin video.";
     in-out property <string> chat-input: "";
@@ -1401,7 +1410,7 @@ export component MainWindow inherits Window {
     in-out property <bool> whatsnew-open: false;
     in property <string> whatsnew-version: "";
     in property <string> whatsnew-badge: "";
-    in property <string> whatsnew-text: "";
+    in property <[NoteLine]> whatsnew-lines: [];
     // Primer arranque (sin settings guardados): pantalla de bienvenida + configuración básica.
     in-out property <bool> welcome-open: false;
     callback welcome-finished();
@@ -1483,6 +1492,140 @@ export component MainWindow inherits Window {
     callback cycle-bible-version();
     callback bible-version-selected(int);
     callback import-bible-clicked();
+    // ── Lectura: apariencia, pantalla completa, paralelo y voz ──
+    in-out property <int> reader-paper: 0;       // 0=Tema, 1=Papel, 2=Sepia, 3=Noche
+    in-out property <int> reader-font: 0;        // 0=Serif, 1=Sans, 2=Sistema
+    in-out property <length> reader-size: 16px;
+    in-out property <bool> bible-grid: true;
+    in property <string> serif-family: "serif";
+    in property <string> sans-family: "sans-serif";
+    property <brush> reader-bg: self.reader-paper == 1 ? #f5ecd7 : (self.reader-paper == 2 ? #e6d3ae : (self.reader-paper == 3 ? #0b0b0d : Theme.bg-surface-1));
+    property <color> reader-ink: self.reader-paper == 1 ? #2b2116 : (self.reader-paper == 2 ? #33230f : (self.reader-paper == 3 ? #d9d6cf : Theme.text-primary));
+    property <color> reader-ink-dim: self.reader-paper == 1 ? #3d3022 : (self.reader-paper == 2 ? #44311a : (self.reader-paper == 3 ? #b8b4ab : Theme.text-secondary));
+    property <color> reader-number: self.reader-paper == 1 ? #9b3d24 : (self.reader-paper == 2 ? #7a3b12 : (self.reader-paper == 3 ? #8b8578 : Theme.text-muted));
+    property <string> reader-family: self.reader-font == 0 ? self.serif-family : (self.reader-font == 1 ? self.sans-family : "");
+    in-out property <bool> reader-options-open: false;
+    in-out property <bool> bible-expanded: false;
+    property <bool> reading-full: self.bible-expanded && self.active-tab == 1;
+    in-out property <bool> bible-parallel: false;
+    in-out property <string> par-query;
+    in property <string> par-ref;
+    in property <string> par-version;
+    in property <[ParallelVerse]> par-verses;
+    in-out property <bool> tts-open: false;
+    in property <bool> tts-available: false;
+    in property <bool> tts-speaking: false;
+    in-out property <string> tts-text;
+    in-out property <int> tts-language: 0;
+    in-out property <int> tts-voice: 0;
+    in-out property <float> tts-speed: 160;
+    in-out property <float> tts-pitch: 50;
+    callback reader-changed();
+    callback bible-fullscreen(bool);
+    callback par-search(string);
+    callback par-cycle-version();
+    callback par-project();
+    callback par-opened();
+    callback tts-opened();
+    callback tts-load(int);
+    callback tts-play();
+    callback tts-stop();
+    callback tts-install();
+    // Espejo de la salida inspeccionada (lo rellena C++ desde la ventana real; ver MirrorScenes.inc).
+    in property <string> mon-live-text: "";
+    in property <string> mon-live-ref: "";
+    in property <bool> mon-live-is-bible: false;
+    in property <string> mon-tile2-text: "";
+    in property <string> mon-tile2-ref: "";
+    in property <string> mon-alert-text: "";
+    in property <int> mon-alert-anim-mode: 1;
+    in property <int> mon-alert-position: 0;
+    in property <int> mon-alert-theme: 0;
+    in property <float> mon-alert-ticker-pos: 0.0;
+    in property <float> mon-alert-pulse-alpha: 1.0;
+    in property <bool> mon-alert-visible: true;
+    in property <bool> mon-show-custom-overlay: false;
+    in property <[OverlayElementItem]> mon-overlay-canvas-elements: [];
+    in property <bool> mon-ov-show-clock: false;
+    in property <string> mon-ov-clock-text: "";
+    in property <string> mon-ov-title: "";
+    in property <string> mon-ov-sub: "";
+    in property <color> mon-ov-text-color: #ffffff;
+    in property <color> mon-ov-bg-color: #09090b;
+    in property <float> mon-ov-bg-opacity: 0.82;
+    in property <bool> mon-ov-show-border: true;
+    in property <color> mon-ov-border-color: #38bdf8;
+    in property <float> mon-ov-font-size: 42.0;
+    in property <float> mon-ov-radius: 12.0;
+    in property <float> mon-ov-box-padding: 16.0;
+    in property <float> mon-ov-min-width: 0.0;
+    in property <int> mon-ov-pos-preset: 3;
+    in property <float> mon-ov-pos-x: 0.85;
+    in property <float> mon-ov-pos-y: 0.10;
+    in property <image> mon-bg-image;
+    in property <bool> mon-has-bg-image: false;
+    in property <color> mon-bg-solid-color: #000000;
+    in property <image> mon-overlay-image;
+    in property <bool> mon-has-overlay-image: false;
+    in property <bool> mon-overlay-above-text: false;
+    in property <float> mon-text-size: 60.0;
+    in property <int> mon-text-fit-mode: 0;
+    in property <int> mon-text-align: 1;
+    in property <int> mon-text-valign: 1;
+    in property <color> mon-text-color: #ffffff;
+    in property <string> mon-font-family-name: "";
+    in property <int> mon-font-weight-val: 700;
+    in property <bool> mon-text-shadow: true;
+    in property <bool> mon-text-outline: false;
+    in property <bool> mon-text-glow: false;
+    in property <bool> mon-text-neon: false;
+    in property <bool> mon-text-3d: false;
+    in property <bool> mon-text-underline: false;
+    in property <color> mon-glow-color: #38bdf8;
+    in property <bool> mon-text-box-bg: false;
+    in property <float> mon-text-margin-h: 64.0;
+    in property <float> mon-lyrics-pos-x: 0.5;
+    in property <float> mon-lyrics-pos-y: 0.5;
+    in property <float> mon-lyrics-width: 0.90;
+    in property <float> mon-lyrics-height: 0.55;
+    in property <bool> mon-index-box-enabled: true;
+    in property <float> mon-index-pos-x: 0.5;
+    in property <float> mon-index-pos-y: 0.86;
+    in property <float> mon-index-width: 0.50;
+    in property <float> mon-index-height: 0.14;
+    in property <float> mon-index-size: 30.0;
+    in property <int> mon-index-align: 1;
+    in property <color> mon-index-color: #fbbf24;
+    in property <string> mon-index-font-family-name: "";
+    in property <int> mon-index-font-weight-val: 700;
+    in property <bool> mon-index-shadow: true;
+    in property <bool> mon-index-outline: false;
+    in property <bool> mon-index-glow: false;
+    in property <bool> mon-index-box-bg: true;
+    in property <bool> mon-vignette-enabled: false;
+    in property <int> mon-bg-scale-mode: 0;
+    in property <int> mon-shader-preset: 0;
+    in property <float> mon-shader-brightness: 0.0;
+    in property <bool> mon-bg-is-static-image: false;
+    in property <int> mon-transition-type: 1;
+    in property <duration> mon-transition-dur: 350ms;
+    in property <bool> mon-transition-visible: true;
+    in property <bool> mon-tiles-enabled: false;
+    in property <int> mon-tiles-layout: 0;
+    in property <bool> mon-tiles-show-divider: true;
+    in property <string> mons-live-text: "";
+    in property <string> mons-live-ref: "";
+    in property <string> mons-next-text: "";
+    in property <string> mons-clock-text: "00:00:00";
+    in property <string> mons-timer-text: "";
+    in property <string> mons-stage-alert: "";
+    in property <float> mons-text-size: 40.0;
+    in property <int> mons-text-align: 1;
+    in property <color> mons-text-color: #ffffff;
+    in property <string> mons-font-family-name: "";
+    in property <int> mons-font-weight-val: 700;
+    in-out property <bool> bible-help-open: false;
+    callback open-bible-repo();
     callback bible-search-submitted(string);
     callback bible-search-edited(string);
     callback bible-note-edited(string);
@@ -1703,9 +1846,6 @@ export component MainWindow inherits Window {
     callback cast-to-smart-tv-ip(string);
     callback stop-smart-tv-cast(int);
     callback toggle-chat-server();
-    callback toggle-mobile-server();
-    callback regenerate-mobile-pin();
-    callback toggle-bible-remote();
     callback send-chat-message(string);
     callback send-osc(string, string, string, string);
 
@@ -1768,8 +1908,6 @@ export component MainWindow inherits Window {
         transform-scale: root.ui-scale;
         transform-origin: { x: 0px, y: 0px };
     main-keys := FocusScope {
-        width: 100%;
-        height: 100%;
 
         key-pressed(event) => {
             // Modo captura (Ajustes › Atajos): la siguiente tecla se asigna a la acción.
@@ -1782,6 +1920,9 @@ export component MainWindow inherits Window {
                 return accept;
             }
             if (event.text == Key.Escape) {
+                if (root.tts-open) { root.tts-open = false; return accept; }
+                if (root.reader-options-open) { root.reader-options-open = false; return accept; }
+                if (root.reading-full) { root.bible-expanded = false; root.bible-fullscreen(false); return accept; }
                 if (root.confirm-open) {
                     root.confirm-open = false;
                     root.confirm-cancelled();
@@ -1923,8 +2064,6 @@ export component MainWindow inherits Window {
 
         // Ambient Liquid Glass depth backdrop (toggleable in Ajustes > Apariencia)
         Rectangle {
-            width: 100%;
-            height: 100%;
             background: root.enable-ambient-bg
                 ? @linear-gradient(135deg, Theme.accent.transparentize(0.90) 0%, Theme.bg-root 42%, Theme.accent-strong.transparentize(0.93) 100%)
                 : Theme.bg-root;
@@ -1932,7 +2071,7 @@ export component MainWindow inherits Window {
 
         // ── Luces ambientales que laten con la música (graves a la izquierda, medios arriba, agudos a la derecha) ──
         if root.music-ambient-lights && root.music-playing && !root.music-paused && !root.perf-reduce-motion && Theme.animations : Rectangle {
-            width: 100%; height: 100%; clip: true;
+            clip: true;
             property <float> bass: Math.clamp((root.music-live-wave[0] + root.music-live-wave[1] + root.music-live-wave[2]) / 3.0 * 1.6, 0.0, 1.0);
             property <float> mid:  Math.clamp((root.music-live-wave[4] + root.music-live-wave[5] + root.music-live-wave[6] + root.music-live-wave[7]) / 4.0 * 1.6, 0.0, 1.0);
             property <float> high: Math.clamp((root.music-live-wave[9] + root.music-live-wave[10] + root.music-live-wave[11]) / 3.0 * 1.8, 0.0, 1.0);
@@ -1961,7 +2100,7 @@ export component MainWindow inherits Window {
 
         // ── Fondo animado "shift" (temas DarkShift / AuroraShift) — gradiente que respira ──
         if root.theme-animated && !root.perf-reduce-motion : Rectangle {
-            width: 100%; height: 100%; clip: true;
+            clip: true;
             property <float> shift: 0;
             // 15 fps bastan para un gradiente que tarda ~10 s en dar la vuelta; cada
             // tic redibuja la ventana entera, así que es un ahorro notable de CPU/GPU.
@@ -1995,11 +2134,8 @@ export component MainWindow inherits Window {
 
         // ── ❄ Capa de Nieve Navideña (solo tema Navideño; pausa en modo rendimiento) ──
         if root.christmas-mode : Rectangle {
-            width: 100%;
-            height: 100%;
             // Soft festive vignette behind the snow
             Rectangle {
-                width: 100%; height: 100%;
                 background: @radial-gradient(circle, #0e3d2400 0%, #06160d55 100%);
             }
             property <float> snow-phase: 0;
@@ -2081,7 +2217,6 @@ export component MainWindow inherits Window {
             vertical-stretch: 1;
             padding-top: 0px;   // la isla de secciones flota encima del panel central
             padding-bottom: root.island-reserve-h;
-            spacing: 0px;
 
         // ── Main 3-Column Workspace (Full-Screen when Style Editor or Settings is active) ──
         // GridLayout para poder mover la columna 1 (Contenido) bajo el área central en modo Biblia.
@@ -2093,7 +2228,7 @@ export component MainWindow inherits Window {
             // Con el panel abajo la columna 0 queda vacía y el espaciado ya deja 10px:
             // se quita el padding izquierdo para no duplicar el margen.
             padding-left: root.content-dock-bottom ? 0px : (root.active-tab == 7 ? 6px : 10px);
-            spacing-horizontal: 0px;   // los divisores entre paneles son celdas propias de 10px
+            // los divisores entre paneles son celdas propias de 10px
             spacing-vertical: 10px;
             vertical-stretch: 1;
 
@@ -2458,10 +2593,10 @@ export component MainWindow inherits Window {
                                 if (root.selected-library-index >= 0) {
                                     let h = (root.active-tab == 2 ? Theme.row-h-lg : 42px) + Theme.space-xxs;
                                     let top = root.selected-library-index * h;
-                                    if (top < -self.viewport-y) {
-                                        self.viewport-y = -top;
-                                    } else if (top + h > -self.viewport-y + self.visible-height) {
-                                        self.viewport-y = -(top + h - self.visible-height);
+                                    if (top < -self.content-y) {
+                                        self.content-y = -top;
+                                    } else if (top + h > -self.content-y + self.visible-height) {
+                                        self.content-y = -(top + h - self.visible-height);
                                     }
                                 }
                             }
@@ -2737,7 +2872,6 @@ export component MainWindow inherits Window {
                             vertical-stretch: 1;
                             VerticalLayout {
                                 alignment: start;
-                                spacing: 0px;
                                 for qitem[qidx] in root.queue-items : VerticalLayout {
                                   padding-bottom: root.q-cat(qitem.tab) == root.queue-category ? Theme.space-xxs : 0px;
                                   if root.q-cat(qitem.tab) == root.queue-category : q-row := ListRow {
@@ -3436,7 +3570,6 @@ export component MainWindow inherits Window {
                     // ── Mode 1: BIBLIA — buscador de pasajes + buscador de palabras + lectura continua ──
                     if root.active-tab == 1 : bv := Rectangle {
                         vertical-stretch: 1;
-                        property <length> verse-font: 15px;
                         property <bool> sugg-dismissed: false;
                         property <bool> show-sugg: ref-field.focused && !self.sugg-dismissed && root.bible-suggestions.length > 0;
 
@@ -3499,6 +3632,36 @@ export component MainWindow inherits Window {
                                 IconButton {
                                     icon: @image-url("icons/upload.svg");
                                     clicked => { root.import-bible-clicked(); }
+                                }
+                                GlassButton {
+                                    label: "Aa";
+                                    primary: root.reader-options-open;
+                                    clicked => { root.reader-options-open = !root.reader-options-open; }
+                                }
+                                GlassButton {
+                                    label: @tr("Paralelo");
+                                    primary: root.bible-parallel;
+                                    clicked => {
+                                        root.bible-parallel = !root.bible-parallel;
+                                        if (root.bible-parallel) { root.par-opened(); }
+                                    }
+                                }
+                                GlassButton {
+                                    label: "TTS";
+                                    primary: root.tts-open;
+                                    clicked => { root.tts-open = true; root.tts-opened(); }
+                                }
+                                GlassButton {
+                                    label: root.bible-expanded ? @tr("Salir") : @tr("Pantalla completa");
+                                    primary: root.bible-expanded;
+                                    clicked => {
+                                        root.bible-expanded = !root.bible-expanded;
+                                        root.bible-fullscreen(root.bible-expanded);
+                                    }
+                                }
+                                IconButton {
+                                    icon: @image-url("icons/help.svg");
+                                    clicked => { root.bible-help-open = true; }
                                 }
                             }
 
@@ -3588,7 +3751,7 @@ export component MainWindow inherits Window {
 
                                 // Columna izquierda: libros agrupados por sección + cuadrícula de capítulos
                                 VerticalLayout {
-                                    width: 236px;
+                                    width: root.bible-grid ? 270px : 236px;
                                     spacing: 10px;
 
                                     Rectangle {
@@ -3604,7 +3767,7 @@ export component MainWindow inherits Window {
                                             spacing: 8px;
 
                                             Segmented {
-                                                segment-width: 73px;
+                                                segment-width: root.bible-grid ? 84px : 73px;
                                                 items: [@tr("Todos"), @tr("AT"), @tr("NT")];
                                                 selected: root.bible-testament-filter;
                                                 changed(i) => {
@@ -3636,7 +3799,41 @@ export component MainWindow inherits Window {
                                                     spacing: 1px;
                                                     padding-right: 6px;
 
-                                                    for book[bidx] in root.bible-books : VerticalLayout {
+                                                    if root.bible-grid : Rectangle {
+                                                        property <int> cols: 5;
+                                                        property <length> cw: (self.width - 4px * (self.cols - 1)) / self.cols;
+                                                        height: Math.ceil(root.bible-books.length / self.cols) * 38px;
+                                                        for book[bidx] in root.bible-books : Rectangle {
+                                                            x: Math.mod(bidx, parent.cols) * (parent.cw + 4px);
+                                                            y: Math.floor(bidx / parent.cols) * 38px;
+                                                            width: parent.cw;
+                                                            height: 34px;
+                                                            border-radius: 7px;
+                                                            background: book.accent.transparentize(bidx == root.selected-bible-book-idx ? 0.35 : (gk.has-hover ? 0.65 : 0.82));
+                                                            border-width: bidx == root.selected-bible-book-idx ? 1px : 0px;
+                                                            border-color: book.accent;
+                                                            Text {
+                                                                width: 100%;
+                                                                height: 100%;
+                                                                text: book.abbr;
+                                                                color: Theme.text-primary;
+                                                                font-size: 12px;
+                                                                font-weight: 700;
+                                                                horizontal-alignment: center;
+                                                                vertical-alignment: center;
+                                                            }
+                                                            gk := TouchArea {
+                                                                mouse-cursor: pointer;
+                                                                clicked => {
+                                                                    root.selected-bible-book-idx = bidx;
+                                                                    root.bible-book-selected(bidx);
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    if !root.bible-grid : VerticalLayout {
+                                                        spacing: 1px;
+                                                        for book[bidx] in root.bible-books : VerticalLayout {
                                                         if book.section-start : HorizontalLayout {
                                                             padding-top: bidx == 0 ? 2px : 10px;
                                                             padding-bottom: 3px;
@@ -3693,6 +3890,7 @@ export component MainWindow inherits Window {
                                                             }
                                                         }
                                                     }
+                                                    }
                                                 }
                                             }
                                         }
@@ -3735,8 +3933,10 @@ export component MainWindow inherits Window {
                                 // Panel principal: lectura del capítulo o resultados por palabra
                                 Rectangle {
                                     horizontal-stretch: 1;
+                                    preferred-width: 100px;
+                                    min-width: 260px;
                                     border-radius: Theme.radius-md;
-                                    background: Theme.bg-surface-1;
+                                    background: root.bible-word-mode ? Theme.bg-surface-1 : root.reader-bg;
                                     border-width: 1px;
                                     border-color: Theme.border-subtle;
                                     clip: true;
@@ -3858,7 +4058,7 @@ export component MainWindow inherits Window {
                                             spacing: 6px;
                                             height: 30px;
                                             Text {
-                                                text: @tr("Clic: proyectar · Mayús/Ctrl+clic o Mayús+↑↓: varios · lápiz: corregir · estrella: favorito");
+                                                text: root.bible-parallel ? "" : @tr("Clic: proyectar · Mayús/Ctrl+clic o Mayús+↑↓: varios · lápiz: corregir · estrella: favorito");
                                                 color: Theme.text-muted;
                                                 font-size: 11px;
                                                 vertical-alignment: center;
@@ -3870,8 +4070,8 @@ export component MainWindow inherits Window {
                                                 compact: true;
                                                 clicked => { root.bible-word-mode = true; }
                                             }
-                                            GlassButton { label: "A−"; compact: true; clicked => { bv.verse-font = Math.max(11px, bv.verse-font - 1px); } }
-                                            GlassButton { label: "A+"; compact: true; clicked => { bv.verse-font = Math.min(28px, bv.verse-font + 1px); } }
+                                            GlassButton { label: "A−"; compact: true; clicked => { root.reader-size = Math.max(11px, root.reader-size - 1px); root.reader-changed(); } }
+                                            GlassButton { label: "A+"; compact: true; clicked => { root.reader-size = Math.min(34px, root.reader-size + 1px); root.reader-changed(); } }
                                         }
 
                                         // Barra de selección múltiple: referencia compacta + acciones
@@ -3885,11 +4085,9 @@ export component MainWindow inherits Window {
                                                 padding-left: 10px;
                                                 padding-right: 5px;
                                                 spacing: 6px;
-                                                alignment: stretch;
                                                 VerticalLayout {
                                                     horizontal-stretch: 1;
                                                     alignment: center;
-                                                    spacing: 0px;
                                                     Text {
                                                         text: root.bible-sel-label;
                                                         color: Theme.text-primary;
@@ -3981,7 +4179,11 @@ export component MainWindow inherits Window {
                                                     marked: root.bible-multi-sel[sidx];
                                                     live: sidx == root.bible-live-slide-idx;
                                                     edited: slide.edited;
-                                                    font-size: bv.verse-font;
+                                                    font-size: root.reader-size;
+                                                    ink: root.reader-ink;
+                                                    ink-dim: root.reader-ink-dim;
+                                                    number-ink: root.reader-number;
+                                                    font-family: root.reader-family;
                                                     clicked => {
                                                         main-keys.focus();
                                                         root.active-slide-index = sidx;
@@ -4003,6 +4205,26 @@ export component MainWindow inherits Window {
                                             }
                                         }
                                     }
+                                }
+
+                                if root.bible-parallel : ParallelPane {
+                                    horizontal-stretch: 1;
+                                    preferred-width: 100px;
+                                    min-width: 260px;
+                                    query <=> root.par-query;
+                                    ref-label: root.par-ref;
+                                    version-name: root.par-version;
+                                    verses: root.par-verses;
+                                    paper: root.reader-bg;
+                                    ink: root.reader-ink;
+                                    ink-dim: root.reader-ink-dim;
+                                    number-ink: root.reader-number;
+                                    font-family: root.reader-family;
+                                    font-size: root.reader-size;
+                                    search(t) => { root.par-search(t); }
+                                    cycle-version => { root.par-cycle-version(); }
+                                    project => { root.par-project(); }
+                                    close => { root.bible-parallel = false; }
                                 }
                             }
 
@@ -4818,7 +5040,6 @@ export component MainWindow inherits Window {
                                                 text-body: root.index-uppercase ? "JUAN 3:16" : "Juan 3:16";
                                                 text-size: Math.max(7.0, root.index-size * (style-canvas.width / 1280px));
                                                 text-align: root.index-align;
-                                                text-valign: 1;
                                                 text-color: root.index-color;
                                                 font-family-name: root.index-font-family-name;
                                                 font-weight-val: root.index-font-weight-idx == 0 ? 400 : (root.index-font-weight-idx == 2 ? 900 : 700);
@@ -4844,8 +5065,6 @@ export component MainWindow inherits Window {
 
                                         // Stationary Canvas TouchArea (fixes coordinate feedback loop / flicker when dragging or resizing!)
                                         canvas-ta := TouchArea {
-                                            width: 100%;
-                                            height: 100%;
                                             property <int> drag-mode: 0; // 0=none, 1=move lyr, 2=resize lyr, 3=move idx, 4=resize idx
                                             property <float> start-px;
                                             property <float> start-py;
@@ -5278,8 +5497,6 @@ export component MainWindow inherits Window {
 
                                     // Animated sample text layer mirroring ProjectorWindow transitions (0..4)
                                     Rectangle {
-                                        width: parent.width;
-                                        height: parent.height;
                                         opacity: root.transition-type == 0 ? 1.0 : (root.trans-preview-visible ? 1.0 : 0.0);
                                         x: root.transition-type == 2 ? (root.trans-preview-visible ? 0px : 90px)
                                          : root.transition-type == 4 ? (root.trans-preview-visible ? 0px : -90px)
@@ -5487,7 +5704,6 @@ export component MainWindow inherits Window {
                             spacing: 5px;
                             GlassButton { label: root.lan-running ? "• LAN" : "LAN";          compact: true; icon: @image-url("icons/radio.svg");      has-icon: true; primary: root.net-subtab == 0; clicked => { root.net-subtab = 0; } }
                             GlassButton { label: root.chat-running ? "• Chat" : "Chat";       compact: true; icon: @image-url("icons/chat.svg");       has-icon: true; primary: root.net-subtab == 1; clicked => { root.net-subtab = 1; } }
-                            GlassButton { label: root.mobile-running ? "• Celular" : "Celular"; compact: true; icon: @image-url("icons/smartphone.svg"); has-icon: true; primary: root.net-subtab == 2; clicked => { root.net-subtab = 2; } }
                             GlassButton { label: @tr("Luces OSC");                                 compact: true; icon: @image-url("icons/zap.svg");        has-icon: true; primary: root.net-subtab == 3; clicked => { root.net-subtab = 3; } }
                         }
 
@@ -6164,145 +6380,6 @@ export component MainWindow inherits Window {
                             }
                         }
 
-                        // Subtab 2: Conectar Celular (ProyecThor Mobile + Control Remoto Web — Puerto 8090)
-                        if root.net-subtab == 2 : ScrollView {
-                            vertical-stretch: 1;
-                            VerticalLayout {
-                                spacing: 12px;
-                                padding-right: 8px;
-
-                                Rectangle {
-                                    border-radius: Theme.radius-md;
-                                    background: Theme.bg-surface-1;
-                                    border-width: 1px;
-                                    border-color: root.mobile-running ? Theme.live-green.transparentize(0.4) : Theme.border-subtle;
-
-                                    HorizontalLayout {
-                                        padding: 16px;
-                                        spacing: 16px;
-
-                                        VerticalLayout {
-                                            horizontal-stretch: 1;
-                                            spacing: 10px;
-                                            Text { text: "Conectar Celular (ProyecThor Mobile & Control Remoto)"; color: Theme.text-primary; font-size: 14px; font-weight: 700; }
-                                            Text { text: root.mobile-url; color: root.mobile-running ? Theme.live-green : Theme.text-secondary; font-size: 13px; font-weight: 600; wrap: word-wrap; }
-                                            HorizontalLayout {
-                                                spacing: 10px;
-                                                Rectangle {
-                                                    height: 32px;
-                                                    border-radius: Theme.radius-md;
-                                                    background: Theme.bg-surface-2;
-                                                    border-width: 1px;
-                                                    border-color: Theme.border-medium;
-                                                    HorizontalLayout {
-                                                        padding-left: 14px;
-                                                        padding-right: 14px;
-                                                        Text {
-                                                            text: "PIN: " + root.mobile-pin;
-                                                            color: Theme.text-primary;
-                                                            font-size: 14px;
-                                                            font-weight: 800;
-                                                            vertical-alignment: center;
-                                                        }
-                                                    }
-                                                }
-                                                GlassButton {
-                                                    label: @tr("Regenerar PIN");
-                                                    icon: @image-url("icons/refresh.svg");
-                                                    has-icon: true;
-                                                    clicked => { root.regenerate-mobile-pin(); }
-                                                }
-                                            }
-                                            Text {
-                                                text: @tr("Escanea el QR desde tu celular para abrir el Control Remoto en el navegador o emparejar la app ProyecThor Mobile (UDP 47990 + HTTP 8090).");
-                                                color: Theme.text-muted;
-                                                font-size: 11.5px;
-                                                wrap: word-wrap;
-                                            }
-                                            HorizontalLayout {
-                                                alignment: start;
-                                                GlassButton {
-                                                    label: root.mobile-running ? "Detener Servidor Móvil" : "Iniciar Servidor Móvil (Puerto 8090)";
-                                                    icon: @image-url("icons/smartphone.svg");
-                                                    has-icon: true;
-                                                    primary: !root.mobile-running;
-                                                    danger: root.mobile-running;
-                                                    clicked => { root.toggle-mobile-server(); }
-                                                }
-                                            }
-                                        }
-
-                                        if root.has-mobile-qr : Rectangle {
-                                            width: 156px;
-                                            height: 156px;
-                                            border-radius: 10px;
-                                            background: #fafafa;
-                                            Image {
-                                                source: root.mobile-qr-image;
-                                                width: 146px;
-                                                height: 146px;
-                                                x: 5px;
-                                                y: 5px;
-                                                image-fit: contain;
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Control remoto web de la Biblia (Puerto 8091)
-                                Rectangle {
-                                    border-radius: Theme.radius-md;
-                                    background: Theme.bg-surface-1;
-                                    border-width: 1px;
-                                    border-color: root.bible-remote-running ? Theme.live-green.transparentize(0.4) : Theme.border-subtle;
-
-                                    HorizontalLayout {
-                                        padding: 16px;
-                                        spacing: 16px;
-
-                                        VerticalLayout {
-                                            horizontal-stretch: 1;
-                                            spacing: 10px;
-                                            Text { text: @tr("Control de Biblia desde el celular"); color: Theme.text-primary; font-size: 14px; font-weight: 700; }
-                                            Text { text: root.bible-remote-url; color: root.bible-remote-running ? Theme.live-green : Theme.text-secondary; font-size: 13px; font-weight: 600; wrap: word-wrap; }
-                                            Text {
-                                                text: @tr("Página web en la red local para avanzar o retroceder versículos, cambiar de versión, elegir libro y capítulo o buscar citas y palabras. Usa el mismo PIN de arriba.");
-                                                color: Theme.text-muted;
-                                                font-size: 11.5px;
-                                                wrap: word-wrap;
-                                            }
-                                            HorizontalLayout {
-                                                alignment: start;
-                                                GlassButton {
-                                                    label: root.bible-remote-running ? "Detener Control de Biblia" : "Iniciar Control de Biblia (Puerto 8091)";
-                                                    icon: @image-url("icons/smartphone.svg");
-                                                    has-icon: true;
-                                                    primary: !root.bible-remote-running;
-                                                    danger: root.bible-remote-running;
-                                                    clicked => { root.toggle-bible-remote(); }
-                                                }
-                                            }
-                                        }
-
-                                        if root.has-bible-remote-qr : Rectangle {
-                                            width: 156px;
-                                            height: 156px;
-                                            border-radius: 10px;
-                                            background: #fafafa;
-                                            Image {
-                                                source: root.bible-remote-qr-image;
-                                                width: 146px;
-                                                height: 146px;
-                                                x: 5px;
-                                                y: 5px;
-                                                image-fit: contain;
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
                         // Subtab 3: Luces OSC (Yggdrasil)
                         if root.net-subtab == 3 : ScrollView {
                             vertical-stretch: 1;
@@ -6818,8 +6895,6 @@ export component MainWindow inherits Window {
                                         horizontal-stretch: 1;
                                         height: 100%;
                                         if cell.valid : Rectangle {
-                                            width: 100%;
-                                            height: 100%;
                                             border-radius: Theme.radius-sm;
                                             background: cell.playing ? Theme.live-green-soft : (mg-ta.has-hover ? Theme.bg-surface-2 : Theme.bg-surface-1);
                                             border-width: cell.playing || cell.index == root.music-selected-index ? 1.5px : 1px;
@@ -7560,7 +7635,6 @@ export component MainWindow inherits Window {
                                             title: @tr("Sitio Web Oficial");
                                             subtitle: @tr("Descargas, novedades y guía completa");
                                             icon: @image-url("icons/globe.svg");
-                                            accent: #3b82f6;
                                             clicked => { root.open-website(); }
                                         }
                                         SupportLinkCard {
@@ -7679,7 +7753,7 @@ export component MainWindow inherits Window {
                                         Text { text: @tr("• Atajos: F1 texto · F2 fondo · F3 overlay · F4 congelar · F5 borrar todo · Ctrl+1…9 secciones. Cámbialos en Herramientas › Atajos de teclado."); color: Theme.text-primary; font-size: 12px; wrap: word-wrap; }
                                         Text { text: @tr("• Freeze: congela la ventana secundaria (texto, vídeo, fondos y alertas) mientras preparas lo siguiente."); color: Theme.text-primary; font-size: 12px; wrap: word-wrap; }
                                         Text { text: @tr("• Escanear bibliotecas (Archivo › Escanear, Ctrl+R): úsalo cuando agregues archivos a mano a tus carpetas."); color: Theme.text-primary; font-size: 12px; wrap: word-wrap; }
-                                        Text { text: @tr("• Red: Video LAN (8080), Smart TV DLNA, Chat LAN (8082) y Celular (8090) funcionan de forma independiente."); color: Theme.text-primary; font-size: 12px; wrap: word-wrap; }
+                                        Text { text: @tr("• Red: Video LAN (8080), Smart TV DLNA, Chat LAN (8082) funcionan de forma independiente."); color: Theme.text-primary; font-size: 12px; wrap: word-wrap; }
                                     }
                                 }
                             }
@@ -7697,12 +7771,7 @@ export component MainWindow inherits Window {
                                     border-color: Theme.border-subtle;
                                     VerticalLayout {
                                         padding: 15px;
-                                        Text {
-                                            text: root.changelog-text;
-                                            color: Theme.text-primary;
-                                            font-size: 12px;
-                                            wrap: word-wrap;
-                                        }
+                                        PatchNotesList { lines: root.changelog-lines; }
                                     }
                                 }
                             }
@@ -7881,7 +7950,7 @@ export component MainWindow inherits Window {
                                     ScrollView {
                                         height: 128px;
                                         VerticalLayout {
-                                            spacing: 0px; alignment: start;
+                                            alignment: start;
                                             if root.ov-canvas-saved-count == 0 : Text {
                                                 text: @tr("Aún no hay overlays. Pulsa 'Nuevo'."); color: Theme.text-muted; font-size: 10.5px; wrap: word-wrap; }
                                             for ov[oi] in root.overlay-layer-items : Rectangle {
@@ -8002,7 +8071,7 @@ export component MainWindow inherits Window {
                                                 border-width: 1px; border-color: name-input.has-focus ? Theme.border-accent : Theme.border-subtle;
                                                 name-input := TextInput {
                                                     x: 9px; width: parent.width - 18px; y: (parent.height - self.height)/2; height: 18px;
-                                                    vertical-alignment: center; color: Theme.text-primary; font-size: 12px; single-line: true;
+                                                    vertical-alignment: center; color: Theme.text-primary; font-size: 12px;
                                                     text <=> root.ov-canvas-name;
                                                     edited => { root.ov-canvas-name-changed(self.text); }
                                                 }
@@ -8887,8 +8956,6 @@ export component MainWindow inherits Window {
 
                                             // Real miniature preview on pure black background for Text / Bible layer
                                             if !lyr.has-thumbnail && lyr.id == "text" : Rectangle {
-                                                width: 100%;
-                                                height: 100%;
                                                 background: #000000;
                                                 Text {
                                                     x: 2px;
@@ -8903,7 +8970,6 @@ export component MainWindow inherits Window {
                                                     horizontal-alignment: root.preview-text-align == 0 ? left : (root.preview-text-align == 2 ? right : center);
                                                     vertical-alignment: root.preview-text-valign == 0 ? top : (root.preview-text-valign == 2 ? bottom : center);
                                                     wrap: word-wrap;
-                                                    overflow: clip;
                                                 }
                                                 if root.live-is-bible && root.live-ref != "" : Text {
                                                     x: 2px;
@@ -8921,8 +8987,6 @@ export component MainWindow inherits Window {
 
                                             // Real miniature preview on pure black background for Clock / Custom Overlay layer
                                             if !lyr.has-thumbnail && (lyr.id == "clock" || lyr.id == "pleca") : Rectangle {
-                                                width: 100%;
-                                                height: 100%;
                                                 background: #000000;
                                                 Text {
                                                     text: root.preview-ov-show-clock && root.preview-ov-clock-text != ""
@@ -8939,8 +9003,6 @@ export component MainWindow inherits Window {
 
                                             // Real miniature preview on pure black background for Alert banner layer
                                             if !lyr.has-thumbnail && lyr.id == "alert" : Rectangle {
-                                                width: 100%;
-                                                height: 100%;
                                                 background: #000000;
                                                 Rectangle {
                                                     y: root.alert-position == 1 ? 2px : parent.height - 9px;
@@ -8965,15 +9027,11 @@ export component MainWindow inherits Window {
 
                                             // Solid color background layer preview
                                             if !lyr.has-thumbnail && lyr.id == "bg" : Rectangle {
-                                                width: 100%;
-                                                height: 100%;
                                                 background: root.live-bg-solid-color;
                                             }
 
                                             // Music fallback when track has no embedded cover
                                             if !lyr.has-thumbnail && lyr.id == "music" : Rectangle {
-                                                width: 100%;
-                                                height: 100%;
                                                 background: #000000;
                                                 Image { source: @image-url("icons/music.svg"); colorize: lyr.accent; width: 15px; height: 15px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
                                             }
@@ -9014,6 +9072,7 @@ export component MainWindow inherits Window {
                                         // Reordenar z-order (subir / bajar) — solo visible donde el orden cambia la salida
                                         if lyr.can-move-up || lyr.can-move-down : VerticalLayout {
                                             width: 20px;
+                                            height: 32px; // dos flechas de 15px + 2px
                                             y: (parent.height - self.height) / 2;
                                             spacing: 2px;
                                             Rectangle {
@@ -9165,6 +9224,11 @@ export component MainWindow inherits Window {
                                         }
                                     }
                                 }
+                                IconButton {
+                                    icon: root.bg-grid ? @image-url("icons/list.svg") : @image-url("icons/grid.svg");
+                                    width: Theme.control-h-sm; height: Theme.control-h-sm;
+                                    clicked => { root.bg-grid = !root.bg-grid; root.reader-changed(); }   // guarda la preferencia
+                                }
                                 GlassButton {
                                     label: @tr("Carpeta");
                                     icon: @image-url("icons/plus.svg");
@@ -9205,18 +9269,22 @@ export component MainWindow inherits Window {
 
                             bg-sv := ScrollView {
                                 vertical-stretch: 1;
-                                // Rejilla: 1 columna en la barra lateral; varias cuando el panel va abajo (Biblia).
+                                // Lista: 1 columna en la barra lateral y varias cuando el panel va abajo.
+                                // Cuadrícula: al menos 2 columnas, y más cuanto más ancho sea el panel.
                                 VerticalLayout {
                                     alignment: start;
-                                    Rectangle {
+                                    bg-box := Rectangle {
                                         property <length> gap: 5px;
                                         property <length> avail: bg-sv.visible-width - 4px;
-                                        property <int> cols: Math.max(1, Math.floor((self.avail + self.gap) / (250px + self.gap)));
+                                        property <int> cols: root.bg-grid
+                                            ? Math.max(2, Math.floor((self.avail + self.gap) / (170px + self.gap)))
+                                            : Math.max(1, Math.floor((self.avail + self.gap) / (250px + self.gap)));
                                         property <length> cw: (self.avail - (self.cols - 1) * self.gap) / self.cols;
+                                        property <length> item-h: root.bg-grid ? self.cw * 9 / 16 + 18px : 58px;
                                         property <length> folders-h: Math.ceil(root.bg-folders.length / self.cols) * (36px + self.gap);
                                         width: self.avail;
                                         height: (root.bg-dock-items.length == 0 && root.bg-folders.length == 0) ? 44px
-                                            : self.folders-h + Math.ceil(root.bg-dock-items.length / self.cols) * (58px + self.gap);
+                                            : self.folders-h + Math.ceil(root.bg-dock-items.length / self.cols) * (self.item-h + self.gap);
 
                                         for fld[fi] in root.bg-folders : Rectangle {
                                             x: Math.mod(fi, parent.cols) * (parent.cw + parent.gap);
@@ -9267,9 +9335,9 @@ export component MainWindow inherits Window {
 
                                         for bg[bidx] in root.bg-dock-items : Rectangle {
                                             x: Math.mod(bidx, parent.cols) * (parent.cw + parent.gap);
-                                            y: parent.folders-h + Math.floor(bidx / parent.cols) * (58px + parent.gap);
+                                            y: parent.folders-h + Math.floor(bidx / parent.cols) * (parent.item-h + parent.gap);
                                             width: parent.cw;
-                                            height: 58px;
+                                            height: parent.item-h;
                                             border-radius: Theme.radius-sm;
                                             background: bg-ta.has-hover ? Theme.bg-surface-2 : Theme.bg-surface-1;
                                             border-width: 1px;
@@ -9300,7 +9368,43 @@ export component MainWindow inherits Window {
                                                 }
                                             }
 
-                                            HorizontalLayout {
+                                            // Cuadrícula: la imagen y el título pequeño debajo (clic derecho o ⋯ = opciones).
+                                            if root.bg-grid : Rectangle {
+                                                Rectangle {
+                                                    x: 3px; y: 3px;
+                                                    width: parent.width - 6px;
+                                                    height: parent.height - 21px;
+                                                    border-radius: 4px;
+                                                    background: #050507;
+                                                    clip: true;
+                                                    if bg.has-thumbnail || (bidx == root.hovered-dock-index && root.has-hover-video-frame) : Image {
+                                                        x: 0px; y: 0px; width: 100%; height: 100%;
+                                                        source: (bidx == root.hovered-dock-index && root.has-hover-video-frame)
+                                                            ? root.hover-video-frame : bg.thumbnail;
+                                                        image-fit: cover;
+                                                    }
+                                                    ItemMoreBtn {
+                                                        x: parent.width - self.width - 2px;
+                                                        y: 2px;
+                                                        clicked => { root.open-item-modal(0, 4, bg.title, bg.subtitle, bg.path); }
+                                                    }
+                                                }
+                                                Text {
+                                                    x: 5px;
+                                                    y: parent.height - 17px;
+                                                    width: parent.width - 10px;
+                                                    height: 15px;
+                                                    text: bg.title;
+                                                    color: Theme.text-secondary;
+                                                    font-size: 10px;
+                                                    font-weight: 600;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                            }
+
+                                            if !root.bg-grid : HorizontalLayout {
                                                 padding: 4px;
                                                 padding-right: 6px;
                                                 spacing: 7px;
@@ -9735,51 +9839,14 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    // Unified ProPresenter-style Segmented Screen Switcher (data-driven: incluye salas extra)
                     HorizontalLayout {
                         spacing: 5px;
-                        // Selector de pantalla a previsualizar: desplegable (solo pantallas activas)
-                        Rectangle {
+                        BarButton {
+                            icon: @image-url("icons/plus.svg");
+                            label: @tr("Pantalla");
                             height: 26px;
-                            width: Math.max(96px, sp-lay.preferred-width);
-                            border-radius: 8px;
-                            background: root.screen-pick-open ? Theme.accent-soft : (sp-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-1);
-                            border-width: 1px;
-                            border-color: root.screen-pick-open ? Theme.accent-strong.transparentize(0.4) : (sp-ta.has-hover ? Theme.border-medium : Theme.border-subtle);
-                            animate background   { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
-                            animate border-color { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
-                            sp-lay := HorizontalLayout {
-                                padding-left: 8px;
-                                padding-right: 7px;
-                                spacing: 6px;
-                                Image {
-                                    source: root.inspected-screen-idx == 0 ? @image-url("icons/tv.svg")
-                                        : (root.inspected-screen-idx == 1 ? @image-url("icons/wifi.svg") : @image-url("icons/monitor.svg"));
-                                    width: 13px;
-                                    height: 13px;
-                                    y: (parent.height - self.height) / 2;
-                                    colorize: Theme.accent-strong;
-                                }
-                                Text {
-                                    text: root.inspected-screen-name;
-                                    color: Theme.text-primary;
-                                    font-size: 11px;
-                                    font-weight: 700;
-                                    vertical-alignment: center;
-                                    overflow: elide;
-                                }
-                                Image {
-                                    source: @image-url("icons/chevron-down.svg");
-                                    width: 12px;
-                                    height: 12px;
-                                    y: (parent.height - self.height) / 2;
-                                    colorize: Theme.text-secondary;
-                                }
-                            }
-                            sp-ta := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { root.screen-pick-open = !root.screen-pick-open; }
-                            }
+                            active: root.add-screen-open;
+                            clicked => { root.add-screen-open = !root.add-screen-open; }
                         }
 
                         // Salas / Multi-Screen quick icon button
@@ -9830,34 +9897,25 @@ export component MainWindow inherits Window {
                     }
                 }
 
-                // Salidas: abrir/cerrar Público, Stage y LAN (antes vivían en la barra superior).
-                HorizontalLayout {
-                    spacing: 6px;
-                    OutputToggle {
-                        horizontal-stretch: 1;
-                        label: @tr("Público");
-                        icon: @image-url("icons/tv.svg");
-                        on: root.audience-live;
-                        tooltip: root.audience-live ? @tr("Salida Público EN VIVO — clic para cerrarla") : @tr("Abrir la salida Público (proyector)");
-                        clicked => { root.toggle-audience(); }
-                    }
-                    if root.toolbar-config.show-stage : OutputToggle {
-                        horizontal-stretch: 1;
-                        label: @tr("Stage");
-                        icon: @image-url("icons/monitor.svg");
-                        on: root.stage-live;
-                        on-color: Theme.stage-amber;
-                        tooltip: root.stage-live ? @tr("Stage Display activo — clic para cerrarlo") : @tr("Abrir el Stage Display (monitor del escenario)");
-                        clicked => { root.toggle-stage(); }
-                    }
-                    OutputToggle {
-                        horizontal-stretch: 1;
-                        label: @tr("LAN");
-                        icon: @image-url("icons/wifi.svg");
-                        on: root.lan-running;
-                        on-color: #38bdf8;
-                        tooltip: root.lan-running ? @tr("Transmisión LAN activa — clic para detenerla") : @tr("Iniciar la transmisión LAN");
-                        clicked => { root.toggle-lan-stream(); }
+                // Pantallas del usuario: clic en el nombre = verla aquí; encendido = abrir/cerrar la salida.
+                // Hasta 3 en una fila; con 4 van de 2 en 2 y con más, de 3 en 3.
+                scr-grid := Rectangle {
+                    property <int> count: root.panel-screens.length;
+                    property <int> cols: Math.max(1, self.count == 4 ? 2 : Math.min(3, self.count));
+                    property <length> gap: 6px;
+                    property <length> cw: (self.width - (self.cols - 1) * self.gap) / self.cols;
+                    height: Math.ceil(self.count / self.cols) * (34px + self.gap) - self.gap;
+                    for scr[i] in root.panel-screens : ScreenChip {
+                        x: Math.mod(i, scr-grid.cols) * (scr-grid.cw + scr-grid.gap);
+                        y: Math.floor(i / scr-grid.cols) * (34px + scr-grid.gap);
+                        width: scr-grid.cw;
+                        label: scr.name;
+                        icon: scr.id == 0 ? @image-url("icons/tv.svg") : (scr.id == 1 ? @image-url("icons/wifi.svg") : @image-url("icons/monitor.svg"));
+                        on: scr.id == 0 ? root.audience-live : scr.on;
+                        on-color: scr.id == 1 ? #38bdf8 : (scr.id == 2 ? Theme.stage-amber : (scr.id >= 3 ? #a78bfa : Theme.live-green));
+                        viewing: root.inspected-screen-idx == scr.id;
+                        view => { root.inspect-screen(scr.id); }
+                        power => { root.toggle-panel-screen(scr.id); }
                     }
                 }
 
@@ -9876,121 +9934,115 @@ export component MainWindow inherits Window {
                     clip: true;
                     animate border-color { duration: Theme.animations ? 180ms : 0ms; easing: ease-out; }
 
-                    if root.has-live-preview-image : Image {
+                    // La vista en vivo dibuja el MISMO componente que la salida, a tamaño real y escalado.
+                    if root.inspected-screen-idx != 2 : OutputScene {
                         x: 0px;
                         y: 0px;
-                        width: 100%;
-                        height: 100%;
-                        source: root.live-preview-image;
-                        image-fit: root.bg-scale-mode == 1 ? fill : (root.bg-scale-mode == 2 ? contain : cover);
+                        width: root.live-output-width;
+                        height: root.live-output-height;
+                        transform-origin: { x: 0px, y: 0px };
+                        transform-scale: live-mon.k;
+                        live-text: root.mon-live-text;
+                        live-ref: root.mon-live-ref;
+                        live-is-bible: root.mon-live-is-bible;
+                        tile2-text: root.mon-tile2-text;
+                        tile2-ref: root.mon-tile2-ref;
+                        alert-text: root.mon-alert-text;
+                        alert-anim-mode: root.mon-alert-anim-mode;
+                        alert-position: root.mon-alert-position;
+                        alert-theme: root.mon-alert-theme;
+                        alert-ticker-pos: root.mon-alert-ticker-pos;
+                        alert-pulse-alpha: root.mon-alert-pulse-alpha;
+                        alert-visible: root.mon-alert-visible;
+                        show-custom-overlay: root.mon-show-custom-overlay;
+                        overlay-canvas-elements: root.mon-overlay-canvas-elements;
+                        ov-show-clock: root.mon-ov-show-clock;
+                        ov-clock-text: root.mon-ov-clock-text;
+                        ov-title: root.mon-ov-title;
+                        ov-sub: root.mon-ov-sub;
+                        ov-text-color: root.mon-ov-text-color;
+                        ov-bg-color: root.mon-ov-bg-color;
+                        ov-bg-opacity: root.mon-ov-bg-opacity;
+                        ov-show-border: root.mon-ov-show-border;
+                        ov-border-color: root.mon-ov-border-color;
+                        ov-font-size: root.mon-ov-font-size;
+                        ov-radius: root.mon-ov-radius;
+                        ov-box-padding: root.mon-ov-box-padding;
+                        ov-min-width: root.mon-ov-min-width;
+                        ov-pos-preset: root.mon-ov-pos-preset;
+                        ov-pos-x: root.mon-ov-pos-x;
+                        ov-pos-y: root.mon-ov-pos-y;
+                        bg-image: root.mon-bg-image;
+                        has-bg-image: root.mon-has-bg-image;
+                        bg-solid-color: root.mon-bg-solid-color;
+                        overlay-image: root.mon-overlay-image;
+                        has-overlay-image: root.mon-has-overlay-image;
+                        overlay-above-text: root.mon-overlay-above-text;
+                        text-size: root.mon-text-size;
+                        text-fit-mode: root.mon-text-fit-mode;
+                        text-align: root.mon-text-align;
+                        text-valign: root.mon-text-valign;
+                        text-color: root.mon-text-color;
+                        font-family-name: root.mon-font-family-name;
+                        font-weight-val: root.mon-font-weight-val;
+                        text-shadow: root.mon-text-shadow;
+                        text-outline: root.mon-text-outline;
+                        text-glow: root.mon-text-glow;
+                        text-neon: root.mon-text-neon;
+                        text-3d: root.mon-text-3d;
+                        text-underline: root.mon-text-underline;
+                        glow-color: root.mon-glow-color;
+                        text-box-bg: root.mon-text-box-bg;
+                        text-margin-h: root.mon-text-margin-h;
+                        lyrics-pos-x: root.mon-lyrics-pos-x;
+                        lyrics-pos-y: root.mon-lyrics-pos-y;
+                        lyrics-width: root.mon-lyrics-width;
+                        lyrics-height: root.mon-lyrics-height;
+                        index-box-enabled: root.mon-index-box-enabled;
+                        index-pos-x: root.mon-index-pos-x;
+                        index-pos-y: root.mon-index-pos-y;
+                        index-width: root.mon-index-width;
+                        index-height: root.mon-index-height;
+                        index-size: root.mon-index-size;
+                        index-align: root.mon-index-align;
+                        index-color: root.mon-index-color;
+                        index-font-family-name: root.mon-index-font-family-name;
+                        index-font-weight-val: root.mon-index-font-weight-val;
+                        index-shadow: root.mon-index-shadow;
+                        index-outline: root.mon-index-outline;
+                        index-glow: root.mon-index-glow;
+                        index-box-bg: root.mon-index-box-bg;
+                        vignette-enabled: root.mon-vignette-enabled;
+                        bg-scale-mode: root.mon-bg-scale-mode;
+                        shader-preset: root.mon-shader-preset;
+                        shader-brightness: root.mon-shader-brightness;
+                        bg-is-static-image: root.mon-bg-is-static-image;
+                        transition-type: root.mon-transition-type;
+                        transition-dur: root.mon-transition-dur;
+                        transition-visible: root.mon-transition-visible;
+                        tiles-enabled: root.mon-tiles-enabled;
+                        tiles-layout: root.mon-tiles-layout;
+                        tiles-show-divider: root.mon-tiles-show-divider;
                     }
 
-                    if root.bg-is-static-image && root.shader-preset != 0 : Rectangle {
-                        background: root.shader-preset == 1 ? #f9731628
-                                  : root.shader-preset == 2 ? #0284c72b
-                                  : root.shader-preset == 3 ? #09090b78
-                                  : root.shader-preset == 4 ? #92400e44
-                                  : #00000038;
-                    }
-                    if root.bg-is-static-image && root.shader-brightness < -1.0 : Rectangle {
-                        background: #000000;
-                        opacity: Math.clamp(-root.shader-brightness / 65.0, 0.0, 0.78);
-                    }
-                    if root.bg-is-static-image && root.shader-brightness > 1.0 : Rectangle {
-                        background: #ffffff;
-                        opacity: Math.clamp(root.shader-brightness / 95.0, 0.0, 0.55);
-                    }
-
-                    if root.has-live-overlay-image : Image {
+                    if root.inspected-screen-idx == 2 : StageScene {
                         x: 0px;
                         y: 0px;
-                        width: 100%;
-                        height: 100%;
-                        source: root.live-overlay-image;
-                        image-fit: contain;
-                    }
-
-                    // Modo dividido (solo Público): misma composición que ProjectorWindow, a escala.
-                    property <bool> show-tiles: root.tiles-enabled && root.inspected-screen-idx == 0;
-                    if live-mon.show-tiles && root.tiles-layout == 0 : HorizontalLayout {
-                        padding: 36px * live-mon.k;
-                        spacing: 20px * live-mon.k;
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            alignment: center;
-                            if root.live-text != "" : StyledTextBlock {
-                                text-body: root.live-text; text-size: root.preview-text-size * 0.78 * live-mon.k; px-scale: live-mon.k;
-                                text-align: root.preview-text-align; text-color: root.preview-text-color;
-                                font-family-name: root.preview-font-family-name; font-weight-val: root.preview-font-weight-val;
-                                text-shadow: root.preview-text-shadow; text-outline: root.preview-text-outline; text-glow: root.preview-text-glow;
-                                text-box-bg: root.preview-text-box-bg; box-padding: 16px * live-mon.k;
-                            }
-                        }
-                        if root.tiles-divider : Rectangle { width: Math.max(1px, 2px * live-mon.k); background: #ffffff35; }
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            alignment: center;
-                            if root.live-tile2-text != "" : StyledTextBlock {
-                                text-body: root.live-tile2-text; text-size: root.preview-text-size * 0.72 * live-mon.k; px-scale: live-mon.k;
-                                text-align: root.preview-text-align; text-color: #d4d4d8;
-                                font-family-name: root.preview-font-family-name; font-weight-val: root.preview-font-weight-val;
-                                text-shadow: root.preview-text-shadow; text-outline: root.preview-text-outline;
-                                text-box-bg: root.preview-text-box-bg; box-padding: 16px * live-mon.k;
-                            }
-                        }
-                    }
-                    if live-mon.show-tiles && root.tiles-layout == 1 : VerticalLayout {
-                        padding: 36px * live-mon.k;
-                        spacing: 16px * live-mon.k;
-                        VerticalLayout {
-                            vertical-stretch: 1;
-                            alignment: center;
-                            if root.live-text != "" : StyledTextBlock {
-                                text-body: root.live-text; text-size: root.preview-text-size * 0.80 * live-mon.k; px-scale: live-mon.k;
-                                text-align: root.preview-text-align; text-color: root.preview-text-color;
-                                font-family-name: root.preview-font-family-name; font-weight-val: root.preview-font-weight-val;
-                                text-shadow: root.preview-text-shadow; text-outline: root.preview-text-outline; text-glow: root.preview-text-glow;
-                                text-box-bg: root.preview-text-box-bg; box-padding: 16px * live-mon.k;
-                            }
-                        }
-                        if root.tiles-divider : Rectangle { height: Math.max(1px, 2px * live-mon.k); background: #ffffff35; }
-                        VerticalLayout {
-                            vertical-stretch: 1;
-                            alignment: center;
-                            if root.live-tile2-text != "" : StyledTextBlock {
-                                text-body: root.live-tile2-text; text-size: root.preview-text-size * 0.72 * live-mon.k; px-scale: live-mon.k;
-                                text-align: root.preview-text-align; text-color: #d4d4d8;
-                                font-family-name: root.preview-font-family-name; font-weight-val: root.preview-font-weight-val;
-                                text-shadow: root.preview-text-shadow; text-outline: root.preview-text-outline;
-                                text-box-bg: root.preview-text-box-bg; box-padding: 16px * live-mon.k;
-                            }
-                        }
-                    }
-
-                    // 1:1 Bounded Lyrics Box matching inspected screen's own text style
-                    if root.live-text != "" && !live-mon.show-tiles : StyledTextBlock {
-                        width: Math.clamp(root.preview-lyrics-width, 0.15, 1.0) * parent.width;
-                        height: Math.clamp(root.preview-lyrics-height, 0.08, 1.0) * parent.height;
-                        x: Math.clamp(root.preview-lyrics-pos-x * parent.width - self.width / 2, 0px, Math.max(0px, parent.width - self.width));
-                        y: Math.clamp(root.preview-lyrics-pos-y * parent.height - self.height / 2, 0px, Math.max(0px, parent.height - self.height));
-                        text-body: root.live-text;
-                        text-size: root.preview-text-size * live-mon.k;
-                        text-fit-mode: root.preview-text-fit-mode;
-                        fit-box-height: Math.clamp(root.preview-lyrics-height, 0.08, 1.0) * parent.height;
-                        text-align: root.preview-text-align;
-                        text-valign: root.preview-text-valign;
-                        text-color: root.preview-text-color;
-                        font-family-name: root.preview-font-family-name;
-                        font-weight-val: root.preview-font-weight-val;
-                        text-shadow: root.preview-text-shadow;
-                        text-outline: root.preview-text-outline;
-                        text-glow: root.preview-text-glow;
-                        text-neon: root.preview-text-neon;
-                        text-3d: root.preview-text-3d;
-                        text-underline: root.preview-text-underline;
-                        text-box-bg: root.preview-text-box-bg;
-                        box-padding: 16px * live-mon.k;
-                        px-scale: live-mon.k;
+                        width: root.live-output-width;
+                        height: root.live-output-height;
+                        transform-origin: { x: 0px, y: 0px };
+                        transform-scale: live-mon.k;
+                        live-text: root.mons-live-text;
+                        live-ref: root.mons-live-ref;
+                        next-text: root.mons-next-text;
+                        clock-text: root.mons-clock-text;
+                        timer-text: root.mons-timer-text;
+                        stage-alert: root.mons-stage-alert;
+                        text-size: root.mons-text-size;
+                        text-align: root.mons-text-align;
+                        text-color: root.mons-text-color;
+                        font-family-name: root.mons-font-family-name;
+                        font-weight-val: root.mons-font-weight-val;
                     }
 
                     if root.live-text == "" && !root.preview-show-clock && !root.has-live-preview-image : Text {
@@ -10000,102 +10052,6 @@ export component MainWindow inherits Window {
                         font-weight: 500;
                         horizontal-alignment: center;
                         vertical-alignment: center;
-                    }
-
-                    if root.preview-index-box-enabled && root.live-is-bible && root.live-ref != "" : StyledTextBlock {
-                        width: Math.clamp(root.preview-index-width, 0.12, 1.0) * parent.width;
-                        height: Math.clamp(root.preview-index-height, 0.06, 0.60) * parent.height;
-                        x: Math.clamp(root.preview-index-pos-x * parent.width - self.width / 2, 0px, Math.max(0px, parent.width - self.width));
-                        y: Math.clamp(root.preview-index-pos-y * parent.height - self.height / 2, 0px, Math.max(0px, parent.height - self.height));
-                        text-body: root.live-ref;
-                        text-size: root.preview-index-size * live-mon.k;
-                        text-align: root.preview-index-align;
-                        text-color: root.preview-index-color;
-                        font-family-name: root.preview-index-font-family-name;
-                        font-weight-val: root.preview-index-font-weight-val;
-                        text-shadow: root.preview-index-shadow;
-                        text-outline: root.preview-index-outline;
-                        text-glow: root.preview-index-glow;
-                        glow-color: root.preview-index-color;
-                        text-box-bg: root.preview-index-box-bg;
-                        box-padding: 10px * live-mon.k;
-                        px-scale: live-mon.k;
-                    }
-
-                    // Overlay compositor (canvas): mismos elementos que ve el proyector (imagen/texto/reloj)
-                    if root.preview-ov-active && root.preview-ov-canvas-elements.length > 0 : OverlayCanvasView {
-                        elements: root.preview-ov-canvas-elements;
-                        container-w: parent.width;
-                        container-h: parent.height;
-                        ui-scale: parent.width / 1920px;
-                    }
-
-                    // Dynamic Custom Overlay (Clock / Countdown / Count-up / Lower-Third) rendered live inside Vista en Vivo
-                    if root.preview-ov-active && root.preview-ov-canvas-elements.length == 0 && ((root.preview-ov-show-clock && root.preview-ov-clock-text != "") || root.preview-ov-title != "" || root.preview-ov-sub != "") : CustomOverlayView {
-                        container-w: parent.width;
-                        container-h: parent.height;
-                        ui-scale: parent.width / 1920px;
-                        show-clock: root.preview-ov-show-clock;
-                        clock-text: root.preview-ov-clock-text;
-                        title-text: root.preview-ov-title;
-                        sub-text: root.preview-ov-sub;
-                        text-color: root.preview-ov-text-color;
-                        bg-color: root.preview-ov-bg-color;
-                        bg-opacity: root.preview-ov-bg-opacity;
-                        show-border: root.preview-ov-show-border;
-                        accent-border-color: root.preview-ov-border-color;
-                        font-size: root.preview-ov-font-size;
-                        radius-px: root.preview-ov-radius;
-                        box-padding: root.preview-ov-box-padding;
-                        min-box-width: root.preview-ov-min-width;
-                        pos-preset: root.preview-ov-pos-preset;
-                        norm-x: root.preview-ov-pos-x;
-                        norm-y: root.preview-ov-pos-y;
-                    }
-
-                    if root.active-public-alert != "" : Rectangle {
-                        y: root.alert-position == 1 ? 0px : parent.height - 68px * live-mon.k;
-                        width: 100%;
-                        height: 68px * live-mon.k;
-                        background: root.alert-theme == 1 ? #7f1d1df0
-                                  : root.alert-theme == 2 ? #78350ff0
-                                  : root.alert-theme == 3 ? #1e3a8af0
-                                  : #0d0d10f0;
-                        opacity: root.alert-anim-mode == 3 ? root.alert-pulse-alpha : 1.0;
-                        clip: true;
-                        Rectangle {
-                            y: root.alert-position == 1 ? parent.height - 3px * live-mon.k : 0px;
-                            width: 100%;
-                            height: 3px * live-mon.k;
-                            background: root.alert-theme == 1 ? #ef4444
-                                      : root.alert-theme == 2 ? #f59e0b
-                                      : root.alert-theme == 3 ? #38bdf8
-                                      : Theme.accent-strong;
-                        }
-
-                        if root.alert-anim-mode == 1 : Text {
-                            x: parent.width - root.alert-ticker-pos * (parent.width + self.preferred-width);
-                            y: 0px;
-                            height: parent.height;
-                            text: "   •   " + root.active-public-alert + "   •   ";
-                            color: #ffffff;
-                            font-size: 27px * live-mon.k;
-                            font-weight: 800;
-                            vertical-alignment: center;
-                        }
-                        if root.alert-anim-mode != 1 : Text {
-                            x: 24px * live-mon.k;
-                            y: 0px;
-                            width: parent.width - 48px * live-mon.k;
-                            height: parent.height;
-                            text: root.active-public-alert;
-                            color: #ffffff;
-                            font-size: 26px * live-mon.k;
-                            font-weight: 800;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
                     }
 
                     // Indicador de salida bloqueada (encima de todo) + aviso al intentar cambiarla
@@ -10133,50 +10089,28 @@ export component MainWindow inherits Window {
                     }
                 }
 
-                // ── Destino de la señal: a qué salida se envía lo que proyectas ──
-                VerticalLayout {
+                // ── Destino: normalmente todas; se puede limitar a la pantalla que se está viendo ──
+                // Cambiar de vista nunca cambia el destino: solo lo hace este botón.
+                if root.panel-screens.length > 1 || root.output-target-mode != 0 : HorizontalLayout {
                     spacing: 6px;
-                    HorizontalLayout {
-                        spacing: 5px;
-                        Text {
-                            text: @tr("Enviando señal a:");
-                            color: Theme.text-secondary;
-                            font-size: 11px;
-                            font-weight: 700;
-                        }
-                        Text {
-                            text: root.output-target-mode == 0 ? @tr("Todas las pantallas") : root.screen-matrix-items[root.output-target-mode - 1].name;
-                            color: Theme.accent-strong;
-                            font-size: 11px;
-                            font-weight: 700;
-                            overflow: elide;
-                            horizontal-stretch: 1;
-                        }
+                    Text {
+                        text: root.output-target-mode == 0 ? @tr("Se envía a todas las pantallas")
+                            : @tr("Se envía solo a {}", root.screen-matrix-items[root.output-target-mode - 1].name);
+                        color: root.output-target-mode == 0 ? Theme.text-secondary : Theme.stage-amber;
+                        font-size: 11px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        overflow: elide;
                     }
-                    HorizontalLayout {
-                        spacing: 0px;
-                        alignment: start;
-                        HorizontalLayout {
-                            padding-right: 6px;
-                            BarButton {
-                                icon: @image-url("icons/layers.svg");
-                                label: @tr("Todas");
-                                active: root.output-target-mode == 0;
-                                accent-color: Theme.live-green;
-                                clicked => { root.select-output-target(0); }
-                            }
-                        }
-                        for scr in root.screen-matrix-items : HorizontalLayout {
-                            // Sin hueco para las pantallas que no están activas (spacing 0 + padding condicional)
-                            padding-right: (scr.id == 0 || scr.is-live || root.output-target-mode == scr.id + 1) ? 6px : 0px;
-                            if scr.id == 0 || scr.is-live || root.output-target-mode == scr.id + 1 : BarButton {
-                                icon: scr.id == 0 ? @image-url("icons/tv.svg")
-                                    : (scr.id == 1 ? @image-url("icons/wifi.svg") : @image-url("icons/monitor.svg"));
-                                active: root.output-target-mode == scr.id + 1;
-                                accent-color: scr.id == 1 ? #38bdf8 : (scr.id == 2 ? Theme.stage-amber : (scr.id >= 3 ? #a78bfa : Theme.accent-strong));
-                                clicked => { root.select-output-target(scr.id + 1); }
-                            }
-                        }
+                    BarButton {
+                        property <bool> limited: root.output-target-mode != 0;
+                        icon: self.limited ? @image-url("icons/layers.svg") : @image-url("icons/monitor.svg");
+                        label: self.limited ? @tr("Enviar a todas") : @tr("Solo a {}", root.inspected-screen-name);
+                        active: self.limited;
+                        accent-color: Theme.stage-amber;
+                        clicked => { root.select-output-target(self.limited ? 0 : root.inspected-screen-idx + 1); }
                     }
                 }
 
@@ -10753,7 +10687,6 @@ export component MainWindow inherits Window {
                             padding-left: 8px;
                             padding-right: 8px;
                             spacing: 3px;
-                            alignment: stretch;
 
                             for amp in root.music-track-waveform : Rectangle {
                                 horizontal-stretch: 1;
@@ -10780,7 +10713,6 @@ export component MainWindow inherits Window {
                                 padding-left: 8px;
                                 padding-right: 8px;
                                 spacing: 3px;
-                                alignment: stretch;
 
                                 for amp in root.music-track-waveform : Rectangle {
                                     horizontal-stretch: 1;
@@ -11088,65 +11020,38 @@ export component MainWindow inherits Window {
         action(id) => { root.run-action(id); }
     }
 
-    // ── Desplegable de pantalla del Preview (solo pantallas activas) ──
-    if root.screen-pick-open : Rectangle {
-        TouchArea { clicked => { root.screen-pick-open = false; } }
+    // ── «+ Pantalla»: prender LAN, Stage o una sala; al prenderla aparece en el panel ──
+    if root.add-screen-open : Rectangle {
+        TouchArea { clicked => { root.add-screen-open = false; } }
         Rectangle {
             x: Math.max(8px, Math.min(live-card.x + live-card.width - self.width - 11px, ui-scaled.width - self.width - 8px));
             y: live-card.y + 44px;
-            width: 210px;
-            height: sp-list.preferred-height;
+            width: 320px;
+            height: add-list.preferred-height;
             border-radius: 10px;
-            background: Theme.bg-surface-1;
+            background: Theme.bg-root;
             border-width: 1px;
             border-color: Theme.border-medium;
             drop-shadow-blur: 18px;
             drop-shadow-color: #00000088;
             drop-shadow-offset-y: 6px;
-            Rectangle { border-radius: parent.border-radius; background: Theme.bg-root; z: -1; }
             TouchArea {}
-            sp-list := VerticalLayout {
+            add-list := VerticalLayout {
                 padding: 5px;
-                spacing: 0px;
-                for scr in root.screen-matrix-items : HorizontalLayout {
-                    padding-bottom: (scr.id == 0 || scr.is-live || root.inspected-screen-idx == scr.id) ? 2px : 0px;
-                    if scr.id == 0 || scr.is-live || root.inspected-screen-idx == scr.id : Rectangle {
-                        height: 32px;
-                        border-radius: 7px;
-                        background: root.inspected-screen-idx == scr.id ? Theme.accent-soft : (spi-ta.has-hover ? Theme.bg-surface-hover : transparent);
-                        HorizontalLayout {
-                            padding-left: 9px;
-                            padding-right: 9px;
-                            spacing: 8px;
-                            Image {
-                                source: scr.id == 0 ? @image-url("icons/tv.svg") : (scr.id == 1 ? @image-url("icons/wifi.svg") : @image-url("icons/monitor.svg"));
-                                width: 14px;
-                                height: 14px;
-                                y: (parent.height - self.height) / 2;
-                                colorize: root.inspected-screen-idx == scr.id ? Theme.accent-strong : Theme.text-secondary;
-                            }
-                            Text {
-                                text: scr.name;
-                                color: Theme.text-primary;
-                                font-size: 11.5px;
-                                font-weight: root.inspected-screen-idx == scr.id ? 700 : 500;
-                                vertical-alignment: center;
-                                horizontal-stretch: 1;
-                                overflow: elide;
-                            }
-                            if scr.is-live : Rectangle {
-                                width: 7px;
-                                height: 7px;
-                                y: (parent.height - self.height) / 2;
-                                border-radius: 3.5px;
-                                background: Theme.live-green;
-                            }
-                        }
-                        spi-ta := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.inspect-screen(scr.id); root.screen-pick-open = false; }
-                        }
+                spacing: 2px;
+                for scr in root.panel-screens-off : AddScreenRow {
+                    icon: scr.id == 1 || scr.dest == -1 ? @image-url("icons/wifi.svg") : @image-url("icons/monitor.svg");
+                    label: scr.name;
+                    clicked => {
+                        root.add-screen-open = false;
+                        if (scr.dest == -2) { root.toggle-panel-screen(scr.id); }
+                        else { root.open-room(scr.id, scr.dest); }
                     }
+                }
+                AddScreenRow {
+                    icon: @image-url("icons/plus.svg");
+                    label: @tr("Crear una sala…");
+                    clicked => { root.add-screen-open = false; root.active-tab = 14; }
                 }
             }
         }
@@ -11277,8 +11182,6 @@ export component MainWindow inherits Window {
 
     // ── MODAL: Corregir versículo (la corrección se guarda aparte del XML original) ──
     if root.bible-edit-open : Rectangle {
-        width: 100%;
-        height: 100%;
         background: #00000088;
 
         TouchArea { clicked => { root.bible-edit-open = false; } }
@@ -11455,7 +11358,7 @@ export component MainWindow inherits Window {
             // Texto libre: cada cita que se escriba aparece en la cola
             note-flick := Flickable {
                 vertical-stretch: 1;
-                viewport-height: Math.max(self.height, note-input.preferred-height + 24px);
+                content-height: Math.max(self.height, note-input.preferred-height + 24px);
                 note-input := TextInput {
                     x: 12px;
                     y: 10px;
@@ -11503,8 +11406,6 @@ export component MainWindow inherits Window {
 
     // ── FLOATING DROPDOWN OVERLAY: Selector de Versiones de Biblia (Wayland/Hyprland safe) ──
     if root.bible-version-menu-open : Rectangle {
-        width: 100%;
-        height: 100%;
         background: #00000044;
 
         TouchArea {
@@ -11965,6 +11866,35 @@ export component MainWindow inherits Window {
     // ═════════════════════════════════════════════════════════════════════════
     //  MODAL: TEXTO A CÓDIGO QR (enlace o cualquier texto -> imagen QR)
     // ═════════════════════════════════════════════════════════════════════════
+    // Isla flotante con el PIN cuando un celular pide conectarse.
+    if root.pair-visible : Rectangle {
+        z: 135;
+        width: 340px;
+        height: 176px;
+        x: (parent.width - self.width) / 2;
+        y: 64px;
+        background: Theme.bg-surface-2;
+        border-radius: 22px;
+        border-width: 1px;
+        border-color: Theme.border-medium;
+        drop-shadow-blur: 28px;
+        drop-shadow-color: Theme.shadow-ambient;
+        drop-shadow-offset-y: 8px;
+        TouchArea { } // no deja pasar clics a lo que hay debajo
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 6px;
+            Text { text: root.pair-device + " quiere conectarse"; color: Theme.text-secondary; font-size: 12.5px; horizontal-alignment: center; overflow: elide; }
+            Text { text: root.pair-pin; color: Theme.text-primary; font-size: 44px; font-weight: 800; letter-spacing: 4px; horizontal-alignment: center; }
+            Text { text: @tr("Escribe este PIN en el celular"); color: Theme.text-muted; font-size: 11.5px; horizontal-alignment: center; }
+            HorizontalLayout {
+                alignment: center;
+                GlassButton { label: @tr("Cancelar"); compact: true; clicked => { root.cancel-pairing(); } }
+            }
+        }
+    }
+
     // Aviso global (guardado fallido, etc.). Lo controla SlintApp::ShowToast.
     Toast {
         z: 130;
@@ -11996,7 +11926,7 @@ export component MainWindow inherits Window {
     }
 
     if root.qr-modal-open : Rectangle {
-        x: 0; y: 0; width: 100%; height: 100%;
+        x: 0; y: 0;
         background: #000000b8;
         z: 115;
 
@@ -12124,7 +12054,7 @@ export component MainWindow inherits Window {
     //  MODAL DE BIENVENIDA Y TUTORIAL RÁPIDO AL INICIO
     // ═════════════════════════════════════════════════════════════════════════
     if root.tutorial-modal-open : Rectangle {
-        x: 0; y: 0; width: 100%; height: 100%;
+        x: 0; y: 0;
         background: #000000b8;
         z: 120;
 
@@ -12230,8 +12160,8 @@ export component MainWindow inherits Window {
                                 accent: #8b5cf6
                             },
                             {
-                                title: "5. Redes: LAN, Chat, Celular, Reloj y Luces OSC",
-                                desc: "Envía video limpio por red local (OBS o Smart TV), controla la app desde tu celular escaneando el QR, usa el reloj de escenario o sincroniza luces OSC.",
+                                title: "5. Redes: LAN, Chat, Reloj y Luces OSC",
+                                desc: "Envía video limpio por red local (OBS o Smart TV), controla la app desde ProyecThor Mobile con un PIN, usa el reloj de escenario o sincroniza luces OSC.",
                                 icon: @image-url("icons/wifi.svg"),
                                 accent: #06b6d4
                             }
@@ -12338,8 +12268,6 @@ export component MainWindow inherits Window {
 
     // ── Novedades: lo nuevo de la versión nueva (si hay) y de la versión instalada ──
     if root.news-modal-open : Rectangle {
-        width: 100%;
-        height: 100%;
         background: #000000b0;
         TouchArea { clicked => { root.news-modal-open = false; } }
 
@@ -12416,12 +12344,7 @@ export component MainWindow inherits Window {
                                     font-size: 13.5px;
                                     font-weight: 700;
                                 }
-                                Text {
-                                    text: root.changelog-text;
-                                    color: Theme.text-primary;
-                                    font-size: 12px;
-                                    wrap: word-wrap;
-                                }
+                                PatchNotesList { lines: root.changelog-lines; }
                             }
                         }
                     }
@@ -12432,14 +12355,12 @@ export component MainWindow inherits Window {
 
     // ── Bienvenida a la versión nueva (automática, una vez por versión) ──
     if root.whatsnew-open : Rectangle {
-        width: 100%;
-        height: 100%;
         background: #000000b0;
         TouchArea { clicked => { root.whatsnew-open = false; } }
 
         Rectangle {
-            width: min(600px, parent.width - 40px);
-            height: min(620px, parent.height - 60px);
+            width: min(680px, parent.width - 40px);
+            height: min(700px, parent.height - 60px);
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             border-radius: 16px;
@@ -12502,13 +12423,8 @@ export component MainWindow inherits Window {
                         width: parent.width;
                         height: parent.height;
                         VerticalLayout {
-                            padding: 14px;
-                            Text {
-                                text: root.whatsnew-text;
-                                color: Theme.text-primary;
-                                font-size: 12px;
-                                wrap: word-wrap;
-                            }
+                            padding: 18px;
+                            PatchNotesList { lines: root.whatsnew-lines; }
                         }
                     }
                 }
@@ -12533,8 +12449,6 @@ export component MainWindow inherits Window {
 
     // ── Actualización de la aplicación (encima de todo lo demás) ──
     if root.update-modal-open : Rectangle {
-        width: 100%;
-        height: 100%;
         background: #000000b0;
         TouchArea {}   // bloquea los clics a la interfaz de debajo
 
@@ -12629,5 +12543,81 @@ export component MainWindow inherits Window {
         visual-effects-changed => { root.visual-effects-changed(); }
         finished => { root.welcome-open = false; root.welcome-finished(); }
     }
+    }
+
+    // Ayuda: cómo conseguir e importar Biblias (la app no las incluye por derechos de autor)
+    if root.bible-help-open : Rectangle {
+        background: #000000a0;
+        TouchArea { clicked => { root.bible-help-open = false; } }
+        Rectangle {
+            width: 460px;
+            height: help-box.preferred-height;
+            background: Theme.bg-surface-2;
+            border-radius: 12px;
+            TouchArea { }
+            help-box := VerticalLayout {
+                padding: 20px;
+                spacing: 14px;
+                Text {
+                    text: @tr("¿Cómo agregar Biblias?");
+                    color: Theme.text-primary;
+                    font-size: 18px;
+                    font-weight: 800;
+                }
+                Text {
+                    text: @tr("ProyecThor no incluye Biblias. Puedes descargarlas en formato XML desde el repositorio de Esclavo de Dios (Beblia/Holy-Bible-XML-Format) y luego importarlas con «Importar XML». Varias traducciones tienen derechos de autor: usa solo las que tengas permiso de usar.");
+                    color: Theme.text-primary;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: end;
+                    GlassButton {
+                        label: @tr("Cerrar");
+                        clicked => { root.bible-help-open = false; }
+                    }
+                    GlassButton {
+                        label: @tr("Abrir repositorio");
+                        clicked => { root.open-bible-repo(); }
+                    }
+                    GlassButton {
+                        label: @tr("Importar XML");
+                        primary: true;
+                        clicked => {
+                            root.bible-help-open = false;
+                            root.import-bible-clicked();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.reader-options-open && root.active-tab == 1 : Rectangle {
+        TouchArea { clicked => { root.reader-options-open = false; } }
+        ReaderOptions {
+            paper <=> root.reader-paper;
+            font <=> root.reader-font;
+            size <=> root.reader-size;
+            grid <=> root.bible-grid;
+            changed => { root.reader-changed(); }
+            close => { root.reader-options-open = false; }
+        }
+    }
+    if root.tts-open : TtsPanel {
+        available: root.tts-available;
+        speaking: root.tts-speaking;
+        text <=> root.tts-text;
+        language <=> root.tts-language;
+        voice <=> root.tts-voice;
+        speed <=> root.tts-speed;
+        pitch <=> root.tts-pitch;
+        load-selection => { root.tts-load(0); }
+        load-chapter => { root.tts-load(1); }
+        play => { root.tts-play(); }
+        stop => { root.tts-stop(); }
+        install => { root.tts-install(); }
+        changed => { root.reader-changed(); }
+        close => { root.tts-open = false; }
     }
 }

@@ -24,8 +24,8 @@ In strict compliance with each third-party license (including the GNU LGPL 2.1, 
 | **NanoSVG** | **zlib License** | Header-only | Permissive; source at github.com/memononen/nanosvg |
 | **qrcodegen** | **MIT License** | Source compiled | Permissive; source at nayuki.io |
 | **yt-dlp** (`yt-dlp.exe`) | **The Unlicense (Public Domain)** | Standalone subprocess executable | Public Domain; source at github.com/yt-dlp/yt-dlp |
+| **eSpeak NG** (text to speech, optional) | **GNU GPL v3.0 or later** | Not bundled; installed by the user and run as a separate process | Source at github.com/espeak-ng/espeak-ng |
 | **Microsoft Edge WebView2** | **Microsoft WebView2 SDK License** | Dynamic linking (`WebView2Loader.dll`) | Redistributable binary |
-| **Holy-Bible-XML-Format (Beblia)** | **Public Domain / Open Data** | Bundled data assets | Public Domain |
 
 ---
 

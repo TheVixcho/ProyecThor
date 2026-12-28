@@ -75,7 +75,6 @@ component ServiceRow inherits Rectangle {
         }
         if !root.confirm-delete && root.item.is-folder : GlassButton {
             y: (parent.height - self.height) / 2;
-            label: "";
             icon: @image-url("icons/chevron-right.svg");
             has-icon: true;
             compact: true;
@@ -83,7 +82,6 @@ component ServiceRow inherits Rectangle {
         }
         if !root.confirm-delete && !root.item.is-folder : GlassButton {
             y: (parent.height - self.height) / 2;
-            label: "";
             icon: @image-url("icons/folder.svg");
             has-icon: true;
             compact: true;
@@ -98,7 +96,6 @@ component ServiceRow inherits Rectangle {
         }
         GlassButton {
             y: (parent.height - self.height) / 2;
-            label: "";
             icon: root.confirm-delete ? @image-url("icons/x.svg") : @image-url("icons/trash.svg");
             has-icon: true;
             compact: true;
@@ -256,7 +253,6 @@ export component ServiceDialog inherits Rectangle {
                     }
                     GlassButton {
                         y: (parent.height - self.height) / 2;
-                        label: "";
                         icon: @image-url("icons/x.svg");
                         has-icon: true;
                         compact: true;

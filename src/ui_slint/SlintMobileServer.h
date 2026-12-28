@@ -3,46 +3,19 @@
 #include <atomic>
 #include <chrono>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
-#include <unordered_map>
+#include <utility>
+#include <vector>
 
 #include <slint.h>
 
 namespace httplib { class Server; struct Request; struct Response; }
 
 namespace ProyecThor::SlintUI {
-
-// Comparación de cadenas en tiempo constante (PIN): no filtra por timing dónde difieren.
-bool ConstantTimeEquals(const std::string& a, const std::string& b);
-
-// Limitador de intentos fallidos de PIN por IP (compartido por los servidores LAN).
-// Tras kMaxFails fallos dentro de kWindow la IP queda bloqueada hasta que expira la ventana.
-class PinRateLimiter {
-public:
-    static constexpr int kMaxFails = 5;
-    static constexpr std::chrono::seconds kWindow{60};
-
-    // true si la IP está bloqueada; retryAfterSec = segundos hasta poder reintentar.
-    bool IsBlocked(const std::string& ip, int& retryAfterSec);
-    void RegisterFailure(const std::string& ip);
-    void RegisterSuccess(const std::string& ip);
-
-private:
-    struct Entry { int fails = 0; std::chrono::steady_clock::time_point first; };
-    std::mutex                           m_Mutex;
-    std::unordered_map<std::string, Entry> m_Map;
-};
-
-// Instancia única: el móvil y la Biblia comparten PIN, así que comparten intentos.
-PinRateLimiter& SharedPinLimiter();
-
-// Autoriza una petición contra el PIN esperado: 429 si la IP está bloqueada por exceso de
-// fallos, 503 si no hay PIN configurado (nunca queda abierto), 401 si falta o es incorrecto.
-// Rellena `res` y devuelve false cuando no se autoriza.
-bool AuthorizePin(const std::string& expectedPin, const httplib::Request& req, httplib::Response& res);
 
 // Generates a crisp black-on-white QR code image for any URL or pairing URI.
 slint::Image GenerateQrImage(const std::string& text, int scale = 6, int border = 2);
@@ -53,59 +26,72 @@ bool SaveQrPng(const std::string& text, const std::string& outPath, int scale = 
 // Detects local LAN IPv4 address (e.g. 192.168.x.x).
 std::string DetectLanIPv4();
 
-// Lightweight HTTP + UDP Discovery server for ProyecThor Mobile (port 8090 + UDP 47990).
+// Respuesta de la API remota (la resuelve SlintApp en el hilo de UI).
+struct ApiReply { int status = 200; std::string body = "{}"; };
+using ApiParams = std::map<std::string, std::string>;
+
+// Celular emparejado: el token sustituye al PIN tras el primer emparejamiento.
+struct PairedPhone { std::string token; std::string name; };
+
+// Servidor HTTP + descubrimiento UDP para ProyecThor Mobile (8090 + UDP 47990).
+// Emparejamiento: POST /pair/request muestra un PIN temporal en el PC y
+// POST /pair/confirm lo cambia por un token permanente (cabecera X-Sync-Token).
 class SlintMobileServer {
 public:
-    struct RemoteCallbacks {
-        std::function<void()> onNextSlide;
-        std::function<void()> onPrevSlide;
-        std::function<void()> onClearText;
-        std::function<void()> onClearAll;
-        std::function<void()> onToggleAudience;
-        std::function<std::string()> getLiveStateJson;
+    struct Callbacks {
+        // Se llaman desde hilos del servidor, nunca desde el de UI.
+        std::function<void(std::string pin, std::string device, int seconds)> onPairingStarted;
+        std::function<void(bool paired, std::string device)> onPairingEnded;
+        std::function<ApiReply(std::string method, std::string route, ApiParams params)> onApi;
     };
 
     SlintMobileServer();
     ~SlintMobileServer();
 
-    void SetRootDir(const std::string& dir);
-    void SetPairingPin(const std::string& pin);
-    std::string GetPairingPin() const;
-    void SetCallbacks(RemoteCallbacks cb);
+    void SetCallbacks(Callbacks cb);
+    void SetPairedPhones(std::vector<PairedPhone> phones);
+    std::vector<PairedPhone> GetPairedPhones() const;
+    void ForgetPairedPhones();
+    void CancelPairing(); // el operador cierra la isla del PIN
 
     // Enlaza el puerto de forma síncrona. Devuelve false (y GetLastError()) si falla.
-    // Idempotente: si ya está en marcha devuelve true.
     bool Start(int port = 8090);
-    // Seguro llamarlo varias veces, antes/después de Start o desde el destructor.
     void Stop();
     std::string GetLastError() const;
-
-    bool        IsRunning() const { return m_Running.load(); }
-    int         GetPort()   const { return m_Port; }
-    std::string GetBaseURL() const { return m_BaseURL; }
-    std::string GetPairingURI() const;
+    bool IsRunning() const { return m_Running.load(); }
 
 private:
+    static constexpr int kPinSeconds  = 120;
+    static constexpr int kPinAttempts = 5;
+    static constexpr size_t kMaxPhones = 20;
+
+    struct Pending {
+        std::string id, pin, ip, device;
+        int attempts = 0;
+        std::chrono::steady_clock::time_point expires;
+    };
+
     void HttpThreadFunc();
     void DiscoveryThreadFunc();
     void SetupRoutes(httplib::Server& svr);
     void StopLocked();
+    bool Authorized(const httplib::Request& req) const;
 
     std::atomic<bool> m_Running{false};
     int               m_Port = 8090;
-    std::string       m_BaseURL;
 
-    mutable std::mutex m_Mutex;
-    std::string        m_RootDir;
-    std::string        m_Pin;
-    RemoteCallbacks    m_Callbacks;
+    mutable std::mutex       m_Mutex;
+    Callbacks                m_Callbacks;
+    std::vector<PairedPhone> m_Phones;
+    Pending                  m_Pending;          // id vacío = sin emparejamiento en curso
+    std::map<std::string, std::pair<int, std::chrono::steady_clock::time_point>> m_Requests; // por IP
 
     std::mutex                       m_LifecycleMutex; // serializa Start/Stop
     std::string                      m_LastError;
     std::thread                      m_HttpThread;
     std::thread                      m_DiscoveryThread;
-    std::unique_ptr<httplib::Server> m_Server;       // creado y enlazado en Start
-    std::atomic<bool>                m_HttpDone{true}; // el hilo HTTP terminó (listen retornó)
+    std::unique_ptr<httplib::Server> m_Server;
+    std::atomic<bool>                m_HttpDone{true};
 };
 
 } // namespace ProyecThor::SlintUI

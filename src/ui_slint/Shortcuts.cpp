@@ -150,7 +150,6 @@ const std::vector<ShortcutAction>& ShortcutMap::Actions() {
         // Red y herramientas
         { "net.toggle-lan",       "Iniciar / detener transmisión LAN","Red y herramientas", "Ctrl+Shift+L" },
         { "net.toggle-chat",      "Iniciar / detener Chat LAN",       "Red y herramientas", "" },
-        { "net.toggle-mobile",    "Iniciar / detener control celular","Red y herramientas", "" },
         { "tools.shortcuts",      "Abrir Atajos de teclado",          "Red y herramientas", "" },
         { "tools.perf",           "Modo rendimiento",                 "Red y herramientas", "" },
         { "tools.purge",          "Liberar memoria caché",            "Red y herramientas", "" },

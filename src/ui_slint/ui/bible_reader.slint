@@ -1,0 +1,240 @@
+// Lectura de Biblia: pasaje paralelo, opciones de lectura y panel de texto a voz.
+import { Theme } from "theme.slint";
+import { GlassButton, IconButton } from "components.slint";
+import { BibleSearchField } from "bible_components.slint";
+import { ScrollView, Slider, TextEdit } from "std-widgets.slint";
+
+export struct ParallelVerse {
+    number: int,
+    text: string,
+}
+
+component Label inherits Text {
+    color: Theme.text-secondary;
+    font-size: 11.5px;
+    font-weight: 700;
+    vertical-alignment: center;
+}
+
+component Choice inherits HorizontalLayout {
+    in property <string> label;
+    in property <[string]> items;
+    in-out property <int> selected;
+    callback changed(int);
+    spacing: 6px;
+    height: 30px;
+    Label { text: root.label; width: 82px; }
+    for item[i] in root.items : GlassButton {
+        label: item;
+        compact: true;
+        primary: root.selected == i;
+        clicked => { root.selected = i; root.changed(i); }
+    }
+}
+
+// Menú "Aa": fondo, tipografía, tamaño y forma de ver los libros.
+export component ReaderOptions inherits Rectangle {
+    in-out property <int> paper;
+    in-out property <int> font;
+    in-out property <length> size;
+    in-out property <bool> grid;
+    callback changed();
+    callback close();
+
+    width: 420px;
+    height: box.preferred-height;
+    background: Theme.bg-surface-2;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: Theme.border-medium;
+    drop-shadow-blur: 24px;
+    drop-shadow-color: #00000080;
+    TouchArea { }
+    box := VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+        Choice { label: @tr("Fondo"); items: [@tr("Tema"), @tr("Papel"), @tr("Sepia"), @tr("Noche")]; selected <=> root.paper; changed => { root.changed(); } }
+        Choice { label: @tr("Letra"); items: [@tr("Serif"), @tr("Sans"), @tr("Sistema")]; selected <=> root.font; changed => { root.changed(); } }
+        Choice { label: @tr("Libros"); items: [@tr("Lista"), @tr("Cuadrícula")]; selected: root.grid ? 1 : 0; changed(i) => { root.grid = i == 1; root.changed(); } }
+        HorizontalLayout {
+            spacing: 8px;
+            height: 30px;
+            Label { text: @tr("Tamaño"); width: 82px; }
+            GlassButton { label: "A−"; compact: true; clicked => { root.size = max(11px, root.size - 1px); root.changed(); } }
+            Label { text: round(root.size / 1px); width: 30px; horizontal-alignment: center; }
+            GlassButton { label: "A+"; compact: true; clicked => { root.size = min(34px, root.size + 1px); root.changed(); } }
+            Rectangle { }
+            GlassButton { label: @tr("Cerrar"); compact: true; clicked => { root.close(); } }
+        }
+    }
+}
+
+// Segunda columna: otro pasaje (y otra versión) para leer o proyectar lado a lado.
+export component ParallelPane inherits Rectangle {
+    in-out property <string> query;
+    in property <string> ref-label;
+    in property <string> version-name;
+    in property <[ParallelVerse]> verses;
+    in property <brush> paper;
+    in property <color> ink;
+    in property <color> ink-dim;
+    in property <color> number-ink;
+    in property <string> font-family;
+    in property <length> font-size;
+    callback search(string);
+    callback cycle-version();
+    callback project();
+    callback close();
+
+    border-radius: Theme.radius-md;
+    background: root.paper;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+    clip: true;
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 6px;
+            height: 30px;
+            BibleSearchField {
+                horizontal-stretch: 1;
+                icon: @image-url("icons/book.svg");
+                placeholder: @tr("Citas en paralelo (Ro 8:28; Sal 23:1)");
+                rest-width: 120px;
+                focus-width: 160px;
+                text <=> root.query;
+                accepted(t) => { root.search(t); }
+            }
+            GlassButton { label: root.version-name; compact: true; clicked => { root.cycle-version(); } }
+            IconButton { icon: @image-url("icons/x.svg"); clicked => { root.close(); } }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            height: 28px;
+            Text {
+                text: root.ref-label;
+                color: root.ink;
+                font-size: 14px;
+                font-weight: 800;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            GlassButton {
+                label: @tr("Proyectar en paralelo");
+                icon: @image-url("icons/play.svg");
+                has-icon: true;
+                primary: true;
+                compact: true;
+                clicked => { root.project(); }
+            }
+        }
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                alignment: start;
+                spacing: 8px;
+                padding: 8px;
+                if root.verses.length == 0 : Text {
+                    text: @tr("Escribe una cita y pulsa Enter. A la izquierda queda el pasaje principal.");
+                    color: root.ink-dim;
+                    wrap: word-wrap;
+                    font-size: 13px;
+                }
+                for v in root.verses : HorizontalLayout {
+                    spacing: 10px;
+                    // number < 0: título de una cita cuando se piden varias
+                    if v.number >= 0 : Text { text: v.number; width: 28px; horizontal-alignment: right; color: root.number-ink; font-weight: 800; font-size: root.font-size * 0.8; }
+                    Text { text: v.text; color: v.number < 0 ? root.number-ink : root.ink; font-weight: v.number < 0 ? 800 : 400; wrap: word-wrap; font-size: root.font-size; font-family: root.font-family; horizontal-stretch: 1; }
+                }
+            }
+        }
+    }
+}
+
+export component TtsPanel inherits Rectangle {
+    in property <bool> available;
+    in property <bool> speaking;
+    in-out property <string> text;
+    in-out property <int> language;
+    in-out property <int> voice;
+    in-out property <float> speed;
+    in-out property <float> pitch;
+    callback load-selection();
+    callback load-chapter();
+    callback play();
+    callback stop();
+    callback install();
+    callback changed();
+    callback close();
+
+    background: #000000a0;
+    TouchArea { clicked => { root.close(); } }
+    Rectangle {
+        width: min(560px, root.width - 40px);
+        height: min(box.preferred-height, root.height - 40px);
+        background: Theme.bg-surface-2;
+        border-radius: 12px;
+        TouchArea { }
+        box := VerticalLayout {
+            padding: 18px;
+            spacing: 10px;
+            HorizontalLayout {
+                Text { text: @tr("Texto a voz"); color: Theme.text-primary; font-size: 18px; font-weight: 800; horizontal-stretch: 1; vertical-alignment: center; }
+                IconButton { icon: @image-url("icons/x.svg"); clicked => { root.close(); } }
+            }
+            if !root.available : HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: @tr("Falta eSpeak NG (libre, sin conexión). Instálalo y vuelve a abrir este panel.");
+                    color: Theme.stage-amber;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                GlassButton { label: @tr("Descargar"); compact: true; clicked => { root.install(); } }
+            }
+            TextEdit {
+                height: 150px;
+                wrap: word-wrap;
+                text <=> root.text;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                GlassButton { label: @tr("Selección"); compact: true; clicked => { root.load-selection(); } }
+                GlassButton { label: @tr("Capítulo"); compact: true; clicked => { root.load-chapter(); } }
+                Rectangle { }
+            }
+            Choice { label: @tr("Idioma"); items: ["Español", "Latino", "English", "Português"]; selected <=> root.language; changed => { root.changed(); } }
+            Choice { label: @tr("Voz"); items: [@tr("Masculina"), @tr("Femenina")]; selected <=> root.voice; changed => { root.changed(); } }
+            HorizontalLayout {
+                spacing: 8px;
+                height: 28px;
+                Label { text: @tr("Velocidad"); width: 82px; }
+                Slider { minimum: 90; maximum: 260; value <=> root.speed; released(v) => { root.changed(); } }
+                Label { text: round(root.speed); width: 34px; }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                height: 28px;
+                Label { text: @tr("Tono"); width: 82px; }
+                Slider { minimum: 0; maximum: 99; value <=> root.pitch; released(v) => { root.changed(); } }
+                Label { text: round(root.pitch); width: 34px; }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                GlassButton { label: @tr("Detener"); icon: @image-url("icons/x.svg"); has-icon: true; clicked => { root.stop(); } }
+                GlassButton {
+                    label: root.speaking ? @tr("Leyendo…") : @tr("Escuchar");
+                    icon: @image-url("icons/play.svg");
+                    has-icon: true;
+                    primary: true;
+                    clicked => { root.play(); }
+                }
+            }
+        }
+    }
+}

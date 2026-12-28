@@ -598,6 +598,8 @@ SlintApp::SlintApp()
     , m_ProjOvCanvasModel(std::make_shared<slint::VectorModel<OverlayElementItem>>())
     , m_PreviewOvCanvasModel(std::make_shared<slint::VectorModel<OverlayElementItem>>())
     , m_ScreenMatrixModel(std::make_shared<slint::VectorModel<ScreenMatrixItem>>())
+    , m_PanelScreensModel(std::make_shared<slint::VectorModel<PanelScreen>>())
+    , m_PanelOffModel(std::make_shared<slint::VectorModel<PanelScreen>>())
     , m_MusicLiveWaveModel(std::make_shared<slint::VectorModel<float>>())
     , m_MusicTrackWaveModel(std::make_shared<slint::VectorModel<float>>())
     , m_ToolbarConfig(DefaultToolbarConfig())
@@ -650,6 +652,8 @@ SlintApp::SlintApp()
     m_Main->set_active_layers(m_ActiveLayersModel);
     m_Main->set_ov_canvas_elements(m_OvCanvasModel);
     m_Main->set_screen_matrix_items(m_ScreenMatrixModel);
+    m_Main->set_panel_screens(m_PanelScreensModel);
+    m_Main->set_panel_screens_off(m_PanelOffModel);
     m_Main->set_song_playlist_names(m_SongPlaylistNamesModel);
     m_Main->set_system_font_names(m_SystemFontsModel);
     m_Main->set_pads(m_PadsModel);
@@ -680,6 +684,7 @@ SlintApp::SlintApp()
     InitAssetsAndSplash();
 
     m_Main->window().on_close_requested([this]() {
+        for (auto& [id, room] : m_RoomWindows) room.win->hide();
         m_Projector->hide();
         m_Stage->hide();
         slint::quit_event_loop();
@@ -702,6 +707,12 @@ SlintApp::SlintApp()
     RefreshMonitorList();
     BindCallbacks();
     ScanSystemFonts();
+    {
+        const slint::SharedString sys(m_DefaultSansFont);
+        m_Main->global<OutputFont>().set_family(sys);
+        m_Projector->global<OutputFont>().set_family(sys);
+        m_Stage->global<OutputFont>().set_family(sys);
+    }
     LoadPersistedState();
     ApplyToolbarConfigToUi();
     SyncAlertConfig();          // estilo del aviso guardado → proyector
@@ -800,65 +811,10 @@ SlintApp::SlintApp()
     ApplyShaders();
     SyncClockOverlay();
     SyncScreenOutputs();
+    m_MirrorTimer.start(slint::TimerMode::Repeated, std::chrono::milliseconds(33), [this]() { RefreshMonitorMirror(); });
     AppendDebugLog("ProyecThor v" + std::string(PROYECTHOR_VERSION_STRING) + " inicializado.");
 
-    // Configure Mobile Server defaults
-    m_MobileServer.SetRootDir(ProyecThor::GetAppDataRoot());
-    if (m_MobileServer.GetPairingPin().empty()) {
-        std::string pin = GenerateRandomPin6();
-        m_MobileServer.SetPairingPin(pin);
-        m_Main->set_mobile_pin(slint::SharedString(pin));
-    }
-
-    auto weakMain = slint::ComponentWeakHandle<MainWindow>(m_Main);
-    m_MobileServer.SetCallbacks({
-        [this]() {
-            slint::invoke_from_event_loop([this]() {
-                if (OutputLockBlocks()) return;
-                int count = static_cast<int>(m_SlidesModel->row_count());
-                if (count <= 0) return;
-                int cur = m_Main->get_active_slide_index();
-                int next = (cur < 0) ? 0 : std::min(cur + 1, count - 1);
-                m_Main->set_active_slide_index(next);
-                ProjectSlide(next);
-            });
-        },
-        [this]() {
-            slint::invoke_from_event_loop([this]() {
-                if (OutputLockBlocks()) return;
-                int count = static_cast<int>(m_SlidesModel->row_count());
-                if (count <= 0) return;
-                int cur = m_Main->get_active_slide_index();
-                int prev = std::max(cur - 1, 0);
-                m_Main->set_active_slide_index(prev);
-                ProjectSlide(prev);
-            });
-        },
-        [this]() {
-            slint::invoke_from_event_loop([this]() { ClearText(); });
-        },
-        [this]() {
-            slint::invoke_from_event_loop([this]() { ClearAll(); });
-        },
-        [this]() {
-            slint::invoke_from_event_loop([this]() { ToggleAudienceWindow(); });
-        },
-        [this]() -> std::string {
-            std::lock_guard<std::mutex> lk(m_LiveSnapMutex);
-            nlohmann::json j = {
-                {"text", m_SnapText},
-                {"ref", m_SnapRef},
-                {"projecting", m_SnapProjecting}
-            };
-            return j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
-        }
-    });
-
-    // Control remoto web de la Biblia: comparte el PIN del servidor de celular.
-    m_BibleRemote.SetPinProvider([this]() { return m_MobileServer.GetPairingPin(); });
-    m_BibleRemote.SetHandler([this](const std::string& action, const std::string& args) {
-        return HandleBibleRemote(action, args);
-    });
+    StartMobileServer();
 
     // Configure default ImGui StreamingPanel LAN config (1280x720, Normal MJPEG 30fps, 80% JPEG)
     m_LanConfig.sendBackground  = true;
@@ -873,7 +829,6 @@ SlintApp::SlintApp()
 
     // Configure Independent Lightweight Chat LAN Server (Puerto 8082 — SIN Video)
     m_ChatServer.SetChatStore(&m_ChatStore);
-    (void)weakMain;
 
     // Start tick timer at configured target FPS (30 / 60 / 120 FPS)
     if (!m_TickTimer) {
@@ -966,7 +921,6 @@ SlintApp::~SlintApp() {
         m_LanServer.reset();
     }
     m_ChatServer.Stop();
-    m_BibleRemote.Stop();
     m_MobileServer.Stop();
     m_SplashTimer.reset();
     m_TickTimer.reset();
@@ -1186,6 +1140,36 @@ void SlintApp::FinishSplash() {
     slint::Timer::single_shot(std::chrono::milliseconds(1500), [this]() { MaybeShowWhatsNew(); });
 }
 
+namespace {
+// Las notas se escriben como texto ("### Sección" y "• [TIPO] cambio"); aquí se separan para dibujarlas.
+void AppendNoteLines(const std::string& notes, std::vector<NoteLine>& out) {
+    std::istringstream in(notes);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.empty()) continue;
+        NoteLine n;
+        n.kind = 2;
+        if (line.rfind("### ", 0) == 0) {
+            n.kind = 1;
+            line.erase(0, 4);
+        } else {
+            static const std::string kBullet = "• ";
+            if (line.rfind(kBullet, 0) == 0) line.erase(0, kBullet.size());
+            const auto close = line.find("] ");
+            if (!line.empty() && line[0] == '[' && close != std::string::npos) {
+                const std::string tag = line.substr(1, close - 1);
+                n.tag  = slint::SharedString(tag);
+                n.tone = (tag == "NUEVO" || tag == "NEW") ? 1 : (tag == "MEJORA" || tag == "IMPROVED") ? 2
+                       : (tag == "CORREGIDO" || tag == "FIXED") ? 3 : (tag == "CAMBIO" || tag == "CHANGED") ? 4 : 0;
+                line.erase(0, close + 2);
+            }
+        }
+        n.text = slint::SharedString(line);
+        out.push_back(n);
+    }
+}
+} // namespace
+
 void SlintApp::MaybeShowWhatsNew() {
     if (!m_WhatsNewPending) return;
     if (m_Main->get_welcome_open()) return;   // no se apilan sobre la bienvenida inicial
@@ -1198,7 +1182,9 @@ void SlintApp::MaybeShowWhatsNew() {
         const bool hasEn = en && r.summaryEn[0] != '\0';
         m_Main->set_whatsnew_version(slint::SharedString(PROYECTHOR_VERSION_STRING));
         m_Main->set_whatsnew_badge(slint::SharedString(hasEn ? r.modalBadgeEn : r.modalBadge));
-        m_Main->set_whatsnew_text(slint::SharedString(hasEn ? r.summaryEn : r.summary));
+        std::vector<NoteLine> lines;
+        AppendNoteLines(hasEn ? r.summaryEn : r.summary, lines);
+        m_Main->set_whatsnew_lines(std::make_shared<slint::VectorModel<NoteLine>>(std::move(lines)));
         m_Main->set_whatsnew_open(true);
         break;
     }
@@ -1714,6 +1700,7 @@ void SlintApp::BindCallbacks() {
     m_Main->on_bible_version_selected([this](int idx) {
         LoadSelectedBible(idx);
     });
+    BindBibleExtras();
     m_Main->on_import_bible_clicked([this]() { ImportFileAsync(false); });
     m_Main->on_bible_search_submitted([this](slint::SharedString q) { SearchBible(std::string(q)); });
     m_Main->on_bible_search_edited([this](slint::SharedString q) { OnBibleSearchEdited(std::string(q)); });
@@ -1977,6 +1964,16 @@ void SlintApp::BindCallbacks() {
     m_Main->on_clear_background([this]() { ClearBackground(); });
     m_Main->on_clear_overlay([this]() { ClearOverlay(); });
     m_Main->on_clear_all([this]() { ClearAll(); });
+    m_Main->on_cancel_pairing([this]() {
+        m_MobileServer.CancelPairing();
+        m_PairTimer.stop();
+        m_Main->set_pair_visible(false);
+    });
+    m_Main->on_forget_phones([this]() {
+        m_MobileServer.ForgetPairedPhones();
+        SavePersistedState();
+        ShowToast("Se olvidaron los celulares emparejados", 1);
+    });
 
     // Music Player (Tab 9 - independent audio)
     m_Main->on_music_track_clicked([this](int idx) {
@@ -2629,6 +2626,8 @@ void SlintApp::BindCallbacks() {
         RefreshActiveLayersModel();
         RefreshScreenMatrixModel();
     });
+    m_Main->on_open_room([this](int scrIdx, int dest) { OpenRoomOutput(scrIdx, dest); });
+    m_Main->on_toggle_panel_screen([this](int scrIdx) { TogglePanelScreen(scrIdx); });
     m_Main->on_inspect_screen([this](int scrIdx) {
         if (m_Registry.inspect(ScreenIdAt(scrIdx))) {
             m_Main->set_inspected_screen_idx(InspectedScreenIdx());
@@ -2670,7 +2669,7 @@ void SlintApp::BindCallbacks() {
     });
 
     // Network Hub (Servicios independientes — LAN portado de ImGui StreamingPanel)
-    m_Main->on_toggle_lan_stream([this]() { ToggleLanStream(); });
+    m_Main->on_toggle_lan_stream([this]() { ToggleLanStream(); RefreshPanelScreens(); });
     m_Main->on_lan_config_changed([this]() { ApplyLanConfig(); });
     m_Main->on_copy_lan_url([this]() {
         if (IsLanRunning()) {
@@ -2689,9 +2688,6 @@ void SlintApp::BindCallbacks() {
     m_Main->on_cast_to_smart_tv_ip([this](slint::SharedString ip) { CastToSmartTvIp(std::string(ip)); });
     m_Main->on_stop_smart_tv_cast([this](int idx) { StopSmartTvCast(idx); });
     m_Main->on_toggle_chat_server([this]() { ToggleChatServer(); });
-    m_Main->on_toggle_mobile_server([this]() { ToggleMobileServer(); });
-    m_Main->on_regenerate_mobile_pin([this]() { RegenerateMobilePin(); });
-    m_Main->on_toggle_bible_remote([this]() { ToggleBibleRemote(); });
     m_Main->on_send_chat_message([this](slint::SharedString msg) {
         m_ChatStore.PostChatMessage("PC Operador", std::string(msg));
         RefreshChatLog();
@@ -2916,6 +2912,12 @@ void SlintApp::BindCallbacks() {
     });
     m_Main->on_open_website([openExternalUrl]() {
         openExternalUrl("https://thevixcho.github.io/ProyecThor/");
+    });
+    m_Main->on_tts_install([openExternalUrl]() {
+        openExternalUrl("https://github.com/espeak-ng/espeak-ng/releases");
+    });
+    m_Main->on_open_bible_repo([openExternalUrl]() {
+        openExternalUrl("https://github.com/Beblia/Holy-Bible-XML-Format");
     });
     m_Main->on_open_discord([openExternalUrl]() {
         openExternalUrl("https://discord.gg/QJ6wGHQjs6");
@@ -3299,6 +3301,7 @@ void SlintApp::ProjectSlide(int index) {
 
     auto slide = m_SlidesModel->row_data(index);
     if (!slide.has_value()) return;
+    EnsureAudienceOutput();
 
     if (!m_AutoPath.empty() &&
         (m_ActiveTab != 0 || std::string(m_Main->get_selected_library_path()) != m_AutoPath)) {
@@ -3662,11 +3665,35 @@ std::string SlintApp::ResolveStyleFontName(const SavedTextStyle& st, bool indexB
         return ResolveFontPreset(st.indexFontFamIdx);
     }
     if (!st.fontName.empty()) return st.fontName;
-    return ResolveFontPreset(st.fontFamIdx);
+    const std::string preset = ResolveFontPreset(st.fontFamIdx);
+    // «Predeterminada» = la sans del sistema, dicha por su nombre: así Público, Stage, la vista previa y
+    // la página LAN usan la misma fuente y cortan las líneas igual.
+    return preset.empty() ? m_DefaultSansFont : preset;
 }
 
-std::string SlintApp::ResolveFontFilePath(const std::string& family) const {
+std::string SlintApp::ResolveFontFilePath(const std::string& family, int weight) const {
     if (family.empty() || family == "Predeterminada") return "";
+#if !defined(_WIN32) && !defined(__APPLE__)
+    // fontconfig da el archivo del grosor pedido. Se guarda: esto se consulta en cada sincronización.
+    static std::map<std::string, std::string> cache;
+    if (family.find_first_of("'\\\n") == std::string::npos) {
+        const std::string key = family + (weight >= 900 ? ":black" : weight >= 800 ? ":extrabold" : weight >= 700 ? ":bold" : ":regular");
+        auto hit = cache.find(key);
+        if (hit == cache.end()) {
+            std::string out;
+            const std::string cmd = "fc-match -f '%{file}' '" + family + ":weight=" + key.substr(family.size() + 1) + "' 2>/dev/null";
+            if (FILE* p = popen(cmd.c_str(), "r")) {
+                char buf[512];
+                while (std::fgets(buf, sizeof(buf), p)) out += buf;
+                pclose(p);
+            }
+            hit = cache.emplace(key, out).first;
+        }
+        if (!hit->second.empty()) return hit->second;
+    }
+#else
+    (void)weight;
+#endif
     auto it = m_SystemFontFiles.find(family);
     if (it != m_SystemFontFiles.end()) return it->second;
     return "";
@@ -3681,50 +3708,50 @@ void SlintApp::SetScreenLiveText(ScreenOutputState& sc, const std::string& rawTe
     sc.displayRef  = (isBible && st.indexUppercase) ? ToUpperUtf8(rawRef) : rawRef;
 }
 
-void SlintApp::ApplyStyleToProjector(const SavedTextStyle& st) {
+void SlintApp::ApplyStyleToProjector(const SavedTextStyle& st, ProjectorWindow& proj) {
     static const int kFontWeights[] = { 400, 700, 900 };
     int wtIdx    = std::clamp(st.fontWtIdx, 0, 2);
     int idxWtIdx = std::clamp(st.indexFontWtIdx, 0, 2);
     std::string mainFont = ResolveStyleFontName(st, false);
     std::string idxFont  = ResolveStyleFontName(st, true);
 
-    m_Projector->set_text_size(st.textSize);
-    m_Projector->set_text_fit_mode(st.textFitMode);
-    m_Projector->set_text_align(st.textAlign);
-    m_Projector->set_text_valign(st.textValign);
-    m_Projector->set_text_shadow(st.shadow);
-    m_Projector->set_text_outline(st.outline);
-    m_Projector->set_text_glow(st.glow);
-    m_Projector->set_text_neon(st.neon);
-    m_Projector->set_text_3d(st.text3d);
-    m_Projector->set_text_underline(st.underline);
-    m_Projector->set_text_box_bg(st.boxBg);
-    m_Projector->set_text_color(slint::Color::from_rgb_uint8(st.colorR, st.colorG, st.colorB));
-    m_Projector->set_font_family_name(slint::SharedString(mainFont));
-    m_Projector->set_font_weight_val(kFontWeights[wtIdx]);
-    m_Projector->set_text_margin_h(st.marginH);
-    m_Projector->set_lyrics_pos_x(st.lyricsPosX);
-    m_Projector->set_lyrics_pos_y(st.lyricsPosY);
-    m_Projector->set_lyrics_width(st.lyricsWidth);
-    m_Projector->set_lyrics_height(st.lyricsHeight);
+    proj.set_text_size(st.textSize);
+    proj.set_text_fit_mode(st.textFitMode);
+    proj.set_text_align(st.textAlign);
+    proj.set_text_valign(st.textValign);
+    proj.set_text_shadow(st.shadow);
+    proj.set_text_outline(st.outline);
+    proj.set_text_glow(st.glow);
+    proj.set_text_neon(st.neon);
+    proj.set_text_3d(st.text3d);
+    proj.set_text_underline(st.underline);
+    proj.set_text_box_bg(st.boxBg);
+    proj.set_text_color(slint::Color::from_rgb_uint8(st.colorR, st.colorG, st.colorB));
+    proj.set_font_family_name(slint::SharedString(mainFont));
+    proj.set_font_weight_val(kFontWeights[wtIdx]);
+    proj.set_text_margin_h(st.marginH);
+    proj.set_lyrics_pos_x(st.lyricsPosX);
+    proj.set_lyrics_pos_y(st.lyricsPosY);
+    proj.set_lyrics_width(st.lyricsWidth);
+    proj.set_lyrics_height(st.lyricsHeight);
 
-    m_Projector->set_index_box_enabled(st.indexEnabled);
-    m_Projector->set_index_pos_x(st.indexPosX);
-    m_Projector->set_index_pos_y(st.indexPosY);
-    m_Projector->set_index_width(st.indexWidth);
-    m_Projector->set_index_height(st.indexHeight);
-    m_Projector->set_index_size(st.indexSize);
-    m_Projector->set_index_align(st.indexAlign);
-    m_Projector->set_index_color(slint::Color::from_rgb_uint8(st.indexColorR, st.indexColorG, st.indexColorB));
-    m_Projector->set_index_font_family_name(slint::SharedString(idxFont));
-    m_Projector->set_index_font_weight_val(kFontWeights[idxWtIdx]);
-    m_Projector->set_index_shadow(st.indexShadow);
-    m_Projector->set_index_outline(st.indexOutline);
-    m_Projector->set_index_glow(st.indexGlow);
-    m_Projector->set_index_box_bg(st.indexBoxBg);
+    proj.set_index_box_enabled(st.indexEnabled);
+    proj.set_index_pos_x(st.indexPosX);
+    proj.set_index_pos_y(st.indexPosY);
+    proj.set_index_width(st.indexWidth);
+    proj.set_index_height(st.indexHeight);
+    proj.set_index_size(st.indexSize);
+    proj.set_index_align(st.indexAlign);
+    proj.set_index_color(slint::Color::from_rgb_uint8(st.indexColorR, st.indexColorG, st.indexColorB));
+    proj.set_index_font_family_name(slint::SharedString(idxFont));
+    proj.set_index_font_weight_val(kFontWeights[idxWtIdx]);
+    proj.set_index_shadow(st.indexShadow);
+    proj.set_index_outline(st.indexOutline);
+    proj.set_index_glow(st.indexGlow);
+    proj.set_index_box_bg(st.indexBoxBg);
 
-    m_Projector->set_transition_type(m_Main->get_transition_type());
-    m_Projector->set_transition_dur(static_cast<int64_t>(m_Main->get_transition_duration_ms()));
+    proj.set_transition_type(m_Main->get_transition_type());
+    proj.set_transition_dur(static_cast<int64_t>(m_Main->get_transition_duration_ms()));
 }
 
 void SlintApp::SyncProjectorStyle() {
@@ -3742,7 +3769,7 @@ void SlintApp::SyncProjectorStyle() {
     if (m_Main->get_style_editor_open()) {
         // While editing in Style Editor, live-preview onto Projector only if targeting All or Público
         if (!AudienceFrozen() && (m_StyleTargetMode == 0 || m_StyleTargetMode == 1)) {
-            ApplyStyleToProjector(CaptureCurrentStyleFromUI(""));
+            ApplyStyleToProjector(CaptureCurrentStyleFromUI(""), *m_Projector);
         }
         return;
     }
@@ -4252,6 +4279,7 @@ void SlintApp::ReplayTransitionPreview() {
 }
 
 void SlintApp::SyncTilesState() {
+    if (ApplyParallelTiles()) return;
     bool enabled = m_Main->get_tiles_enabled();
     m_Projector->set_tiles_enabled(enabled);
     m_Projector->set_tiles_layout(m_Main->get_tiles_layout());
@@ -4372,7 +4400,6 @@ void SlintApp::ToggleAudienceWindow() {
     m_Main->set_audience_live(m_ProjectorVisible);
     {
         std::lock_guard<std::mutex> lk(m_LiveSnapMutex);
-        m_SnapProjecting = m_ProjectorVisible;
         ++m_StreamVersion;
     }
     if (m_ProjectorVisible) {
@@ -4672,6 +4699,18 @@ void SlintApp::DeliverVideoFrameToOutputs() {
         }
     }
 
+    // LAN y salas con el mismo vídeo: su vista previa enseña el fotograma actual (imagen compartida, sin copia).
+    for (size_t i = 1; i < m_Screens.size(); ++i) {
+        if (!m_Screens[i].bgIsVideo || i == 2) continue;
+        m_Screens[i].bgImage    = frame;
+        m_Screens[i].hasBgImage = true;
+        const auto room = m_RoomWindows.find(m_Screens[i].id);
+        if (room != m_RoomWindows.end()) {
+            room->second.win->set_bg_image(frame);
+            room->second.win->set_has_bg_image(true);
+        }
+    }
+
     // 2. Smart decimation for MainWindow's small preview monitor so MainWindow's eglSwapBuffers
     //    never serializes against ProjectorWindow VSync on Wayland/OpenGL (eliminates 20/30fps VSync cap!)
     const bool perf = m_Main->get_performance_mode();
@@ -4796,6 +4835,7 @@ void SlintApp::DetectGpuCapabilitiesAsync() {
 void SlintApp::ToggleStageWindow() {
     m_StageVisible = !m_StageVisible;
     m_Main->set_stage_live(m_StageVisible);
+    RefreshPanelScreens();
     if (m_StageVisible) {
         m_Stage->show();
         PlaceOutputWindow(true, m_Main->get_stage_fullscreen());
@@ -6510,6 +6550,15 @@ void SlintApp::LoadPersistedState() {
         m_Main->set_enable_ambient_bg(m_EnableAmbientBg);
         m_EnableAnimations = j.value("enableAnimations", true);
         m_BibleNoteText    = j.value("bibleNoteText", std::string());
+        m_Main->set_reader_paper(std::clamp(j.value("readerPaper", 0), 0, 3));
+        m_Main->set_reader_font(std::clamp(j.value("readerFont", 0), 0, 2));
+        m_Main->set_reader_size(std::clamp(j.value("readerSize", 16.0f), 11.0f, 34.0f));
+        m_Main->set_bible_grid(j.value("bibleGrid", true));
+        m_Main->set_bg_grid(j.value("backgroundsGrid", false));
+        m_Main->set_tts_language(std::clamp(j.value("ttsLanguage", 0), 0, 3));
+        m_Main->set_tts_voice(std::clamp(j.value("ttsVoice", 0), 0, 1));
+        m_Main->set_tts_speed(std::clamp(j.value("ttsSpeed", 160.0f), 90.0f, 260.0f));
+        m_Main->set_tts_pitch(std::clamp(j.value("ttsPitch", 50.0f), 0.0f, 99.0f));
         m_Main->set_bible_note_text(slint::SharedString(m_BibleNoteText));
         m_Main->set_enable_animations(m_EnableAnimations);
         m_Main->global<Theme>().set_animations(m_EnableAnimations);
@@ -6577,10 +6626,14 @@ void SlintApp::LoadPersistedState() {
         if (m_Main->get_music_dynamic_eq()) {
             m_Main->set_music_dynamic_eq_status("EQ Dinámica • Lista");
         }
-        std::string savedPin = j.value("mobilePin", std::string(""));
-        if (savedPin.size() == 6) {
-            m_MobileServer.SetPairingPin(savedPin);
-            m_Main->set_mobile_pin(slint::SharedString(savedPin));
+        if (const auto it = j.find("pairedPhones"); it != j.end() && it->is_array()) {
+            std::vector<PairedPhone> phones;
+            for (const auto& ph : *it) {
+                if (!ph.is_object()) continue;
+                PairedPhone phone{ ph.value("token", std::string()), ph.value("name", std::string("Celular")) };
+                if (!phone.token.empty()) phones.push_back(std::move(phone));
+            }
+            m_MobileServer.SetPairedPhones(std::move(phones));
         }
 
         if (j.contains("pads") && j["pads"].is_array()) {
@@ -6720,6 +6773,15 @@ void SlintApp::SavePersistedState() {
     j["enableGlassSheen"]        = m_EnableGlassSheen;
     j["enableAnimations"]        = m_EnableAnimations;
     j["bibleNoteText"]           = m_BibleNoteText;
+    j["readerPaper"]             = m_Main->get_reader_paper();
+    j["readerFont"]              = m_Main->get_reader_font();
+    j["readerSize"]              = m_Main->get_reader_size();
+    j["bibleGrid"]               = m_Main->get_bible_grid();
+    j["backgroundsGrid"]         = m_Main->get_bg_grid();
+    j["ttsLanguage"]             = m_Main->get_tts_language();
+    j["ttsVoice"]                = m_Main->get_tts_voice();
+    j["ttsSpeed"]                = m_Main->get_tts_speed();
+    j["ttsPitch"]                = m_Main->get_tts_pitch();
     j["enableAmbientBg"]         = m_EnableAmbientBg;
     j["musicAmbientLights"]      = m_EnableMusicLights;
     j["panelLayout"]             = m_PanelLayout;
@@ -6747,7 +6809,11 @@ void SlintApp::SavePersistedState() {
     j["musicEq3600"]      = m_Main->get_music_eq_3600();
     j["musicEq12000"]        = m_Main->get_music_eq_12000();
     j["showTutorialOnStart"] = m_Main->get_show_tutorial_on_start();
-    j["mobilePin"]       = m_MobileServer.GetPairingPin();
+    nlohmann::json phonesArr = nlohmann::json::array();
+    for (const auto& phone : m_MobileServer.GetPairedPhones()) {
+        phonesArr.push_back({ {"token", phone.token}, {"name", phone.name} });
+    }
+    j["pairedPhones"] = phonesArr;
 
     nlohmann::json padsArr = nlohmann::json::array();
     for (int i = 0; i < 8; ++i) {
@@ -6891,11 +6957,13 @@ void SlintApp::OnTick() {
             if (m_AlertTickerPos > 1.0f) m_AlertTickerPos = 0.0f;
             m_Main->set_alert_ticker_pos(m_AlertTickerPos);
             if (!AudienceFrozen()) m_Projector->set_alert_ticker_pos(m_AlertTickerPos);
+            for (auto& [id, room] : m_RoomWindows) room.win->set_alert_ticker_pos(m_AlertTickerPos);
         } else if (anim == 3) {
             m_AlertPulsePhase += 0.14f * fpsScale;
             float alpha = 0.72f + 0.28f * std::sin(m_AlertPulsePhase);
             m_Main->set_alert_pulse_alpha(alpha);
             if (!AudienceFrozen()) m_Projector->set_alert_pulse_alpha(alpha);
+            for (auto& [id, room] : m_RoomWindows) room.win->set_alert_pulse_alpha(alpha);
         }
     }
 
@@ -7320,6 +7388,18 @@ void SlintApp::RefreshBibleBooks(const std::string& bookFilter) {
         m_BibleFilteredBookIndices.push_back(i);
         BibleBookItem item;
         item.name          = slint::SharedString(b.name);
+        {
+            // Abreviatura: 3 caracteres sin espacios ("1 Corintios" -> "1Co"), respetando UTF-8.
+            std::string ab;
+            int chars = 0;
+            for (size_t k = 0; k < b.name.size() && chars < 3;) {
+                const unsigned char lead = static_cast<unsigned char>(b.name[k]);
+                const size_t len = lead < 0x80 ? 1 : (lead >> 5) == 6 ? 2 : (lead >> 4) == 14 ? 3 : 4;
+                if (lead != ' ') { ab += b.name.substr(k, len); ++chars; }
+                k += len;
+            }
+            item.abbr = slint::SharedString(ab);
+        }
         item.chapters      = static_cast<int>(b.chapters.size());
         item.is_nt         = isNT;
         item.section       = slint::SharedString(sec.name);
@@ -7787,6 +7867,7 @@ bool SlintApp::ProjectBibleQuery(int bookIdx, const ProyecThor::Bible::Reference
 
 void SlintApp::ShowBiblePage(int pageIdx) {
     if (m_BiblePages.empty()) return;
+    EnsureAudienceOutput();
     m_BiblePageIdx = std::clamp(pageIdx, 0, static_cast<int>(m_BiblePages.size()) - 1);
     const auto& pg = m_BiblePages[m_BiblePageIdx];
     m_LiveIsBible   = true;
@@ -7960,279 +8041,6 @@ void SlintApp::RefreshLiveBibleText() {
     SyncScreenOutputs();
 }
 
-// ── Control remoto web de la Biblia (celular, puerto 8091) ──────────────────
-// Todo esto corre en el hilo de UI (SlintBibleRemote usa invoke_from_event_loop).
-namespace {
-int RemoteArgInt(const nlohmann::json& j, const char* key, int def) {
-    if (!j.is_object()) return def;
-    auto it = j.find(key);
-    if (it == j.end()) return def;
-    if (it->is_number_integer()) return it->get<int>();
-    if (it->is_number())         return static_cast<int>(it->get<double>());
-    if (it->is_boolean())        return it->get<bool>() ? 1 : 0;
-    if (it->is_string()) { try { return std::stoi(it->get<std::string>()); } catch (...) {} }
-    return def;
-}
-std::string RemoteArgStr(const nlohmann::json& j, const char* key) {
-    if (!j.is_object()) return {};
-    auto it = j.find(key);
-    return (it != j.end() && it->is_string()) ? it->get<std::string>() : std::string();
-}
-std::string RemoteDump(const nlohmann::json& j) {
-    // replace: un texto con UTF-8 inválido nunca debe tumbar la respuesta
-    return j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
-}
-} // namespace
-
-bool SlintApp::EnsureBibleTabForRemote() {
-    if (m_ActiveTab != 1) {
-        StopHoverVideoPreview();
-        m_ActiveTab = 1;
-        m_Main->set_active_tab(1);
-        LoadTabData(1); // limpia diapositivas; si no hay Biblias escaneadas, las carga
-    }
-    if (m_Bible.books.empty()) return false;
-    if (m_SlidesModel->row_count() == 0) {
-        NavigateBibleTo(std::max(0, m_CurrentBibleBookIdx), std::max(1, m_CurrentBibleChapter), -1);
-        UpdateBibleLiveIndex();
-    }
-    return m_SlidesModel->row_count() > 0;
-}
-
-std::string SlintApp::BibleRemoteStateJson() {
-    nlohmann::json j;
-    nlohmann::json vers = nlohmann::json::array();
-    for (size_t i = 0; i < m_BibleVersionNamesModel->row_count(); ++i) {
-        auto n = m_BibleVersionNamesModel->row_data(i);
-        vers.push_back(n ? std::string(*n) : std::string());
-    }
-    j["versions"] = vers;
-    j["version"]  = m_CurrentBibleVersionIdx;
-    j["ready"]    = !m_Bible.books.empty();
-    j["onBible"]  = (m_ActiveTab == 1);
-
-    int book = -1, chapter = -1, chapters = 0, verse = -1;
-    std::string bookName;
-    if (m_CurrentBibleBookIdx >= 0 && m_CurrentBibleBookIdx < static_cast<int>(m_Bible.books.size())) {
-        const auto& b = m_Bible.books[m_CurrentBibleBookIdx];
-        book     = m_CurrentBibleBookIdx;
-        chapter  = m_CurrentBibleChapter;
-        chapters = static_cast<int>(b.chapters.size());
-        bookName = b.name;
-    }
-    if (m_ActiveTab == 1) {
-        const int act = m_Main->get_active_slide_index();
-        if (act >= 0 && act < static_cast<int>(m_SlidesModel->row_count())) {
-            if (auto s = m_SlidesModel->row_data(act)) verse = s->verse_num;
-        }
-    }
-    j["book"]     = book;
-    j["bookName"] = bookName;
-    j["chapter"]  = chapter;
-    j["chapters"] = chapters;
-    j["verse"]    = verse;
-
-    j["liveText"]    = m_RawLiveText;
-    j["liveRef"]     = m_RawLiveRef;
-    j["liveIsBible"] = m_LiveIsBible;
-    nlohmann::json live = nullptr;
-    if (m_LiveIsBible && !m_RawLiveRef.empty() && !m_Bible.books.empty()) {
-        const auto rq = ProyecThor::Bible::ParseReference(m_Bible, m_RawLiveRef);
-        if (rq.looksLikeReference && rq.chapter >= 1 && rq.verse >= 1) {
-            live = { {"book", rq.bookCandidates.front()}, {"ch", rq.chapter},
-                     {"v", rq.verse}, {"ve", rq.verseEnd} };
-        }
-    }
-    j["live"] = live;
-    return RemoteDump(j);
-}
-
-std::string SlintApp::HandleBibleRemote(const std::string& action, const std::string& argsJson) {
-    const auto args = nlohmann::json::parse(argsJson, nullptr, false);
-    auto err = [](const std::string& m) { return RemoteDump({ {"error", m} }); };
-    const int nBooks = static_cast<int>(m_Bible.books.size());
-
-    // ── Lecturas: no cambian nada en la app ──
-    if (action == "state") return BibleRemoteStateJson();
-
-    if (action == "books") {
-        nlohmann::json arr = nlohmann::json::array();
-        for (int i = 0; i < nBooks; ++i) {
-            arr.push_back({ {"n", m_Bible.books[i].name},
-                            {"c", static_cast<int>(m_Bible.books[i].chapters.size())},
-                            {"nt", BibleCanonOf(m_Bible, i) >= 40} });
-        }
-        return RemoteDump({ {"version", m_CurrentBibleVersionIdx}, {"books", arr} });
-    }
-
-    if (action == "chapter") {
-        const int b = RemoteArgInt(args, "book", -1);
-        if (b < 0 || b >= nBooks) return err("Libro no válido");
-        const auto& book = m_Bible.books[b];
-        if (book.chapters.empty()) return err("Libro vacío");
-        const int ch = std::clamp(RemoteArgInt(args, "ch", 1), 1, static_cast<int>(book.chapters.size()));
-        nlohmann::json vs = nlohmann::json::array();
-        for (const auto& v : book.chapters[ch - 1].verses) vs.push_back({ {"n", v.number}, {"t", v.text} });
-        return RemoteDump({ {"book", b}, {"ch", ch}, {"name", book.name}, {"verses", vs} });
-    }
-
-    if (action == "search") {
-        if (m_Bible.books.empty()) return err("Biblia no cargada");
-        std::string q = RemoteArgStr(args, "q");
-        while (!q.empty() && q.front() == ' ') q.erase(q.begin());
-        while (!q.empty() && q.back() == ' ')  q.pop_back();
-        nlohmann::json items = nlohmann::json::array();
-        if (q.size() < 2) return RemoteDump({ {"kind", "ref"}, {"items", items} });
-
-        const auto rq = ProyecThor::Bible::ParseReference(m_Bible, q);
-        if (rq.looksLikeReference) {
-            for (int bi : rq.bookCandidates) {
-                if (items.size() >= 6) break;
-                const auto& book = m_Bible.books[bi];
-                const int chapCount = static_cast<int>(book.chapters.size());
-                if (rq.chapter < 1) {
-                    items.push_back({ {"type", 0}, {"book", bi}, {"label", book.name},
-                                      {"detail", std::to_string(chapCount) + (chapCount == 1 ? " capítulo" : " capítulos")} });
-                    continue;
-                }
-                if (rq.chapter > chapCount) continue;
-                const auto& chap = book.chapters[rq.chapter - 1];
-                if (rq.verse < 1) {
-                    items.push_back({ {"type", 1}, {"book", bi}, {"ch", rq.chapter},
-                                      {"label", BibleRefLabel(book, chap.number)},
-                                      {"detail", chap.verses.empty() ? std::string() : ShortenUtf8(chap.verses.front().text, 110)} });
-                    continue;
-                }
-                const int vi = FindVerseIdx(chap, rq.verse);
-                if (vi < 0) continue;
-                items.push_back({ {"type", 2}, {"book", bi}, {"ch", rq.chapter}, {"verse", rq.verse},
-                                  {"label", BibleRefLabel(book, chap.number, rq.verse, rq.verseEnd)},
-                                  {"detail", ShortenUtf8(chap.verses[vi].text, 160)} });
-            }
-            if (!items.empty()) return RemoteDump({ {"kind", "ref"}, {"items", items} });
-        }
-
-        int total = 0;
-        const auto hits = m_BibleWordIndex.Search(m_Bible, q, 60, total);
-        for (const auto& h : hits) {
-            const auto& book = m_Bible.books[h.book];
-            const auto& chap = book.chapters[h.chapter];
-            const int vnum = chap.verses[h.verse].number;
-            items.push_back({ {"book", h.book}, {"ch", h.chapter + 1}, {"verse", vnum},
-                              {"label", BibleRefLabel(book, chap.number, vnum)},
-                              {"before", h.before}, {"match", h.match}, {"after", h.after} });
-        }
-        return RemoteDump({ {"kind", "words"}, {"total", total}, {"items", items} });
-    }
-
-    // ── Acciones: llevan la app a la pestaña Biblia ──
-    if (action == "clear") {
-        ClearText();
-        return BibleRemoteStateJson();
-    }
-
-    if (action == "version") {
-        const int idx = RemoteArgInt(args, "idx", -1);
-        if (idx < 0 || idx >= static_cast<int>(m_BiblePaths.size())) return err("Versión no válida");
-        EnsureBibleTabForRemote();
-        if (idx != m_CurrentBibleVersionIdx || m_Bible.books.empty()) LoadSelectedBible(idx);
-        return BibleRemoteStateJson();
-    }
-
-    if (!EnsureBibleTabForRemote()) return err("No hay Biblias instaladas");
-
-    if (action == "open") return BibleRemoteStateJson();
-
-    if (action == "goto") {
-        const int b = RemoteArgInt(args, "book", m_CurrentBibleBookIdx);
-        if (b < 0 || b >= static_cast<int>(m_Bible.books.size())) return err("Libro no válido");
-        const int verse = RemoteArgInt(args, "verse", -1);
-        NavigateBibleTo(b, RemoteArgInt(args, "ch", 1), verse);
-        if (verse >= 1 && RemoteArgInt(args, "project", 0) != 0) {
-            ProjectSlide(m_Main->get_active_slide_index());
-        }
-        return BibleRemoteStateJson();
-    }
-
-    if (action == "chapter_step") {
-        const int dir = RemoteArgInt(args, "dir", 1) < 0 ? -1 : 1;
-        int b  = std::max(0, m_CurrentBibleBookIdx);
-        int ch = m_CurrentBibleChapter + dir;
-        if (ch < 1) {
-            if (b == 0) return BibleRemoteStateJson();
-            --b;
-            ch = static_cast<int>(m_Bible.books[b].chapters.size());
-        } else if (ch > static_cast<int>(m_Bible.books[b].chapters.size())) {
-            if (b + 1 >= static_cast<int>(m_Bible.books.size())) return BibleRemoteStateJson();
-            ++b;
-            ch = 1;
-        }
-        NavigateBibleTo(b, ch, -1);
-        return BibleRemoteStateJson();
-    }
-
-    if (action == "next" || action == "prev") {
-        const bool fwd = (action == "next");
-        int cur = m_Main->get_active_slide_index();
-        if (cur < 0) { UpdateBibleLiveIndex(); cur = m_Main->get_bible_live_slide_idx(); } // sigue desde lo que está en vivo
-        int rows = static_cast<int>(m_SlidesModel->row_count());
-        int target;
-        if (fwd) {
-            if (cur < 0) target = 0;
-            else if (cur + 1 < rows) target = cur + 1;
-            else {
-                // Fin del capítulo: pasa al siguiente (o al siguiente libro).
-                int b = m_CurrentBibleBookIdx, ch = m_CurrentBibleChapter + 1;
-                if (ch > static_cast<int>(m_Bible.books[b].chapters.size())) {
-                    if (b + 1 >= static_cast<int>(m_Bible.books.size())) return BibleRemoteStateJson();
-                    ++b; ch = 1;
-                }
-                NavigateBibleTo(b, ch, -1);
-                target = 0;
-            }
-        } else {
-            if (cur > 0) target = cur - 1;
-            else if (cur < 0) target = 0;
-            else {
-                // Inicio del capítulo: último versículo del anterior.
-                int b = m_CurrentBibleBookIdx, ch = m_CurrentBibleChapter - 1;
-                if (ch < 1) {
-                    if (b == 0) return BibleRemoteStateJson();
-                    --b; ch = static_cast<int>(m_Bible.books[b].chapters.size());
-                }
-                NavigateBibleTo(b, ch, -1);
-                target = static_cast<int>(m_SlidesModel->row_count()) - 1;
-            }
-        }
-        rows = static_cast<int>(m_SlidesModel->row_count());
-        if (target < 0 || target >= rows) return BibleRemoteStateJson();
-        m_Main->set_active_slide_index(target);
-        ProjectSlide(target);
-        return BibleRemoteStateJson();
-    }
-
-    if (action == "project") {
-        const int act = m_Main->get_active_slide_index();
-        if (act < 0) return err("Selecciona un versículo");
-        ProjectSlide(act);
-        return BibleRemoteStateJson();
-    }
-
-    if (action == "project_ref") {
-        const std::string q = RemoteArgStr(args, "q");
-        const auto rq = ProyecThor::Bible::ParseReference(m_Bible, q);
-        if (!rq.looksLikeReference) return err("No es una cita");
-        const int bookIdx = rq.bookCandidates.front();
-        const auto& book  = m_Bible.books[bookIdx];
-        if (rq.chapter < 1) { NavigateBibleTo(bookIdx, 1, -1); return BibleRemoteStateJson(); }
-        const int chap = std::clamp(rq.chapter, 1, static_cast<int>(book.chapters.size()));
-        if (!ProjectBibleQuery(bookIdx, rq)) NavigateBibleTo(bookIdx, chap, 1);
-        return BibleRemoteStateJson();
-    }
-
-    return err("Acción desconocida");
-}
-
 // ── Pósit de citas del sermón → cola de servicio ───────────────────────────
 void SlintApp::SyncBibleNoteToQueue() {
     if (m_Bible.books.empty()) return; // sin Biblia cargada no se toca la cola
@@ -8298,40 +8106,6 @@ void SlintApp::ActivateBibleRefQueueItem(const pcore::QueueItem& q) {
     }
     m_BibleNoteShown.insert(q.bibleRef);
     RefreshQueueModel();
-}
-
-void SlintApp::ToggleBibleRemote() {
-    // Start/Stop esperan al hilo HTTP (bind/join): van a un hilo acotado, no al de UI.
-    if (m_BibleRemoteBusy.exchange(true)) return;   // ya hay un arranque/parada en curso
-    if (m_BibleRemote.IsRunning()) {
-        m_Main->set_bible_remote_running(false);
-        m_Main->set_bible_remote_url("Inactivo");
-        m_Main->set_has_bible_remote_qr(false);
-        SpawnTracked([this]() {
-            m_BibleRemote.Stop();
-            m_BibleRemoteBusy.store(false, std::memory_order_release);
-        });
-        return;
-    }
-    m_Main->set_bible_remote_url("Iniciando...");
-    const std::string pin = m_MobileServer.GetPairingPin();
-    SpawnTracked([this, alive_ = m_AppAliveFlag, pin]() {
-        const bool ok = m_BibleRemote.Start(8091);
-        const std::string base = ok ? m_BibleRemote.GetBaseURL() : std::string();
-        slint::invoke_from_event_loop([this, alive_, ok, base, pin]() {
-            if (!alive_->load(std::memory_order_acquire)) return;
-            m_BibleRemoteBusy.store(false, std::memory_order_release);
-            if (!ok) {
-                m_Main->set_bible_remote_url("Error: no se pudo abrir el puerto 8091 (¿ocupado?)");
-                return;
-            }
-            const std::string url = base + "/?pin=" + pin;
-            m_Main->set_bible_remote_running(true);
-            m_Main->set_bible_remote_url(slint::SharedString(url));
-            m_Main->set_bible_remote_qr_image(GenerateQrImage(url));
-            m_Main->set_has_bible_remote_qr(true);
-        });
-    });
 }
 
 void SlintApp::OpenBibleVerseEditor(int slideIdx) {
@@ -8452,6 +8226,7 @@ void SlintApp::AddCurrentVerseToFavorites() {
 void SlintApp::ProjectSelectedMedia() {
     if (OutputLockBlocks()) return;
     if (!m_HasSelectedPreviewEntry) return;
+    EnsureAudienceOutput();
     m_WebLiveActive = false;
     m_Main->set_web_live_active(false);
     const auto& entry = m_SelectedPreviewEntry;
@@ -8600,6 +8375,7 @@ void SlintApp::PlayVideoQueueIndex(int idx) {
     const int g = VideoGlobal(idx);
     const pcore::QueueItem* queued = m_ServiceQueue.At(g);
     if (!queued) return;
+    EnsureAudienceOutput();
     m_VideoQueuePlaying    = true;
     RequestFastTick();
     m_ServiceQueue.SetCurrent(g);
@@ -9957,6 +9733,7 @@ void SlintApp::RefreshBgDock() {
 void SlintApp::SelectDockBackground(int index) {
     if (OutputLockBlocks()) return;
     if (index < 0 || index >= static_cast<int>(m_BgDockEntries.size())) return;
+    EnsureAudienceOutput();
     m_WebLiveActive = false;
     m_Main->set_web_live_active(false);
     const auto& entry = m_BgDockEntries[index];
@@ -10908,41 +10685,18 @@ void SlintApp::WireLanServerProviders(ProyecThor::Core::NetworkStreamServer& srv
     // Keep Chat LAN strictly separate (port 8082)
     srv.SetChatStore(nullptr);
 
-    srv.SetSnapshotProvider([this]() -> ProyecThor::Core::StreamSnapshot {
-        ProyecThor::Core::StreamSnapshot s;
+    srv.SetSnapshotProvider([this](int room) -> ProyecThor::Core::StreamSnapshot {
         std::lock_guard<std::mutex> lk(m_LiveSnapMutex);
-        bool hasFrame = m_LanHasFrame.load();
-        s.currentText        = m_SnapText;
-        s.showText           = !m_SnapText.empty();
-        s.textSize           = m_SnapTextSize;
-        s.textAlignment      = m_SnapTextAlign;
-        s.vAlignment         = m_SnapTextValign;
-        s.autoScale          = false;
-        s.fontFamily         = m_SnapFontFamily;
-        s.fontWeight         = m_SnapFontWeight;
-        s.textShadow         = m_SnapTextShadow;
-        s.textOutline        = m_SnapTextOutline;
-        s.textGlow           = m_SnapTextGlow;
-        s.textNeon           = m_SnapTextNeon;
-        s.text3d             = m_SnapText3d;
-        s.textUnderline      = m_SnapTextUnderline;
-        s.textBoxBg          = m_SnapTextBoxBg;
-        s.refW               = 1920;
-        s.refH               = 1080;
-        for (int i = 0; i < 4; ++i) s.textColor[i] = m_SnapTextColor[i];
-        for (int i = 0; i < 3; ++i) s.bgColor[i]   = m_SnapBgColor[i];
-        for (int i = 0; i < 4; ++i) s.margins[i]   = m_SnapMargins[i];
-        s.isBgVideo          = m_HasVideoBg;
-        s.hasFrame           = hasFrame;
-        s.showPngOverlay     = !m_SnapOverlayPngPath.empty();
-        s.overlayVersion     = m_LanOverlayVersion;
-        s.overlay            = m_SnapOverlay;
-        s.isProjecting       = m_SnapProjecting || !m_SnapText.empty() || hasFrame || s.overlay.active || s.showPngOverlay;
-        s.transitionTrigger  = m_SnapTransTrigger;
-        s.transitionType     = m_SnapTransType;
-        s.transitionDuration = m_SnapTransDur;
-        s.version            = m_StreamVersion;
-        s.fontVersion        = m_LanFontVersion;
+        ProyecThor::Core::StreamSnapshot s;
+        const auto it = m_LanFeeds.find(room);
+        if (it != m_LanFeeds.end()) {
+            s = it->second.snap;
+            // El vídeo lo decodifica un solo reproductor: lo reciben las páginas cuya pantalla tiene vídeo.
+            s.hasFrame  = m_LanHasFrame.load() && (room == 0 || it->second.bgIsVideo);
+            s.isBgVideo = m_HasVideoBg;
+            s.isProjecting = s.isProjecting || s.hasFrame;
+        }
+        s.version = m_StreamVersion;
         return s;
     });
 
@@ -10951,23 +10705,49 @@ void SlintApp::WireLanServerProviders(ProyecThor::Core::NetworkStreamServer& srv
         return m_LanLatestJpeg;
     });
 
-    srv.SetFontPathProvider([this]() -> std::string {
+    srv.SetFontPathProvider([this](int room) -> std::string {
         std::lock_guard<std::mutex> lk(m_LiveSnapMutex);
-        return m_LanFontCachePath;
+        const auto it = m_LanFeeds.find(room);
+        return it == m_LanFeeds.end() ? std::string() : it->second.fontPath;
     });
 
-    srv.SetOverlayPathProvider([this]() -> std::string {
+    // Se resuelven aquí (hilo de UI): el proveedor corre en el hilo del servidor.
+    const std::string sysRegular = ResolveFontFilePath(m_DefaultSansFont, 400);
+    const std::string sysBold    = ResolveFontFilePath(m_DefaultSansFont, 800);
+    srv.SetAssetPathProvider([this, sysRegular, sysBold](int room, int i) -> std::string {
         std::lock_guard<std::mutex> lk(m_LiveSnapMutex);
-        return m_SnapOverlayPngPath;
+        if (i == -1) return sysRegular;
+        if (i == -2) return sysBold;
+        const auto it = m_LanFeeds.find(room);
+        if (it == m_LanFeeds.end() || i < 0 || i >= static_cast<int>(it->second.assets.size())) return std::string();
+        return it->second.assets[static_cast<size_t>(i)];
+    });
+
+    srv.SetExactProvider([this](int room) -> std::vector<uint8_t> {
+        std::lock_guard<std::mutex> lk(m_LiveSnapMutex);
+        const auto it = m_LanFeeds.find(room);
+        return it == m_LanFeeds.end() ? std::vector<uint8_t>() : it->second.exactPng;
+    });
+
+    srv.SetOverlayPathProvider([this](int room) -> std::string {
+        std::lock_guard<std::mutex> lk(m_LiveSnapMutex);
+        const auto it = m_LanFeeds.find(room);
+        return it == m_LanFeeds.end() ? std::string() : it->second.pngPath;
     });
 }
 
 void SlintApp::UpdateLanFrameCapture() {
     if (!IsLanRunning() || m_LanConfig.transparentMode || !m_LanConfig.sendBackground) return;
     if (!m_HasVideoBg) return;
-    if (m_Screens.size() > 1 && !m_Screens[1].bgIsVideo) return;
+    bool videoWanted = m_Screens.size() <= 1 || m_Screens[1].bgIsVideo;
+    for (const auto& [id, dest] : m_RoomDest) {
+        const int idx = m_Registry.indexOf(id);
+        if (dest < 0 && idx >= 0 && idx < static_cast<int>(m_Screens.size())) videoWanted = videoWanted || m_Screens[idx].bgIsVideo;
+    }
+    if (!videoWanted) return;
     // Sin clientes viendo /stream o /frame no tiene sentido escalar + JPEG.
-    if (!m_LanServer->HasRecentFrameDemand()) return;
+    // El primer fotograma se captura siempre: la página solo pide /frame cuando el estado dice que hay uno.
+    if (m_LanHasFrame.load() && !m_LanServer->HasRecentFrameDemand()) return;
 
     int fps = 30;
     if (m_LanConfig.videoMode == ProyecThor::Core::StreamConfig::VideoMode::LowLatency) {
@@ -11307,46 +11087,54 @@ void SlintApp::ToggleChatServer() {
     }
 }
 
-void SlintApp::ToggleMobileServer() {
-    if (m_MobileServer.IsRunning()) {
-        m_MobileServer.Stop();
-        m_Main->set_mobile_running(false);
-        m_Main->set_mobile_url("Inactivo — pulsa Iniciar para conectar tu celular");
-        m_Main->set_has_mobile_qr(false);
-    } else {
-        if (m_MobileServer.Start(8090)) {
-            std::string url = m_MobileServer.GetBaseURL() + "/?pin=" + m_MobileServer.GetPairingPin();
-            m_Main->set_mobile_running(true);
-            m_Main->set_mobile_url(slint::SharedString(url));
-            m_Main->set_mobile_qr_image(GenerateQrImage(url));
-            m_Main->set_has_mobile_qr(true);
-        } else {
-            // Puerto ocupado u otro fallo de bind: no se marca activo y se muestra el motivo.
-            std::string why = m_MobileServer.GetLastError();
-            if (why.empty()) why = "No se pudo iniciar el servidor móvil en el puerto 8090 (¿puerto ocupado?).";
-            m_Main->set_mobile_running(false);
-            m_Main->set_has_mobile_qr(false);
-            m_Main->set_mobile_url(slint::SharedString("Error: " + why));
-            ShowToast(why, 3, 5000);
+// El servidor del celular está siempre activo: no hay nada que configurar.
+void SlintApp::StartMobileServer() {
+    m_MobileServer.SetCallbacks({
+        [this](std::string pin, std::string device, int seconds) {
+            slint::invoke_from_event_loop([this, alive = m_AppAliveFlag, pin, device, seconds]() {
+                if (!alive->load(std::memory_order_acquire)) return;
+                m_Main->set_pair_pin(slint::SharedString(pin.substr(0, 3) + " " + pin.substr(3)));
+                m_Main->set_pair_device(slint::SharedString(device));
+                m_Main->set_pair_visible(true);
+                m_PairTimer.start(slint::TimerMode::SingleShot, std::chrono::seconds(seconds),
+                                  [this]() { m_Main->set_pair_visible(false); });
+            });
+        },
+        [this](bool paired, std::string device) {
+            slint::invoke_from_event_loop([this, alive = m_AppAliveFlag, paired, device]() {
+                if (!alive->load(std::memory_order_acquire)) return;
+                m_PairTimer.stop();
+                m_Main->set_pair_visible(false);
+                if (paired) {
+                    SavePersistedState();
+                    ShowToast(device + " conectado", 1);
+                } else {
+                    ShowToast("Emparejamiento cancelado: PIN incorrecto demasiadas veces", 2);
+                }
+            });
+        },
+        // Hilo HTTP: delega en el hilo de UI y espera la respuesta.
+        [this](std::string method, std::string route, ApiParams params) -> ApiReply {
+            auto promise = std::make_shared<std::promise<ApiReply>>();
+            auto future = promise->get_future();
+            slint::invoke_from_event_loop([this, alive = m_AppAliveFlag, promise, method, route, params]() {
+                if (!alive->load(std::memory_order_acquire)) return;
+                try {
+                    promise->set_value(HandleMobileApi(method, route, params));
+                } catch (const std::exception&) {
+                    promise->set_value({500, "{\"error\":\"Error en el PC\"}"});
+                }
+            });
+            // Se abandona si el servidor se está cerrando (el hilo de UI ya no atiende).
+            for (int i = 0; i < 100 && m_MobileServer.IsRunning(); ++i) {
+                if (future.wait_for(std::chrono::milliseconds(100)) == std::future_status::ready) {
+                    try { return future.get(); } catch (const std::future_error&) { break; }
+                }
+            }
+            return {503, "{\"error\":\"El PC no respondió\"}"};
         }
-    }
-}
-
-void SlintApp::RegenerateMobilePin() {
-    std::string pin = GenerateRandomPin6();
-    m_MobileServer.SetPairingPin(pin);
-    m_Main->set_mobile_pin(slint::SharedString(pin));
-    if (m_MobileServer.IsRunning()) {
-        std::string url = m_MobileServer.GetBaseURL() + "/?pin=" + pin;
-        m_Main->set_mobile_url(slint::SharedString(url));
-        m_Main->set_mobile_qr_image(GenerateQrImage(url));
-    }
-    if (m_BibleRemote.IsRunning()) {
-        std::string url = m_BibleRemote.GetBaseURL() + "/?pin=" + pin;
-        m_Main->set_bible_remote_url(slint::SharedString(url));
-        m_Main->set_bible_remote_qr_image(GenerateQrImage(url));
-    }
-    SavePersistedState();
+    });
+    if (!m_MobileServer.Start(8090)) ShowToast(m_MobileServer.GetLastError(), 3, 5000);
 }
 
 void SlintApp::RefreshChatLog() {
@@ -11385,12 +11173,6 @@ void SlintApp::SendOscCommand(const std::string& host, const std::string& portSt
     }
 }
 
-std::string SlintApp::GenerateRandomPin6() {
-    std::random_device rd;
-    std::mt19937 gen(rd());
-    std::uniform_int_distribution<int> dist(100000, 999999);
-    return std::to_string(dist(gen));
-}
 
 // ── Music Player (Tab 9 - independent audio) ─────────────────────────────────
 std::vector<SlintApp::MediaEntry> SlintApp::CollectMusicEntries(const std::vector<std::string>& customDirs) {
@@ -13445,15 +13227,18 @@ void SlintApp::RefreshAllLibraryViewsAfterMutation(int kind, const std::string& 
 
 // ── Changelog, Debug & Wi-Fi Firewall Diagnostics ────────────────────────────
 void SlintApp::LoadChangelogText() {
-    std::ostringstream oss;
+    std::vector<NoteLine> lines;
     const auto& reg = ProyecThor::UI::GetPatchNotesRegistry();
     const bool en = (m_UiLanguage == "en");
     for (size_t i = 0; i < std::min<size_t>(5, reg.size()); ++i) {
         const bool hasEn = en && reg[i].summaryEn[0] != '\0';
-        oss << "=== " << (hasEn ? reg[i].modalBadgeEn : reg[i].modalBadge) << " ===\n"
-            << (hasEn ? reg[i].summaryEn : reg[i].summary) << "\n\n";
+        NoteLine title;
+        title.kind = 0;
+        title.text = slint::SharedString(hasEn ? reg[i].modalBadgeEn : reg[i].modalBadge);
+        lines.push_back(title);
+        AppendNoteLines(hasEn ? reg[i].summaryEn : reg[i].summary, lines);
     }
-    m_Main->set_changelog_text(slint::SharedString(oss.str()));
+    m_Main->set_changelog_lines(std::make_shared<slint::VectorModel<NoteLine>>(std::move(lines)));
 }
 
 void SlintApp::AppendDebugLog(const std::string& msg) {
@@ -13762,9 +13547,8 @@ void SlintApp::OpenFirewallPortsAsync() {
 
 // ── Multi-Screen / Multi-Room Matrix & Photoshop-Style Real Active Layers ────
 void SlintApp::InitMultiScreens() {
-    // Registro nuevo: Público(0), LAN(1), Stage(2, letra 40) + la sala por defecto "Sala 2 / Lobby".
+    // Registro nuevo: Público(0), LAN(1), Stage(2, letra 40). Las salas las crea el usuario.
     m_Registry = proyecthor::core::ScreenRegistry();
-    m_Registry.createRoom("Sala 2 / Lobby");
     m_Registry.setTargetAll();
     m_Registry.inspect(proyecthor::core::toInt(proyecthor::core::ScreenId::Public));
     m_Screens.clear();
@@ -13869,6 +13653,7 @@ void SlintApp::ResolveSelectedMonitors() {
     m_Main->set_stage_monitor_idx(m_StageMonitorIdx);
     m_Main->set_projection_monitor_auto(!m_ProjectionMonitorUserChosen);
     m_Main->set_stage_monitor_auto(!m_StageMonitorUserChosen);
+    RefreshPanelScreens();
 }
 
 bool SlintApp::PositionProjectorOnSelectedMonitor(bool wantFullscreen) {
@@ -14015,33 +13800,45 @@ void SlintApp::SyncClockOverlay() {
         m_Main->set_preview_clock_text(slint::SharedString(clk));
         m_Main->set_preview_show_clock(insp.hasCustomOverlay && insp.customOverlay.showClock);
     }
+    SyncRoomWindows();
     SyncLanFromScreenState();
 }
 
 void SlintApp::SyncLanFromScreenState() {
     if (m_Screens.size() <= 1) return;
-    const auto& lan = m_Screens[1];
+    UpdateLanFeed(0, m_Screens[1]);
+    RenderExactFrame(0, m_Screens[1]);
+    for (const auto& [id, dest] : m_RoomDest) {
+        const int idx = m_Registry.indexOf(id);
+        if (dest < 0 && idx >= 0 && idx < static_cast<int>(m_Screens.size())) {
+            UpdateLanFeed(id, m_Screens[idx]);
+            RenderExactFrame(id, m_Screens[idx]);
+        }
+    }
+    std::lock_guard<std::mutex> lk(m_LiveSnapMutex);
+    ++m_StreamVersion;
+}
+
+void SlintApp::UpdateLanFeed(int key, const ScreenOutputState& lan) {
 
     std::string composedText;
     if (!lan.displayText.empty()) {
         composedText = lan.displayText;
-    }
-    if (!lan.alertText.empty()) {
-        if (!composedText.empty()) composedText += "\n";
-        composedText += lan.alertText;
     }
 
     static const int kFontWeights[] = { 400, 700, 900 };
     const auto& st = StyleOf(lan);
     std::string resolvedFont = ResolveStyleFontName(st, false);
     if (resolvedFont.empty()) resolvedFont = "Predeterminada";
-    std::string fontPath = ResolveFontFilePath(resolvedFont);
-
-    float posX = std::clamp(st.lyricsPosX, 0.05f, 0.95f);
-    float posY = std::clamp(st.lyricsPosY, 0.05f, 0.95f);
-    float w    = std::clamp(st.lyricsWidth, 0.15f, 1.0f);
+                float w    = std::clamp(st.lyricsWidth, 0.15f, 1.0f);
     float h    = std::clamp(st.lyricsHeight, 0.08f, 1.0f);
     int   wt   = kFontWeights[std::clamp(st.fontWtIdx, 0, 2)];
+    const std::string fontPath = ResolveFontFilePath(resolvedFont, wt);
+    // Misma colocación que la salida: la caja se centra en (posX, posY) sin salirse de la pantalla.
+    const float left = std::clamp(st.lyricsPosX - w * 0.5f, 0.0f, 1.0f - w);
+    const float top  = std::clamp(st.lyricsPosY - h * 0.5f, 0.0f, 1.0f - h);
+    const std::string refText = (st.indexEnabled && lan.isBible) ? lan.displayRef : std::string();
+    const std::string alert = lan.alertText;
 
     ProyecThor::Core::OverlaySnapshot ovSnap;
     ovSnap.active = lan.hasCustomOverlay;
@@ -14072,51 +13869,186 @@ void SlintApp::SyncLanFromScreenState() {
     }
     std::string nextPngPath = lan.hasOverlayImage ? lan.overlayPath : "";
 
+    // Lo demás que dibuja la salida: fondo y filtros, overlay de lienzo y aviso.
+    auto css = [](int r, int g, int b) { return "rgb(" + std::to_string(r) + "," + std::to_string(g) + "," + std::to_string(b) + ")"; };
+    nlohmann::json look = nlohmann::json::object();
+    const auto bg = lan.bgSolidColor;
+    look["bg"]       = css(bg.red(), bg.green(), bg.blue());
+    look["bgFit"]    = m_BgScaleMode;
+    look["vignette"] = m_Projector->get_vignette_enabled();
+    if (lan.bgIsStatic) {   // en vídeo los filtros ya vienen aplicados por libmpv
+        static const char* kTint[] = { "", "rgba(249,115,22,0.157)", "rgba(2,132,199,0.169)", "rgba(9,9,11,0.47)",
+                                       "rgba(146,64,14,0.267)", "rgba(0,0,0,0.22)" };
+        look["tint"] = kTint[std::clamp(m_Projector->get_shader_preset(), 0, 5)];
+        const float br = m_Projector->get_shader_brightness();
+        if (br < -1.0f) look["dim"]   = std::clamp(-br / 65.0f, 0.0f, 0.78f);
+        if (br > 1.0f)  look["light"] = std::clamp(br / 95.0f, 0.0f, 0.55f);
+    }
+    std::vector<std::string> assets;
+    if (lan.hasCustomOverlay) {
+        nlohmann::json els = nlohmann::json::array();
+        for (const auto& e : lan.customOverlay.elements) {
+            std::string text = e.text;
+            if (e.type == 2) {
+                CustomOverlayConfig tmp;
+                tmp.showClock = true;          tmp.clockMode  = e.clockMode;
+                tmp.timeFormat = e.timeFormat; tmp.initialSec = e.initialSec;
+                tmp.currentSec = e.currentSec;
+                text = FormatOverlayClockText(tmp);
+            }
+            nlohmann::json el = { {"type", e.type}, {"x", e.x}, {"y", e.y}, {"w", e.w}, {"h", e.h}, {"text", text},
+                                  {"size", e.fontSize}, {"color", css(e.textR, e.textG, e.textB)}, {"align", std::clamp(e.align, 0, 2)},
+                                  {"bold", e.bold}, {"opacity", e.opacity}, {"fit", e.imageFit} };
+            if (e.type == 1) {
+                if (e.imagePath.empty()) continue;
+                el["src"] = "/asset?i=" + std::to_string(assets.size()) + "&room=" + std::to_string(key) + "&h=" + std::to_string(std::hash<std::string>{}(e.imagePath));
+                assets.push_back(e.imagePath);
+            }
+            els.push_back(std::move(el));
+        }
+        look["canvas"] = std::move(els);
+    }
+    // La LAN principal manda su fondo fijo como fotograma; cada sala lo pide como archivo propio.
+    if (key != 0 && lan.hasBgImage && lan.bgIsStatic && !lan.bgPath.empty()) {
+        look["bgImage"] = "/asset?i=" + std::to_string(assets.size()) + "&room=" + std::to_string(key) + "&h="
+                        + std::to_string(std::hash<std::string>{}(lan.bgPath));
+        assets.push_back(lan.bgPath);
+    }
+    if (!lan.alertText.empty()) {
+        static const char* kBg[]     = { "rgba(13,13,16,0.94)", "rgba(127,29,29,0.94)", "rgba(120,53,15,0.94)", "rgba(30,58,138,0.94)" };
+        static const char* kAccent[] = { "#f4f4f5", "#ef4444", "#f59e0b", "#38bdf8" };
+        const int theme = std::clamp(m_Main->get_alert_theme(), 0, 3);
+        look["alert"] = { {"text", lan.alertText}, {"mode", m_Main->get_alert_anim_mode()},
+                          {"top", m_Main->get_alert_position() == 1}, {"bg", kBg[theme]}, {"accent", kAccent[theme]} };
+    }
+
+    std::lock_guard<std::mutex> lk(m_LiveSnapMutex);
+    LanFeed& feed = m_LanFeeds[key];
+    ProyecThor::Core::StreamSnapshot& x = feed.snap;
+    if (x.currentText != composedText || x.refText != refText) ++x.transitionTrigger;
+    if (feed.fontName != resolvedFont || feed.fontPath != fontPath) {
+        feed.fontName = resolvedFont;
+        feed.fontPath = fontPath;
+        ++x.fontVersion;
+    }
+    if (feed.pngPath != nextPngPath) {
+        feed.pngPath = nextPngPath;
+        ++x.overlayVersion;
+    }
+    feed.assets    = std::move(assets);
+    feed.bgIsVideo = lan.bgIsVideo;
+
+    x.overlay        = std::move(ovSnap);
+    x.currentText    = composedText;
+    x.showText       = !composedText.empty();
+    x.showPngOverlay = !nextPngPath.empty();
+    x.autoScale      = false;
+    x.refW           = 1920;
+    x.refH           = 1080;
+    x.textSize       = st.textSize;
+    x.textAlignment  = st.textAlign;
+    x.vAlignment     = st.textValign;
+    x.textColor[0]   = st.colorR / 255.0f;
+    x.textColor[1]   = st.colorG / 255.0f;
+    x.textColor[2]   = st.colorB / 255.0f;
+    x.textColor[3]   = 1.0f;
+    x.margins[0]     = left * 1920.0f;
+    x.margins[1]     = top * 1080.0f;
+    x.margins[2]     = (1.0f - left - w) * 1920.0f;
+    x.margins[3]     = (1.0f - top - h) * 1080.0f;
+    x.refText        = refText;
+    x.refBox[0]      = st.indexPosX;  x.refBox[1] = st.indexPosY;
+    x.refBox[2]      = st.indexWidth; x.refBox[3] = st.indexHeight;
+    x.refSize        = st.indexSize;
+    x.refAlign       = st.indexAlign;
+    x.refColor[0]    = st.indexColorR / 255.0f;
+    x.refColor[1]    = st.indexColorG / 255.0f;
+    x.refColor[2]    = st.indexColorB / 255.0f;
+    x.refShadow      = st.indexShadow;
+    x.refBoxBg       = st.indexBoxBg;
+    x.textFitMode    = st.textFitMode;
+    x.lookJson       = look.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+    x.fontFamily     = resolvedFont;
+    x.fontWeight     = wt;
+    x.textShadow     = st.shadow;
+    x.textOutline    = st.outline;
+    x.textGlow       = st.glow;
+    x.textNeon       = st.neon;
+    x.text3d         = st.text3d;
+    x.textUnderline  = st.underline;
+    x.textBoxBg      = st.boxBg;
+    x.transitionType     = m_Main->get_transition_type();
+    x.transitionDuration = m_Main->get_transition_duration_ms() / 1000.0f;
+    x.bgColor[0]     = lan.bgSolidRgb[0];
+    x.bgColor[1]     = lan.bgSolidRgb[1];
+    x.bgColor[2]     = lan.bgSolidRgb[2];
+    x.isProjecting   = !composedText.empty() || !alert.empty() || lan.hasBgImage || lan.bgIsVideo
+                     || lan.hasCustomOverlay || lan.hasOverlayImage;
+}
+
+// Imagen idéntica a la salida para una página de red: la dibuja la misma escena que Público en una
+// ventana oculta y solo cuando cambia el contenido. Con algo en movimiento (vídeo, reloj, aviso animado)
+// o capas desactivadas en la red, la página sigue dibujando ella misma.
+void SlintApp::RenderExactFrame(int key, const ScreenOutputState& screen) {
+    if (!IsLanRunning()) return;
+    const bool clock = screen.hasCustomOverlay
+        && (screen.customOverlay.elements.empty()
+                ? screen.customOverlay.showClock
+                : std::any_of(screen.customOverlay.elements.begin(), screen.customOverlay.elements.end(),
+                              [](const OverlayElement& e) { return e.type == 2; }));
+    const int alertMode = m_Main->get_alert_anim_mode();
+    const bool still = !screen.bgIsVideo && !clock && (screen.alertText.empty() || alertMode == 0 || alertMode == 2)
+        && !m_LanConfig.transparentMode && m_LanConfig.sendBackground && m_LanConfig.sendText && m_LanConfig.sendOverlay;
+
+    std::string content;
+    uint64_t gen = 0;
     {
         std::lock_guard<std::mutex> lk(m_LiveSnapMutex);
-        if (m_SnapText != composedText || m_SnapRef != lan.displayRef) {
-            ++m_SnapTransTrigger;
+        LanFeed& feed = m_LanFeeds[key];
+        if (still) {
+            ProyecThor::Core::StreamSnapshot probe = feed.snap;
+            probe.version = 0;
+            probe.exactVersion = 0;
+            content = m_LanServer->SnapshotToJSON(probe) + screen.bgPath + "|" + feed.pngPath + "|"
+                    + std::to_string(m_BgScaleMode) + std::to_string(screen.hasBgImage);
         }
-        if (m_LanFontCacheName != resolvedFont || m_LanFontCachePath != fontPath) {
-            m_LanFontCacheName = resolvedFont;
-            m_LanFontCachePath = fontPath;
-            ++m_LanFontVersion;
-        }
-        if (m_SnapOverlayPngPath != nextPngPath) {
-            m_SnapOverlayPngPath = nextPngPath;
-            ++m_LanOverlayVersion;
-        }
-        m_SnapOverlay       = std::move(ovSnap);
-        m_SnapText          = composedText;
-        m_SnapRef           = lan.displayRef;
-        m_SnapTextSize      = st.textSize;
-        m_SnapTextAlign     = st.textAlign;
-        m_SnapTextValign    = st.textValign;
-        m_SnapTextColor[0]  = st.colorR / 255.0f;
-        m_SnapTextColor[1]  = st.colorG / 255.0f;
-        m_SnapTextColor[2]  = st.colorB / 255.0f;
-        m_SnapTextColor[3]  = 1.0f;
-        m_SnapMargins[0]    = std::max(0.0f, (posX - w * 0.5f) * 1920.0f);
-        m_SnapMargins[1]    = std::max(0.0f, (posY - h * 0.5f) * 1080.0f);
-        m_SnapMargins[2]    = std::max(0.0f, (1.0f - (posX + w * 0.5f)) * 1920.0f);
-        m_SnapMargins[3]    = std::max(0.0f, (1.0f - (posY + h * 0.5f)) * 1080.0f);
-        m_SnapFontFamily    = resolvedFont;
-        m_SnapFontWeight    = wt;
-        m_SnapTextShadow    = st.shadow;
-        m_SnapTextOutline   = st.outline;
-        m_SnapTextGlow      = st.glow;
-        m_SnapTextNeon      = st.neon;
-        m_SnapText3d        = st.text3d;
-        m_SnapTextUnderline = st.underline;
-        m_SnapTextBoxBg     = st.boxBg;
-        m_SnapTransType     = m_Main->get_transition_type();
-        m_SnapTransDur      = m_Main->get_transition_duration_ms() / 1000.0f;
-        m_SnapBgColor[0]    = lan.bgSolidRgb[0];
-        m_SnapBgColor[1]    = lan.bgSolidRgb[1];
-        m_SnapBgColor[2]    = lan.bgSolidRgb[2];
-        m_SnapProjecting    = !composedText.empty() || lan.hasBgImage || lan.bgIsVideo || lan.hasCustomOverlay || lan.hasOverlayImage;
-        ++m_StreamVersion;
+        if (content == feed.exactKey) return;
+        feed.exactKey = content;
+        feed.exactPng.clear();
+        feed.snap.exactVersion = 0;
+        gen = feed.exactGen = ++m_ExactCounter;
     }
+    if (!still) return;
+
+    if (!m_ExactWindow) {
+        m_ExactWindow  = ProjectorWindow::create();
+        m_ExactOvModel = std::make_shared<slint::VectorModel<OverlayElementItem>>();
+        (*m_ExactWindow)->global<OutputFont>().set_family(slint::SharedString(m_DefaultSansFont));
+        (*m_ExactWindow)->window().set_size(slint::LogicalSize(slint::Size<float>{ 1920.0f, 1080.0f }));
+    }
+    ProjectorWindow& win = **m_ExactWindow;
+    ApplyScreenToProjector(screen, win, m_ExactOvModel);
+    CopyOutputSettings(win);
+    const auto pixels = win.window().take_snapshot();
+    if (!pixels) return;   // sin captura disponible: la página dibuja ella misma, como antes
+
+    const int w = static_cast<int>(pixels->width());
+    const int h = static_cast<int>(pixels->height());
+    std::vector<uint8_t> rgb(static_cast<size_t>(w) * static_cast<size_t>(h) * 3);
+    size_t o = 0;
+    for (const auto* p = pixels->begin(); p != pixels->end(); ++p) {
+        rgb[o++] = p->r;
+        rgb[o++] = p->g;
+        rgb[o++] = p->b;
+    }
+    m_ExactEncoder.Submit(key, std::move(rgb), w, h, [this, key, gen](std::vector<uint8_t> png) {
+        std::lock_guard<std::mutex> lk(m_LiveSnapMutex);
+        const auto it = m_LanFeeds.find(key);
+        if (it == m_LanFeeds.end() || it->second.exactGen != gen || png.empty()) return;   // ya cambió
+        it->second.exactPng = std::move(png);
+        it->second.snap.exactVersion = gen;
+        ++m_StreamVersion;
+    });
 }
 
 void SlintApp::SyncLanStyleProperties() {
@@ -14189,7 +14121,7 @@ void SlintApp::SyncInspectedScreenToPreview() {
     static const int kFontWeights[] = { 400, 700, 900 };
 
     std::string shortName = (idx == 0) ? "Público"
-                          : (idx == 1) ? "LAN (8080)"
+                          : (idx == 1) ? "LAN"
                           : (idx == 2) ? "Stage"
                           : ScreenLogic(sc).name;
     m_Main->set_inspected_screen_name(slint::SharedString(shortName));
@@ -14277,52 +14209,79 @@ void SlintApp::SyncInspectedScreenToPreview() {
     m_Main->set_active_public_alert(slint::SharedString(sc.alertText));
 }
 
+void SlintApp::ApplyScreenToProjector(const ScreenOutputState& pub, ProjectorWindow& proj,
+                                      std::shared_ptr<slint::VectorModel<OverlayElementItem>>& ovModel) {
+    ApplyStyleToProjector(StyleOf(pub), proj);
+    proj.set_live_is_bible(pub.isBible);
+    proj.set_live_text(slint::SharedString(pub.displayText));
+    proj.set_live_ref(slint::SharedString(pub.displayRef));
+    proj.set_bg_solid_color(pub.bgSolidColor);
+    proj.set_bg_is_static_image(pub.bgIsStatic);
+    proj.set_has_bg_image(pub.hasBgImage);
+    if (pub.hasBgImage) {
+        proj.set_bg_image(pub.bgImage);
+    }
+    proj.set_has_overlay_image(pub.hasOverlayImage);
+    if (pub.hasOverlayImage) {
+        proj.set_overlay_image(pub.overlayImage);
+    }
+    proj.set_overlay_above_text(pub.overlayAboveText);
+    const auto& cov = pub.customOverlay;
+    // Overlay compositor (canvas): si el overlay público tiene elementos, se proyectan.
+    FillOvElementModel(ovModel, cov);
+    proj.set_overlay_canvas_elements(ovModel);
+    proj.set_show_custom_overlay(pub.hasCustomOverlay);
+    proj.set_ov_show_clock(cov.showClock);
+    proj.set_ov_clock_text(slint::SharedString(FormatOverlayClockText(cov)));
+    proj.set_ov_title(slint::SharedString(cov.titleText));
+    proj.set_ov_sub(slint::SharedString(cov.subText));
+    proj.set_ov_text_color(slint::Color::from_rgb_uint8(cov.textR, cov.textG, cov.textB));
+    proj.set_ov_bg_color(slint::Color::from_rgb_uint8(cov.bgR, cov.bgG, cov.bgB));
+    proj.set_ov_bg_opacity(cov.bgOpacity);
+    proj.set_ov_show_border(cov.showBorder);
+    proj.set_ov_border_color(slint::Color::from_rgb_uint8(cov.borderR, cov.borderG, cov.borderB));
+    proj.set_ov_font_size(cov.fontSize);
+    proj.set_ov_radius(cov.borderRadius);
+    proj.set_ov_box_padding(cov.boxPadding);
+    proj.set_ov_min_width(cov.minBoxWidth);
+    proj.set_ov_pos_preset(cov.posPreset);
+    proj.set_ov_pos_x(cov.posX);
+    proj.set_ov_pos_y(cov.posY);
+    proj.set_alert_text(slint::SharedString(pub.alertText));
+}
+
+void SlintApp::RefreshMonitorMirror() {
+    if (m_Screens.empty() || !m_Main->get_live_preview_needed()) return;
+    UpdateLiveOutputGeometry();
+    const int idx = std::clamp(InspectedScreenIdx(), 0, static_cast<int>(m_Screens.size()) - 1);
+    if (idx == 0) {
+        MirrorOutputScene(*m_Projector);
+    } else if (idx == 2) {
+        MirrorStageScene(*m_Stage);
+    } else {
+        // LAN y salas no tienen ventana: se componen en una ventana oculta con el mismo código.
+        if (!m_Shadow) {
+            m_Shadow = ProjectorWindow::create();
+            (*m_Shadow)->global<OutputFont>().set_family(slint::SharedString(m_DefaultSansFont));
+        }
+        ProjectorWindow& sh = **m_Shadow;
+        ApplyScreenToProjector(m_Screens[idx], sh, m_ShadowOvCanvasModel);
+        CopyOutputSettings(sh);
+        MirrorOutputScene(sh);
+    }
+}
+
+#include "MirrorScenes.inc"
+
 void SlintApp::SyncScreenOutputs() {
     if (m_Screens.empty()) return;
 
     // 1. Screen 0 -> ProjectorWindow (Público Principal)
-    if (!AudienceFrozen()) {
-        const auto& pub = m_Screens[0];
-        ApplyStyleToProjector(StyleOf(pub));
-        m_Projector->set_live_is_bible(pub.isBible);
-        m_Projector->set_live_text(slint::SharedString(pub.displayText));
-        m_Projector->set_live_ref(slint::SharedString(pub.displayRef));
-        m_Projector->set_bg_solid_color(pub.bgSolidColor);
-        m_Projector->set_bg_is_static_image(pub.bgIsStatic);
-        m_Projector->set_has_bg_image(pub.hasBgImage);
-        if (pub.hasBgImage) {
-            m_Projector->set_bg_image(pub.bgImage);
-        }
-        m_Projector->set_has_overlay_image(pub.hasOverlayImage);
-        if (pub.hasOverlayImage) {
-            m_Projector->set_overlay_image(pub.overlayImage);
-        }
-        m_Projector->set_overlay_above_text(pub.overlayAboveText);
-        const auto& cov = pub.customOverlay;
-        // Overlay compositor (canvas): si el overlay público tiene elementos, se proyectan.
-        FillOvElementModel(m_ProjOvCanvasModel, cov);
-        m_Projector->set_overlay_canvas_elements(m_ProjOvCanvasModel);
-        m_Projector->set_show_custom_overlay(pub.hasCustomOverlay);
-        m_Projector->set_ov_show_clock(cov.showClock);
-        m_Projector->set_ov_clock_text(slint::SharedString(FormatOverlayClockText(cov)));
-        m_Projector->set_ov_title(slint::SharedString(cov.titleText));
-        m_Projector->set_ov_sub(slint::SharedString(cov.subText));
-        m_Projector->set_ov_text_color(slint::Color::from_rgb_uint8(cov.textR, cov.textG, cov.textB));
-        m_Projector->set_ov_bg_color(slint::Color::from_rgb_uint8(cov.bgR, cov.bgG, cov.bgB));
-        m_Projector->set_ov_bg_opacity(cov.bgOpacity);
-        m_Projector->set_ov_show_border(cov.showBorder);
-        m_Projector->set_ov_border_color(slint::Color::from_rgb_uint8(cov.borderR, cov.borderG, cov.borderB));
-        m_Projector->set_ov_font_size(cov.fontSize);
-        m_Projector->set_ov_radius(cov.borderRadius);
-        m_Projector->set_ov_box_padding(cov.boxPadding);
-        m_Projector->set_ov_min_width(cov.minBoxWidth);
-        m_Projector->set_ov_pos_preset(cov.posPreset);
-        m_Projector->set_ov_pos_x(cov.posX);
-        m_Projector->set_ov_pos_y(cov.posY);
-        m_Projector->set_alert_text(slint::SharedString(pub.alertText));
-    }
+    if (!AudienceFrozen()) ApplyScreenToProjector(m_Screens[0], *m_Projector, m_ProjOvCanvasModel);
 
-    // 2. Screen 1 -> NetworkStreamServer (LAN / Smart TV 8080)
+    SyncRoomWindows();
+
+    // 2. Screen 1 -> NetworkStreamServer (LAN / Smart TV 8080) y salas en red
     SyncLanFromScreenState();
 
     // 3. Screen 2 -> StageWindow (Escenario)
@@ -14347,6 +14306,7 @@ void SlintApp::SyncScreenOutputs() {
     SyncInspectedScreenToPreview();
     RefreshActiveLayersModel();
     RefreshScreenMatrixModel();
+    if (m_ParActive) SyncTilesState();
 }
 
 void SlintApp::RefreshActiveLayersModel() {
@@ -14539,6 +14499,186 @@ void SlintApp::RefreshScreenMatrixModel() {
             std::to_string(static_cast<int>(st.textSize)) + "px)");
         m_ScreenMatrixModel->push_back(item);
     }
+    RefreshPanelScreens();
+}
+
+// El panel En Vivo enseña Público y lo que esté prendido (LAN, Stage, salas). Lo apagado se ofrece en el
+// menú «+ Pantalla». Si desde «Pantallas» se elige ver o usar como destino una apagada, también aparece.
+void SlintApp::RefreshPanelScreens() {
+    if (m_Screens.empty()) return;
+    auto isOn = [this](int i) {
+        if (i == 0) return true;
+        if (i == 1) return IsLanRunning();
+        if (i == 2) return m_StageVisible;
+        return m_RoomDest.count(m_Screens[i].id) > 0;
+    };
+    const int count = static_cast<int>(m_Screens.size());
+
+    // Sin servidor no hay salas en red.
+    if (!IsLanRunning())
+        for (auto it = m_RoomDest.begin(); it != m_RoomDest.end();) it = it->second < 0 ? m_RoomDest.erase(it) : std::next(it);
+
+    // Una pantalla que se acaba de apagar deja de ser la vista y el destino: si no, se enviaría a la nada.
+    std::vector<int> onIds;
+    for (int i = 0; i < count; ++i) if (isOn(i)) onIds.push_back(m_Screens[i].id);
+    const std::vector<int> before = std::exchange(m_PanelOnIds, onIds);
+    for (int i = 1; i < count; ++i) {
+        const int id = m_Screens[i].id;
+        const bool wasOn = std::find(before.begin(), before.end(), id) != before.end();
+        if (!wasOn || isOn(i)) continue;
+        if (OutputTargetMode() == i + 1) m_Main->invoke_select_output_target(0);
+        if (InspectedScreenIdx() == i)   m_Main->invoke_inspect_screen(0);
+    }
+
+    std::vector<PanelScreen> shown, off;
+    for (int i = 0; i < count; ++i) {
+        PanelScreen p;
+        p.id   = i;
+        p.dest = -2;   // Público, LAN y Stage tienen un único destino
+        p.on   = isOn(i);
+        p.name = i == 0 ? slint::SharedString("Público")
+               : i == 1 ? slint::SharedString("LAN")
+               : i == 2 ? slint::SharedString("Stage")
+                        : slint::SharedString(ScreenLogic(m_Screens[i]).name);
+        if (p.on || InspectedScreenIdx() == i || OutputTargetMode() == i + 1) shown.push_back(p);
+        if (p.on) continue;
+        if (i == 1 || (i == 2 && m_ToolbarConfig.show_stage)) off.push_back(p);
+        if (i < 3) continue;
+        // Una sala apagada ofrece a dónde mandarla: cada monitor libre o la red local.
+        const std::string name = ScreenLogic(m_Screens[i]).name;
+        for (int mon = 0; mon < static_cast<int>(m_Monitors.size()); ++mon) {
+            const bool taken = (m_ProjectorVisible && mon == m_ProjectionMonitorIdx) || (m_StageVisible && mon == m_StageMonitorIdx)
+                || std::any_of(m_RoomDest.begin(), m_RoomDest.end(), [mon](const auto& r) { return r.second == mon; });
+            if (taken) continue;
+            p.dest = mon;
+            p.name = slint::SharedString(name + " → Monitor " + std::to_string(mon + 1) + " (" + m_Monitors[mon].name + ")");
+            off.push_back(p);
+        }
+        p.dest = -1;
+        p.name = slint::SharedString(name + " → Red local");
+        off.push_back(p);
+    }
+    // Sin cambios no se toca el modelo: recrear los botones cortaría un clic en curso.
+    auto update = [](auto& model, std::vector<PanelScreen> rows) {
+        bool same = model->row_count() == rows.size();
+        for (size_t i = 0; same && i < rows.size(); ++i) same = *model->row_data(i) == rows[i];
+        if (!same) model->set_vector(std::move(rows));
+    };
+    update(m_PanelScreensModel, std::move(shown));
+    update(m_PanelOffModel, std::move(off));
+}
+
+void SlintApp::TogglePanelScreen(int screenIdx) {
+    if (screenIdx < 0 || screenIdx >= static_cast<int>(m_Screens.size())) return;
+    if (screenIdx == 0)      m_Main->invoke_toggle_audience();
+    else if (screenIdx == 1) m_Main->invoke_toggle_lan_stream();
+    else if (screenIdx == 2) m_Main->invoke_toggle_stage();
+    else {
+        const int id = m_Screens[screenIdx].id;
+        if (m_RoomDest.count(id)) CloseRoomOutput(id);
+        else OpenRoomOutput(screenIdx, -1);   // desde el botón de encendido: en red, que no tapa ningún monitor
+    }
+    RefreshPanelScreens();
+}
+
+// Proyectar letra, Biblia o fondo sin ninguna salida prendida prende Público. Con un solo monitor no:
+// la salida a pantalla completa taparía los controles del operador.
+void SlintApp::EnsureAudienceOutput() {
+    if (m_ProjectorVisible || m_StageVisible || IsLanRunning() || !m_RoomWindows.empty()) return;
+    if (m_Monitors.size() < 2 || !IsScreenTargeted(0)) return;
+    if (const char* demo = std::getenv("PROYECTHOR_DEMO_SCENE"); demo && *demo) return; // las demos no abren salidas
+    ToggleAudienceWindow();
+}
+
+// ── Salida de las salas: una ventana en un monitor, o su propia página en la red (/sala/<id>) ──
+void SlintApp::OpenRoomOutput(int screenIdx, int dest) {
+    if (screenIdx < 3 || screenIdx >= static_cast<int>(m_Screens.size())) return;
+    const int id = m_Screens[screenIdx].id;
+    CloseRoomOutput(id);
+
+    if (dest < 0) {
+        if (!IsLanRunning()) ToggleLanStream();
+        if (!IsLanRunning()) return;   // el puerto está ocupado: ya se avisó
+        m_RoomDest[id] = -1;
+        SyncLanFromScreenState();
+        const std::string url = m_LanServer->GetBaseURL() + "/sala/" + std::to_string(id);
+        ShowToast("Sala en red: " + url);
+        AppendDebugLog("Sala en red: " + url);
+    } else {
+        if (dest >= static_cast<int>(m_Monitors.size())) return;
+        m_RoomDest[id] = dest;
+        RoomWindow room{ ProjectorWindow::create(), std::make_shared<slint::VectorModel<OverlayElementItem>>() };
+        room.win->global<OutputFont>().set_family(slint::SharedString(m_DefaultSansFont));
+        room.win->set_window_title(slint::SharedString("ProyecThor — Sala " + std::to_string(id)));
+        room.win->window().on_close_requested([this, id]() {
+            // Se cierra en el siguiente ciclo: no se puede destruir la ventana desde su propio aviso.
+            slint::Timer::single_shot(std::chrono::milliseconds(0), [this, id]() {
+                CloseRoomOutput(id);
+                RefreshPanelScreens();
+            });
+            return slint::CloseRequestResponse::HideWindow;
+        });
+        m_RoomWindows.emplace(id, std::move(room));
+        SyncRoomWindows();
+        m_RoomWindows.at(id).win->show();
+        PlaceRoomWindow(id, 0);
+    }
+    RefreshPanelScreens();
+}
+
+void SlintApp::CloseRoomOutput(int roomId) {
+    const auto it = m_RoomWindows.find(roomId);
+    if (it != m_RoomWindows.end()) {
+        it->second.win->hide();
+        m_RoomWindows.erase(it);
+    }
+    m_RoomDest.erase(roomId);
+    std::lock_guard<std::mutex> lk(m_LiveSnapMutex);
+    m_LanFeeds.erase(roomId);
+    ++m_StreamVersion;
+}
+
+// Igual que las demás salidas: se mueve al monitor (reintentando mientras la ventana no exista) y
+// solo entonces se pone a pantalla completa.
+void SlintApp::PlaceRoomWindow(int roomId, int attempt) {
+    const auto it = m_RoomWindows.find(roomId);
+    const auto dst = m_RoomDest.find(roomId);
+    if (it == m_RoomWindows.end() || dst == m_RoomDest.end()) return;
+    if (dst->second < 0 || dst->second >= static_cast<int>(m_Monitors.size())) return;
+    const auto& mon = m_Monitors[dst->second];
+    const bool placed = MoveWindowToMonitorNative(std::string(it->second.win->get_window_title()), mon, 0);
+    if (!placed) it->second.win->window().set_position(slint::PhysicalPosition(slint::Point<int32_t>{ mon.x, mon.y }));
+    auto alive = m_AppAliveFlag;
+    const bool retry = !placed && PlacementNeedsNativeMove() && attempt < 40;
+    slint::Timer::single_shot(std::chrono::milliseconds(retry ? 50 : 80), [this, alive, roomId, attempt, retry]() {
+        if (!alive || !alive->load(std::memory_order_acquire)) return;
+        if (retry) { PlaceRoomWindow(roomId, attempt + 1); return; }
+        const auto w = m_RoomWindows.find(roomId);
+        if (w != m_RoomWindows.end()) w->second.win->window().set_fullscreen(true);
+    });
+}
+
+void SlintApp::SyncRoomWindows() {
+    for (auto& [id, room] : m_RoomWindows) {
+        const int idx = m_Registry.indexOf(id);
+        if (idx < 0 || idx >= static_cast<int>(m_Screens.size())) continue;
+        ProjectorWindow& win = *room.win;
+        ApplyScreenToProjector(m_Screens[idx], win, room.ovModel);
+        CopyOutputSettings(win);
+    }
+}
+
+// Ajustes comunes a toda salida (no dependen de la pantalla): se copian de Público.
+void SlintApp::CopyOutputSettings(ProjectorWindow& win) {
+    win.set_bg_scale_mode(m_Projector->get_bg_scale_mode());
+    win.set_vignette_enabled(m_Projector->get_vignette_enabled());
+    win.set_shader_preset(m_Projector->get_shader_preset());
+    win.set_shader_brightness(m_Projector->get_shader_brightness());
+    win.set_alert_anim_mode(m_Projector->get_alert_anim_mode());
+    win.set_alert_position(m_Projector->get_alert_position());
+    win.set_alert_theme(m_Projector->get_alert_theme());
+    win.set_alert_ticker_pos(m_Projector->get_alert_ticker_pos());
+    win.set_alert_pulse_alpha(m_Projector->get_alert_pulse_alpha());
 }
 
 void SlintApp::RemoveLayerOnScreen(int screenIdx, const std::string& layerId) {
@@ -15237,7 +15377,9 @@ void SlintApp::CreateExtraScreen(const std::string& rawName) {
 
 void SlintApp::DeleteExtraScreen(int screenIdx) {
     // Solo salas (id >= 3). Si era la inspeccionada vuelve a Público; si era el destino, a "Todas".
-    if (!m_Registry.deleteRoom(ScreenIdAt(screenIdx))) return;
+    const int roomId = ScreenIdAt(screenIdx);
+    if (roomId >= 3) CloseRoomOutput(roomId);
+    if (!m_Registry.deleteRoom(roomId)) return;
     SyncScreensToRegistry();
     // Los índices de las salas posteriores se desplazan: reenvía a la UI los códigos históricos.
     m_Main->set_inspected_screen_idx(InspectedScreenIdx());
@@ -15311,6 +15453,7 @@ ToolbarConfig SlintApp::DefaultToolbarConfig() {
 
 void SlintApp::ApplyToolbarConfigToUi() {
     m_Main->set_toolbar_config(m_ToolbarConfig);
+    RefreshPanelScreens();
 }
 
 void SlintApp::ToggleToolbarItem(const std::string& key, bool visible) {

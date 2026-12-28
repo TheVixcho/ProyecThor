@@ -374,7 +374,6 @@ export component ScrubBar inherits Rectangle {
     callback seeked(float);
 
     height: 18px;
-    background: transparent;
 
     // Track rail
     Rectangle {
@@ -462,7 +461,6 @@ export component SlideTile inherits Rectangle {
 
     VerticalLayout {
         padding: 0px;
-        spacing: 0px;
 
         // Compact broadcast header bar
         Rectangle {
@@ -1171,7 +1169,6 @@ export component EmptyState inherits Rectangle {
     in property <string> action-label: "";      // botón opcional ("Importar", "Crear"…)
     callback action();
 
-    background: transparent;
     min-height: root.compact ? 96px : 160px;
     VerticalLayout {
         alignment: center;
@@ -1406,7 +1403,6 @@ export component SearchField inherits Rectangle {
         width: parent.width - self.x - root.pad - (root.text != "" ? 22px : 0px);
         height: parent.height;
         vertical-alignment: center;
-        single-line: true;
         color: Theme.text-primary;
         selection-background-color: Theme.accent-soft;
         font-size: root.large ? 13px : Theme.font-body;
@@ -1484,7 +1480,6 @@ export component EqBand inherits Rectangle {
     in property <bool> dyn-active: false;
     callback edited();
 
-    background: transparent;
     VerticalLayout {
         spacing: 3px;
         HorizontalLayout {
@@ -1522,7 +1517,6 @@ export component FxSlider inherits Rectangle {
     callback edited();
 
     height: Theme.control-h-sm;
-    background: transparent;
     HorizontalLayout {
         spacing: Theme.space-md;
         Text { text: root.label; width: 78px; color: Theme.text-secondary; font-size: 11px; font-weight: 700; vertical-alignment: center; }

@@ -17,7 +17,6 @@ component OvHandle inherits Rectangle {
 
     width: 20px;
     height: 20px;
-    background: transparent;
 
     Rectangle {
         width: (root.kind == 0 || root.kind == 2 || root.kind == 4 || root.kind == 6) ? 10px : 8px;
@@ -233,8 +232,6 @@ export component OverlayEditorStage inherits Rectangle {
 
             // Contenido (la opacidad del elemento no debe afectar al marco ni a las asas)
             Rectangle {
-                width: 100%;
-                height: 100%;
                 opacity: Math.clamp(el.opacity, 0.0, 1.0);
 
             if el.type == 1 && el.has-image : Image {
@@ -253,7 +250,6 @@ export component OverlayEditorStage inherits Rectangle {
                 horizontal-alignment: el.align == 0 ? left : (el.align == 2 ? right : center);
                 vertical-alignment: center;
                 wrap: word-wrap;
-                overflow: clip;
             }
             if el.type == 2 : Text {
                 width: 100%;
@@ -264,15 +260,11 @@ export component OverlayEditorStage inherits Rectangle {
                 font-weight: el.bold ? 800 : 600;
                 horizontal-alignment: el.align == 0 ? left : (el.align == 2 ? right : center);
                 vertical-alignment: center;
-                overflow: clip;
             }
             }
 
             // Marco de selección (coincide exactamente con la caja del elemento)
             Rectangle {
-                width: 100%;
-                height: 100%;
-                background: transparent;
                 border-width: root.selected == ci ? 1.5px : (body.has-hover ? 1px : 0px);
                 border-color: el.locked ? Theme.stage-amber : #38bdf8;
             }
@@ -333,8 +325,6 @@ export component OverlayEditorStage inherits Rectangle {
 
             // Asas de redimensionado (4 esquinas + 4 lados)
             if root.selected == ci && !el.locked : Rectangle {
-                width: parent.width;
-                height: parent.height;
                 for k in [0, 1, 2, 3, 4, 5, 6, 7] : OvHandle {
                     kind: k;
                     ox: el-rect.x;
@@ -400,7 +390,6 @@ export component OvNumField inherits Rectangle {
             vertical-alignment: center;
             color: Theme.text-primary;
             font-size: 12px;
-            single-line: true;
             enabled: root.enabled;
             accepted => { root.apply(); }
             changed has-focus => { if (!self.has-focus) { root.apply(); } }

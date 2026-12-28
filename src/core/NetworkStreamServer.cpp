@@ -54,6 +54,12 @@ bool NetworkStreamServer::HasRecentFrameDemand(int64_t windowMs) const
     return last != 0 && (SteadyNowMs() - last) <= windowMs;
 }
 
+// ?room=N de las peticiones de una sala (0 = salida LAN principal).
+static int RoomOf(const httplib::Request& req)
+{
+    return req.has_param("room") ? std::atoi(req.get_param_value("room").c_str()) : 0;
+}
+
 // ── SetSnapshotProvider / SetFrameProvider / SetFontPathProvider ─────────────
 void NetworkStreamServer::SetSnapshotProvider(SnapshotProvider p)
 {
@@ -71,6 +77,18 @@ void NetworkStreamServer::SetFontPathProvider(FontPathProvider p)
 {
     std::lock_guard<std::mutex> lk(m_ProviderMutex);
     m_FontPathProvider = std::move(p);
+}
+
+void NetworkStreamServer::SetExactProvider(ExactProvider p)
+{
+    std::lock_guard<std::mutex> lk(m_ProviderMutex);
+    m_ExactProvider = std::move(p);
+}
+
+void NetworkStreamServer::SetAssetPathProvider(AssetPathProvider p)
+{
+    std::lock_guard<std::mutex> lk(m_ProviderMutex);
+    m_AssetPathProvider = std::move(p);
 }
 
 void NetworkStreamServer::SetOverlayPathProvider(OverlayPathProvider p)
@@ -215,13 +233,54 @@ void NetworkStreamServer::ServerThreadFunc(int port, std::promise<bool> startedP
         res.set_content(R"({"ok":true})", "application/json");
     });
 
+    // ── GET /sala/<id>  (misma página; pide el estado de esa sala) ────────────
+    svr.Get(R"(/sala/(\d+))", [this](const httplib::Request&, httplib::Response& res)
+    {
+        res.set_header("Cache-Control", "no-cache, no-store, must-revalidate");
+        res.set_content(BuildHTMLPage(), "text/html; charset=utf-8");
+    });
+
+    // ── GET /exact  (la escena dibujada por la app, PNG sin pérdida) ──────────
+    svr.Get("/exact", [this](const httplib::Request& req, httplib::Response& res)
+    {
+        std::vector<uint8_t> png;
+        {
+            std::lock_guard<std::mutex> lk(m_ProviderMutex);
+            if (m_ExactProvider) png = m_ExactProvider(RoomOf(req));
+        }
+        if (png.empty()) { res.status = 404; return; }
+        res.set_header("Cache-Control", "no-store");
+        res.set_content(std::string(png.begin(), png.end()), "image/png");
+    });
+
+    // ── GET /asset?i=N  (solo los archivos que la escena está usando) ──────────
+    svr.Get("/asset", [this](const httplib::Request& req, httplib::Response& res)
+    {
+        std::string path;
+        {
+            std::lock_guard<std::mutex> lk(m_ProviderMutex);
+            if (m_AssetPathProvider && req.has_param("i"))
+                path = m_AssetPathProvider(RoomOf(req), std::atoi(req.get_param_value("i").c_str()));
+        }
+        std::ifstream f(path, std::ios::binary);
+        if (path.empty() || !f.is_open()) { res.status = 404; return; }
+        std::ostringstream ss;
+        ss << f.rdbuf();
+        std::string ext = path.substr(path.find_last_of('.') + 1);
+        for (auto& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        const char* mime = ext == "png" ? "image/png" : (ext == "jpg" || ext == "jpeg") ? "image/jpeg"
+                         : ext == "webp" ? "image/webp" : ext == "otf" ? "font/otf" : "font/ttf";
+        res.set_header("Cache-Control", "max-age=3600");
+        res.set_content(ss.str(), mime);
+    });
+
     // ── GET /font  (sirve el .ttf/.otf activo tal cual, para @font-face) ──────
     svr.Get("/font", [this](const httplib::Request& req, httplib::Response& res)
     {
         std::string path;
         {
             std::lock_guard<std::mutex> lk(m_ProviderMutex);
-            if (m_FontPathProvider) path = m_FontPathProvider();
+            if (m_FontPathProvider) path = m_FontPathProvider(RoomOf(req));
         }
 
         if (path.empty()) {
@@ -254,12 +313,12 @@ void NetworkStreamServer::ServerThreadFunc(int port, std::promise<bool> startedP
     });
 
     // ── GET /overlay  (sirve la imagen PNG/WebP overlay asignada a LAN) ──────
-    svr.Get("/overlay", [this](const httplib::Request& /*req*/, httplib::Response& res)
+    svr.Get("/overlay", [this](const httplib::Request& req, httplib::Response& res)
     {
         std::string path;
         {
             std::lock_guard<std::mutex> lk(m_ProviderMutex);
-            if (m_OverlayPathProvider) path = m_OverlayPathProvider();
+            if (m_OverlayPathProvider) path = m_OverlayPathProvider(RoomOf(req));
         }
         if (path.empty()) {
             res.status = 404;
@@ -302,7 +361,7 @@ void NetworkStreamServer::ServerThreadFunc(int port, std::promise<bool> startedP
         {
             {
                 std::lock_guard<std::mutex> lk(m_ProviderMutex);
-                if (m_SnapshotProvider) snap = m_SnapshotProvider();
+                if (m_SnapshotProvider) snap = m_SnapshotProvider(RoomOf(req));
             }
             uint64_t currentVersion = snap.version + (m_ConfigVersion.load() << 32);
             if (currentVersion != clientVersion) { changed = true; break; }
@@ -560,6 +619,16 @@ std::string NetworkStreamServer::SnapshotToJSON(const StreamSnapshot& s) const
       << "\"text3d\":"        << B(s.text3d)                  << ","
       << "\"textUnderline\":" << B(s.textUnderline)           << ","
       << "\"textBoxBg\":"     << B(s.textBoxBg)               << ","
+      << "\"refText\":\""      << escapeJSON(cfg.sendText ? s.refText : std::string())        << "\","
+      << "\"refBox\":["        << s.refBox[0] << "," << s.refBox[1] << "," << s.refBox[2] << "," << s.refBox[3] << "],"
+      << "\"refSize\":"        << s.refSize                    << ","
+      << "\"refAlign\":"       << s.refAlign                   << ","
+      << "\"refColor\":["      << s.refColor[0] << "," << s.refColor[1] << "," << s.refColor[2] << "],"
+      << "\"refShadow\":"      << B(s.refShadow)               << ","
+      << "\"refBoxBg\":"       << B(s.refBoxBg)                << ","
+      << "\"textFitMode\":"    << s.textFitMode                << ","
+      << "\"exact\":" << s.exactVersion << ","
+      << "\"look\":" << (s.lookJson.empty() ? std::string("{}") : s.lookJson) << ","
       << "\"refW\":"          << s.refW                       << ","
       << "\"refH\":"          << s.refH                       << ","
       << "\"isBgVideo\":"     << B(s.isBgVideo)                << ","
@@ -767,6 +836,8 @@ std::string NetworkStreamServer::BuildHTMLPage() const
   }
   #png-overlay.visible { opacity: 1; }
 
+  #exact-frame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; display: none; z-index: 30; pointer-events: none; }
+
   #custom-overlay {
     position: absolute;
     display: none;
@@ -790,7 +861,6 @@ std::string NetworkStreamServer::BuildHTMLPage() const
     position: absolute;
     display: flex;
     opacity: 0;
-    transition: opacity 0.35s ease;
     pointer-events: none;
     z-index: 10;
     overflow: hidden;
@@ -802,10 +872,29 @@ std::string NetworkStreamServer::BuildHTMLPage() const
   #text-container.v-top    { align-items: flex-start; }
   #text-container.v-center { align-items: center; }
   #text-container.v-bottom { align-items: flex-end; }
+  #ref-box {
+    position: absolute; display: none; flex-direction: column; justify-content: center;
+    overflow: hidden; pointer-events: none; z-index: 11; white-space: pre-wrap;
+    line-height: normal; font-weight: 700;
+  }
+  @font-face { font-family: 'SysFont'; src: url('/asset?i=-2'); font-weight: 700 900; }
+  @font-face { font-family: 'SysFont'; src: url('/asset?i=-1'); font-weight: 100 600; }
+  #custom-overlay, #alert-bar, #canvas-layer { font-family: 'SysFont', 'Segoe UI', system-ui, sans-serif !important; }
+  #alert-bar {
+    position: absolute; left: 0; width: 100%; display: none; overflow: hidden;
+    color: #fff; font-weight: 800; z-index: 25; white-space: nowrap;
+    transition: top 0.36s ease-out;
+  }
+  #alert-line { position: absolute; left: 0; width: 100%; }
+  #alert-text { position: absolute; top: 0; height: 100%; display: flex; align-items: center; justify-content: center; }
+  .shade { position: absolute; inset: 0; pointer-events: none; display: none; }
+  #canvas-layer { position: absolute; inset: 0; pointer-events: none; z-index: 14; }
+  #canvas-layer > * { position: absolute; display: flex; flex-direction: column; justify-content: center;
+                      line-height: normal; white-space: pre-wrap; overflow-wrap: break-word; }
   #main-text {
     white-space: pre-wrap;
     word-break: break-word;
-    line-height: 1.25;
+    line-height: normal;
     text-shadow: 2px 3px 12px rgba(0,0,0,0.92), 0 0 30px rgba(0,0,0,0.6);
     max-width: 100%;
     font-family: 'UserFont', 'Segoe UI', system-ui, -apple-system, sans-serif;
@@ -844,10 +933,20 @@ std::string NetworkStreamServer::BuildHTMLPage() const
     <!-- Fondo capturado (JPEG polling o MJPEG) -->
     <img id="bg-frame" src="" alt="" aria-hidden="true">
 
+    <!-- Filtros del fondo, igual que en la salida -->
+    <div id="shade-tint" class="shade"></div>
+    <div id="shade-dim" class="shade"></div>
+    <div id="shade-light" class="shade"></div>
+    <div id="shade-vignette" class="shade"></div>
+
     <!-- Overlay de texto -->
     <div id="text-container">
       <div id="main-text"></div>
     </div>
+
+    <div id="ref-box"><div id="ref-text"></div></div>
+    <div id="alert-bar"><div id="alert-line"></div><div id="alert-text"></div></div>
+    <div id="canvas-layer"></div>
 
     <!-- Overlay PNG transparente -->
     <img id="png-overlay" src="" alt="" aria-hidden="true">
@@ -858,6 +957,9 @@ std::string NetworkStreamServer::BuildHTMLPage() const
       <div id="ov-clock" style="display:none;font-weight:800;"></div>
       <div id="ov-sub" style="display:none;font-weight:600;"></div>
     </div>
+
+    <!-- Escena ya dibujada por la app: cubre las capas de arriba cuando está disponible -->
+    <img id="exact-frame" alt="" aria-hidden="true">
 
     <!-- Placeholder de "esperando contenido" — ahora independiente,
          no tapa el fondo ni el texto cuando hay algo proyectándose -->
@@ -872,6 +974,9 @@ std::string NetworkStreamServer::BuildHTMLPage() const
 <script>
 'use strict';
 
+// Sala que muestra esta página (/sala/<id>); 0 = salida LAN principal.
+const ROOM = (location.pathname.match(/^\/sala\/(\d+)/) || [])[1] || 0;
+
 const screenEl      = document.getElementById('screen');
 const viewportEl    = document.getElementById('viewport');
 const bgFrame       = document.getElementById('bg-frame');
@@ -883,6 +988,13 @@ const ovSubEl       = document.getElementById('ov-sub');
 const textContainer = document.getElementById('text-container');
 const mainText      = document.getElementById('main-text');
 const idleOverlay   = document.getElementById('idle-overlay');
+const refBoxEl      = document.getElementById('ref-box');
+const refTextEl     = document.getElementById('ref-text');
+const alertBar      = document.getElementById('alert-bar');
+const alertLine     = document.getElementById('alert-line');
+const alertTextEl   = document.getElementById('alert-text');
+const canvasLayer   = document.getElementById('canvas-layer');
+let alertKey = '', alertAnim = null, lastTrigger = null, canvasKey = '';
 const statusBar     = document.getElementById('status-bar');
 const statusText    = document.getElementById('status-text');
 
@@ -911,7 +1023,8 @@ async function ensureFontLoaded(fontVersion, fontFamily) {
     return;
   }
   try {
-    const face = new FontFace('UserFont', `url(/font?v=${fontVersion})`);
+    // El archivo ya trae el grosor elegido: sin negrita sintética.
+    const face = new FontFace('UserFont', `url(/font?v=${fontVersion}&room=${ROOM})`, { weight: '100 900' });
     const loaded = await face.load();
     document.fonts.add(loaded);
     customFontReady = true;
@@ -987,8 +1100,137 @@ function startFramePoll() {
   pollFrame();
 }
 
+// ── Fondo, lienzo, aviso y transición (lo mismo que dibuja la salida) ──────
+function applyLook(k, W, H, scale, isAlpha) {
+  if (!isAlpha && k.bg) viewportEl.style.backgroundColor = k.bg;
+  if (k.bgImage && !isAlpha) {   // fondo fijo propio de una sala
+    if (bgFrame.getAttribute('src') !== k.bgImage) bgFrame.src = k.bgImage;
+    bgFrame.classList.add('visible');
+  }
+  bgFrame.style.objectFit = ['cover', 'fill', 'contain'][k.bgFit || 0];
+
+  const shade = (id, css) => {
+    const el = document.getElementById(id);
+    el.style.display = css && !isAlpha ? 'block' : 'none';
+    if (css) el.style.background = css;
+  };
+  shade('shade-tint', k.tint || '');
+  shade('shade-dim', k.dim ? `rgba(0,0,0,${k.dim})` : '');
+  shade('shade-light', k.light ? `rgba(255,255,255,${k.light})` : '');
+  shade('shade-vignette', k.vignette ? 'radial-gradient(circle farthest-corner, transparent 45%, rgba(0,0,0,0.72) 100%)' : '');
+
+  // Overlay de lienzo (varios elementos). Si existe, sustituye al reloj/pleca clásico.
+  const els = k.canvas || [];
+  customOverlay.style.visibility = els.length ? 'hidden' : '';
+  const key = JSON.stringify(els) + W + 'x' + H;
+  if (key !== canvasKey) {
+    canvasKey = key;
+    canvasLayer.textContent = '';
+    for (const e of els) {
+      const node = document.createElement(e.type === 1 ? 'img' : 'div');
+      node.style.width = (e.w * W) + 'px';
+      node.style.height = (e.h * H) + 'px';
+      node.style.left = (e.x * W - e.w * W / 2) + 'px';
+      node.style.top = (e.y * H - e.h * H / 2) + 'px';
+      node.style.opacity = e.opacity;
+      if (e.type === 1) {
+        node.src = e.src;
+        node.style.objectFit = ['contain', 'cover', 'fill'][e.fit] || 'contain';
+      } else {
+        node.textContent = e.text;
+        node.style.color = e.color;
+        node.style.fontSize = Math.max(6, e.size * W / 1920) + 'px';
+        node.style.fontWeight = e.bold ? 800 : 500;
+        node.style.textAlign = ['left', 'center', 'right'][e.align];
+      }
+      canvasLayer.appendChild(node);
+    }
+  }
+
+  // Aviso: franja de 68 px (estático, letrero, deslizar o pulso).
+  const a = k.alert;
+  const nextKey = a ? JSON.stringify(a) + W : '';
+  if (nextKey === alertKey) return;
+  const fresh = alertKey === '';
+  alertKey = nextKey;
+  if (alertAnim) { alertAnim.cancel(); alertAnim = null; }
+  alertBar.getAnimations().forEach(x => x.cancel());
+  if (!a) { alertBar.style.display = 'none'; return; }
+  alertBar.style.display = 'block';
+  alertBar.style.height = (68 * scale) + 'px';
+  alertBar.style.background = a.bg;
+  alertLine.style.height = (3 * scale) + 'px';
+  alertLine.style.background = a.accent;
+  alertLine.style.top = a.top ? '' : '0px';
+  alertLine.style.bottom = a.top ? '0px' : '';
+  const restY = a.top ? 0 : H - 68 * scale;
+  if (a.mode === 2 && fresh) {
+    alertBar.style.transition = 'none';
+    alertBar.style.top = (a.top ? -72 * scale : H + 10 * scale) + 'px';
+    void alertBar.offsetHeight;
+    alertBar.style.transition = '';
+  }
+  alertBar.style.top = restY + 'px';
+  if (a.mode === 1) {
+    alertTextEl.textContent = '   •   ' + a.text + '   •   ';
+    alertTextEl.style.whiteSpace = 'pre';
+    alertTextEl.style.width = 'auto';
+    alertTextEl.style.fontSize = (27 * scale) + 'px';
+    const tw = alertTextEl.offsetWidth;
+    // La salida avanza 0.0042 del recorrido por fotograma a 30 fps: ~7,9 s por vuelta.
+    alertAnim = alertTextEl.animate([{ left: W + 'px' }, { left: -tw + 'px' }],
+                                    { duration: 1000 / (0.0042 * 30), iterations: Infinity });
+  } else {
+    alertTextEl.textContent = a.text;
+    alertTextEl.style.whiteSpace = 'nowrap';
+    alertTextEl.style.left = (24 * scale) + 'px';
+    alertTextEl.style.width = (W - 48 * scale) + 'px';
+    alertTextEl.style.fontSize = (26 * scale) + 'px';
+    if (a.mode === 3) alertBar.animate([{ opacity: 0.44 }, { opacity: 1 }],
+      { duration: 750, direction: 'alternate', iterations: Infinity, easing: 'ease-in-out' });
+  }
+}
+
+function runTransition(s, scale) {
+  if (s.transitionTrigger === lastTrigger) return;
+  const first = lastTrigger === null;
+  lastTrigger = s.transitionTrigger;
+  const type = s.transitionType;
+  if (first || !type) return;
+  const from = type === 2 ? `translateX(${80 * scale}px)` : type === 4 ? `translateX(${-80 * scale}px)`
+             : type === 3 ? `translateY(${54 * scale}px)` : 'none';
+  for (const el of [textContainer, refBoxEl]) {
+    el.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: 'none' }],
+               { duration: s.transitionDuration * 1000, easing: 'ease-out' });
+  }
+}
+
+// ── Escena exacta: la imagen de la app sustituye a lo dibujado por el navegador ──
+const exactFrame = document.getElementById('exact-frame');
+let exactWanted = 0, triggerSeen = null, transitionEnds = 0;
+function applyExact(s) {
+  if (s.transitionTrigger !== triggerSeen) {   // primero se ve la transición, luego entra la imagen
+    transitionEnds = triggerSeen === null || !s.transitionType ? 0 : performance.now() + s.transitionDuration * 1000;
+    triggerSeen = s.transitionTrigger;
+  }
+  if (s.exact === exactWanted) return;
+  exactWanted = s.exact;
+  exactFrame.style.display = 'none';
+  if (!s.exact) return;
+  const want = s.exact;
+  const url = `/exact?room=${ROOM}&v=${want}`;
+  const img = new Image();
+  img.onload = () => setTimeout(() => {
+    if (exactWanted !== want) return;
+    exactFrame.src = url;
+    exactFrame.decode().then(() => { if (exactWanted === want) exactFrame.style.display = 'block'; }).catch(() => {});
+  }, Math.max(0, transitionEnds - performance.now()));
+  img.src = url;
+}
+
 // ── Aplicar estado ──────────────────────────────────────────────────────────
 function applyState(s) {
+  applyExact(s);
   const { drawW, drawH } = layoutViewport(s.refW, s.refH);
   const scale = drawW / s.refW; // ← idéntico a "scale" en ViewPanel::RenderContent
 
@@ -1036,7 +1278,7 @@ function applyState(s) {
   if (s.showPngOverlay && s.sendOverlay !== false) {
     if (s.overlayVersion !== currentOverlayVer) {
       currentOverlayVer = s.overlayVersion;
-      pngOverlay.src = '/overlay?v=' + s.overlayVersion + '&_t=' + Date.now();
+      pngOverlay.src = '/overlay?v=' + s.overlayVersion + '&room=' + ROOM + '&_t=' + Date.now();
     }
     pngOverlay.classList.add('visible');
   } else {
@@ -1114,6 +1356,30 @@ function applyState(s) {
     idleOverlay.classList.add('hidden');
   }
 
+  applyLook(s.look || {}, drawW, drawH, scale, isAlpha);
+
+  // Referencia bíblica: misma caja, tamaño y márgenes que la salida.
+  if (s.refText) {
+    const w = Math.min(1, Math.max(0.12, s.refBox[2])) * drawW;
+    const h = Math.min(0.6, Math.max(0.06, s.refBox[3])) * drawH;
+    refBoxEl.style.display = 'flex';
+    refBoxEl.style.width = w + 'px';
+    refBoxEl.style.height = h + 'px';
+    refBoxEl.style.left = Math.min(Math.max(s.refBox[0] * drawW - w / 2, 0), drawW - w) + 'px';
+    refBoxEl.style.top  = Math.min(Math.max(s.refBox[1] * drawH - h / 2, 0), drawH - h) + 'px';
+    refBoxEl.style.padding = ((s.refBoxBg ? 10 : 4) * scale) + 'px';
+    refBoxEl.style.borderRadius = (10 * scale) + 'px';
+    refBoxEl.style.backgroundColor = s.refBoxBg ? 'rgba(0,0,0,0.62)' : 'transparent';
+    refBoxEl.style.textAlign = ['left','center','right'][s.refAlign] || 'center';
+    refTextEl.textContent = s.refText;
+    refTextEl.style.fontFamily = mainText.style.fontFamily;
+    refTextEl.style.fontSize = (s.refSize * scale) + 'px';
+    refTextEl.style.color = `rgb(${s.refColor.map(v => Math.round(v*255)).join(',')})`;
+    refTextEl.style.textShadow = s.refShadow ? `${3*scale}px ${4*scale}px 0 rgba(0,0,0,0.8)` : 'none';
+  } else {
+    refBoxEl.style.display = 'none';
+  }
+
   if (!s.isProjecting || !s.showText || !s.currentText) {
     textContainer.classList.remove('visible');
     return;
@@ -1135,15 +1401,9 @@ function applyState(s) {
   mainText.style.fontWeight = String(s.fontWeight || 700);
   mainText.style.textDecoration = s.textUnderline ? 'underline' : 'none';
 
-  if (s.textBoxBg) {
-    textContainer.style.backgroundColor = 'rgba(0, 0, 0, 0.62)';
-    textContainer.style.borderRadius = Math.max(4, Math.round(10 * scale)) + 'px';
-    textContainer.style.padding = Math.max(4, Math.round(16 * scale)) + 'px';
-  } else {
-    textContainer.style.backgroundColor = 'transparent';
-    textContainer.style.borderRadius = '0px';
-    textContainer.style.padding = '0px';
-  }
+  textContainer.style.backgroundColor = s.textBoxBg ? 'rgba(0, 0, 0, 0.62)' : 'transparent';
+  textContainer.style.borderRadius = (10 * scale) + 'px';
+  textContainer.style.padding = ((s.textBoxBg ? 16 : 4) * scale) + 'px';
 
   // Color y opacidad
   const r = Math.round(s.textColor[0]*255);
@@ -1173,7 +1433,7 @@ function applyState(s) {
                  `0 -${o}px 0 rgba(0,0,0,0.94)`, `0 ${o}px 0 rgba(0,0,0,0.94)`);
   }
   if (s.textShadow) {
-    shadows.push(`${Math.max(1, 2*scale)}px ${Math.max(2, 3*scale)}px ${Math.max(4, 12*scale)}px rgba(0,0,0,0.92)`);
+    shadows.push(`${3*scale}px ${4*scale}px 0 rgba(0,0,0,0.8)`);
   }
   mainText.style.textShadow = shadows.length ? shadows.join(', ') : 'none';
 
@@ -1191,11 +1451,22 @@ function applyState(s) {
 
   mainText.textContent = s.currentText;
   textContainer.classList.add('visible');
+  runTransition(s, scale);
+
+  // Auto-achicar: misma fórmula que la salida.
+  if (s.textFitMode === 1) {
+    const avail = textContainer.clientHeight - (s.textBoxBg ? 32 : 8) * scale;
+    const full = mainText.offsetHeight;
+    if (full > avail && avail > 0) {
+      const k = Math.max(0.24, Math.min(1, Math.sqrt(avail / full) * 0.94));
+      mainText.style.fontSize = Math.max(10, s.textSize * k) * scale + 'px';
+    }
+  }
 }
 
 // ── Long-poll /state ─────────────────────────────────────────────────────────
 function poll() {
-  const url = `/state?since=${currentVersion}&_t=${Date.now()}`;
+  const url = `/state?since=${currentVersion}&room=${ROOM}&_t=${Date.now()}`;
   fetch(url, { cache: 'no-store' })
     .then(res => { if (!res.ok) throw new Error('HTTP '+res.status); return res.json(); })
     .then(data => {

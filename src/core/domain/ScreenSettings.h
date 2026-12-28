@@ -11,8 +11,8 @@ namespace proyecthor::core {
 
 // Carga las pantallas desde `settings`. Prefiere "screenRegistry" (ids estables); si no existe migra
 // "screenStyles". `fallback` es el estilo global de la UI: base de cada pantalla en el formato histórico
-// (Stage con letra 40) y estilo de la sala por defecto. Las referencias a estilos inexistentes pasan a
-// "personalizado". Garantiza la sala por defecto "Sala 2 / Lobby" si no hay ninguna sala. Deja el destino
+// (Stage con letra 40). Las referencias a estilos inexistentes pasan a
+// "personalizado". Las salas son solo las que creó el usuario: puede no haber ninguna. Deja el destino
 // en "Todas" y Público inspeccionado.
 void loadScreenRegistry(const nlohmann::json& settings, const StyleStore& styles,
                         const TextStyle& fallback, ScreenRegistry& reg);

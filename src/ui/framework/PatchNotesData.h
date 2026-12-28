@@ -22,6 +22,51 @@ struct UpdateVersionInfo {
 inline const std::vector<UpdateVersionInfo>& GetPatchNotesRegistry() {
     static const std::vector<UpdateVersionInfo> s_Registry = {
         {
+            3, "1.1.0",
+            "VERSIÓN 1.1.0 - BIBLIA Y PANTALLAS", "NUEVA",
+            "splash_bg2.jpg",
+            "### Biblia\n"
+            "• [NUEVO] Pasajes en paralelo, pantalla completa y vista de libros en cuadrícula.\n"
+            "• [NUEVO] Fondos de papel para la lectura y ajustes de letra.\n"
+            "• [NUEVO] Lectura en voz alta (eSpeak NG, sin internet; se instala aparte).\n"
+            "• [CAMBIO] Ya no se incluyen Biblias con derechos de autor. El botón «?» explica cómo descargarlas en XML e importarlas.\n"
+            "\n"
+            "### En Vivo y pantallas\n"
+            "• [MEJORA] Un botón por pantalla para verla y encenderla. Solo aparecen Público y las prendidas; las demás se agregan con «+ Pantalla».\n"
+            "• [NUEVO] Al proyectar letra, Biblia o fondo sin salidas prendidas se prende Público (con 2 monitores o más).\n"
+            "• [MEJORA] La vista previa usa la misma composición que la salida real de Público y Stage.\n"
+            "• [MEJORA] El paralelo de la Biblia acepta varias citas separadas por «;». En Papel y Sepia, el versículo bajo el ratón ya se lee.\n"
+            "• [NUEVO] Con contenido fijo, la página LAN y las salas en red muestran la misma imagen que Público, píxel a píxel.\n"
+            "• [CORREGIDO] La página LAN muestra la referencia bíblica y usa la misma fuente, márgenes y cortes de línea que la vista previa. «Predeterminada» es ahora la sans del sistema en todas las pantallas.\n"
+            "• [NUEVO] Fondos en lista o en cuadrícula, que se adapta al ancho del panel.\n"
+            "• [NUEVO] Panel de Novedades más claro, por secciones y con etiquetas.\n"
+            "• [CORREGIDO] El vídeo de fondo ahora llega a la página LAN.\n"
+            "• [CORREGIDO] La vista previa de Stage usa los mismos colores que la pantalla real.\n"
+            "• [NUEVO] Cada sala puede salir a un monitor propio o a la red local, con su dirección (/sala/número).\n"
+            "• [CORREGIDO] «Sala 2 / Lobby» ya no reaparece después de borrarla.",
+            false,
+            "VERSION 1.1.0 - BIBLE AND SCREENS",
+            "### Bible\n"
+            "• [NEW] Parallel passages, full screen and grid book view.\n"
+            "• [NEW] Paper backgrounds for reading and font settings.\n"
+            "• [NEW] Read aloud (eSpeak NG, offline; installed separately).\n"
+            "• [CHANGED] Copyrighted Bibles are no longer included. The \"?\" button explains how to download XML Bibles and import them.\n"
+            "\n"
+            "### Live and screens\n"
+            "• [IMPROVED] One button per screen to view it and turn it on. Only Audience and powered-on screens are listed; add others with \"+ Screen\".\n"
+            "• [NEW] Projecting lyrics, Bible or a background with no output on turns on Audience (with 2 or more monitors).\n"
+            "• [IMPROVED] The preview uses the same composition as the real Audience and Stage outputs.\n"
+            "• [IMPROVED] Bible parallel mode accepts several references separated by \";\". On Paper and Sepia, the hovered verse is now readable.\n"
+            "• [NEW] With still content, the LAN page and network rooms show the same image as the Audience screen, pixel for pixel.\n"
+            "• [FIXED] The LAN page shows the Bible reference and uses the same font, margins and line breaks as the preview. The default font is now the system sans on every screen.\n"
+            "• [NEW] Backgrounds as a list or a grid that adapts to the panel width.\n"
+            "• [NEW] Clearer What's New panel, with sections and tags.\n"
+            "• [FIXED] Video backgrounds now reach the LAN page.\n"
+            "• [FIXED] The Stage preview uses the same colors as the real screen.\n"
+            "• [NEW] Each room can go to its own monitor or to the local network, with its own address (/sala/number).\n"
+            "• [FIXED] \"Sala 2 / Lobby\" no longer comes back after you delete it.",
+        },
+        {
             2, "1.0.0",
             "VERSIÓN 1.0.0 - PRIMERA VERSIÓN ESTABLE", "ESTABLE",
             "splash_bg5.jpg",
