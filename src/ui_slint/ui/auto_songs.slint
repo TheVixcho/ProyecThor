@@ -1,0 +1,215 @@
+import { Theme } from "theme.slint";
+import { ScrollView, LineEdit } from "std-widgets.slint";
+import { FilterChip, GlassButton } from "components.slint";
+
+// CancionesAuto (experimental): la letra de lo que suena, línea a línea, como un widget de letras.
+component OptionTitle inherits Text {
+    color: Theme.text-muted;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+}
+
+// Opciones de CancionesAuto: columna izquierda, encima de la cola de servicio.
+export component AutoSongsOptions inherits VerticalLayout {
+    in property <bool> running;
+    in-out property <bool> use-mic;
+    in-out property <bool> use-text;
+    in-out property <string> query;
+    callback search();
+    callback restart-clock();
+    in property <bool> paused;
+    callback play-pause();
+    in-out property <bool> no-parens;
+    in-out property <bool> no-slashes;
+    in-out property <int> lead;      // décimas de segundo
+    in-out property <bool> use-local;
+    in-out property <bool> choose;
+    callback toggle();
+    callback source-changed();
+    callback options-changed();
+    callback show-choices();
+
+    pure function secs(t: int) -> string {
+        return (t < 0 ? "−" : "") + floor(abs(t) / 10) + "," + mod(abs(t), 10) + " s";
+    }
+
+    padding: 12px;
+    spacing: 8px;
+
+    Text { text: @tr("CancionesAuto"); color: Theme.text-primary; font-size: 15px; font-weight: 800; }
+    Text { text: @tr("Experimental"); color: Theme.accent-strong; font-size: 11px; font-weight: 700; }
+    GlassButton {
+        label: root.running ? @tr("Detener") : @tr("Iniciar");
+        primary: !root.running;
+        danger: root.running;
+        clicked => { root.toggle(); }
+    }
+    // Siempre a la vista: si se eligió (o se encontró) la letra equivocada.
+    GlassButton {
+        label: @tr("Volver a elegir letra");
+        clicked => { root.show-choices(); }
+    }
+
+    ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            spacing: 8px;
+            alignment: start;
+            padding-right: 8px;
+
+            OptionTitle { text: @tr("DETECCIÓN"); }
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: start;
+                FilterChip { label: @tr("Reproductor"); selected: !root.use-mic && !root.use-text; clicked => { root.use-mic = false; root.use-text = false; root.source-changed(); } }
+                FilterChip { label: @tr("Micrófono"); selected: root.use-mic; clicked => { root.use-mic = true; root.use-text = false; root.source-changed(); } }
+            }
+            HorizontalLayout {
+                alignment: start;
+                FilterChip { label: @tr("Texto"); selected: root.use-text; clicked => { root.use-mic = false; root.use-text = true; root.source-changed(); } }
+            }
+            // Texto: el usuario dice qué canción es.
+            if root.use-text : LineEdit {
+                placeholder-text: @tr("Nombre de la canción");
+                text <=> root.query;
+                accepted => { root.search(); }
+            }
+            if root.use-text : GlassButton {
+                label: root.paused ? @tr("Reanudar") : @tr("Pausar");
+                primary: root.paused;
+                clicked => { root.play-pause(); }
+            }
+            if root.use-text : HorizontalLayout {
+                spacing: 4px;
+                alignment: start;
+                FilterChip { label: @tr("Buscar letra"); clicked => { root.search(); } }
+                FilterChip { label: @tr("Desde el inicio"); clicked => { root.restart-clock(); } }
+            }
+
+            OptionTitle { text: @tr("ELEGIR LA LETRA"); }
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: start;
+                FilterChip { label: @tr("Automática"); selected: !root.choose; clicked => { root.choose = false; root.options-changed(); } }
+                FilterChip { label: @tr("Elijo yo"); selected: root.choose; clicked => { root.choose = true; root.options-changed(); } }
+            }
+
+            OptionTitle { text: @tr("DELAY"); }
+            Text {
+                text: root.lead == 0 ? @tr("En su momento")
+                    : root.lead > 0 ? @tr("La letra sale {} antes", root.secs(root.lead))
+                    : @tr("La letra sale {} después", root.secs(-root.lead));
+                color: Theme.text-primary;
+                font-size: 12px;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
+            for step in [5, 50] : HorizontalLayout {
+                spacing: 4px;
+                alignment: start;
+                FilterChip { label: @tr("Antes {}", root.secs(step)); clicked => { root.lead = min(600, root.lead + step); } }
+                FilterChip { label: @tr("Después {}", root.secs(step)); clicked => { root.lead = max(-600, root.lead - step); } }
+            }
+            HorizontalLayout {
+                alignment: start;
+                FilterChip { label: @tr("Restablecer"); clicked => { root.lead = 10; } }
+            }
+
+            OptionTitle { text: @tr("LIMPIAR LA LETRA"); }
+            HorizontalLayout {
+                alignment: start;
+                FilterChip { label: @tr("Quitar (paréntesis)"); selected: root.no-parens; clicked => { root.no-parens = !root.no-parens; root.options-changed(); } }
+            }
+            HorizontalLayout {
+                alignment: start;
+                FilterChip { label: @tr("Quitar //"); selected: root.no-slashes; clicked => { root.no-slashes = !root.no-slashes; root.options-changed(); } }
+            }
+
+            OptionTitle { text: @tr("BUSCAR EN MIS CANCIONES"); }
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: start;
+                FilterChip { label: @tr("Sí"); selected: root.use-local; clicked => { root.use-local = true; root.options-changed(); } }
+                FilterChip { label: @tr("No"); selected: !root.use-local; clicked => { root.use-local = false; root.options-changed(); } }
+            }
+
+            Text {
+                text: @tr("Proyecta sola la letra de lo que suena. Busca en lrclib.net con el título que informa el reproductor; con micrófono solo reconoce canciones con tiempos grabados.");
+                color: Theme.text-muted;
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+// Zona central: la letra que va sonando, o las letras entre las que elegir.
+export component AutoSongsView inherits VerticalLayout {
+    in property <string> song-title;
+    in property <string> status;
+    in property <[string]> lines;
+    in property <int> current;
+    in property <[string]> choices;
+    callback pick(int);
+    callback jump(int);
+
+    spacing: 10px;
+
+    Text { text: root.song-title; color: Theme.text-primary; font-size: 16px; font-weight: 800; overflow: elide; }
+    Text { visible: self.text != ""; text: root.status; color: Theme.live-green; font-size: 12px; wrap: word-wrap; }
+
+    if root.choices.length > 0 : ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            spacing: 6px;
+            alignment: start;
+            padding-right: 8px;
+            for label[i] in root.choices : Rectangle {
+                height: 40px;
+                border-radius: 9px;
+                background: ta.has-hover ? Theme.accent-soft : Theme.bg-surface-1;
+                border-width: 1px;
+                border-color: ta.has-hover ? Theme.border-accent : Theme.border-subtle;
+                Text {
+                    x: 12px;
+                    width: parent.width - 24px;
+                    text: label;
+                    color: Theme.text-primary;
+                    font-size: 13px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                ta := TouchArea { mouse-cursor: pointer; clicked => { root.pick(i); } }
+            }
+        }
+    }
+
+    if root.choices.length == 0 : Rectangle {
+        vertical-stretch: 1;
+        min-height: 160px;
+        border-radius: 12px;
+        background: #0b0b0d;
+        clip: true;
+        property <length> line-h: 68px;
+        VerticalLayout {
+            // La línea actual queda en el centro.
+            y: (parent.height - parent.line-h) / 2 - max(0, root.current) * parent.line-h;
+            height: root.lines.length * parent.line-h;
+            animate y { duration: Theme.animations ? 300ms : 0ms; easing: ease-out; }
+            for line[i] in root.lines : Text {
+                height: 68px;
+                text: line == "" ? "♪" : line;
+                color: i == root.current ? Theme.accent-strong : #ffffff;
+                opacity: i == root.current ? 1.0 : max(0.15, 0.6 - 0.2 * (abs(i - root.current) - 1));
+                font-size: 18px;
+                font-weight: i == root.current ? 800 : 500;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                TouchArea { clicked => { root.jump(i); } }
+            }
+        }
+    }
+}

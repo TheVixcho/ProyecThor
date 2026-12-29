@@ -2,6 +2,7 @@ import { ScrollView, ListView, LineEdit, TextEdit, Slider } from "std-widgets.sl
 import { Theme } from "theme.slint";
 import { GlassCard, GlassButton, IconButton, IslandIconButton, ItemRowActionBtn, ItemMoreBtn, SlideTile, SwitchRow, PadTile, PadChip, ThemeSwatchButton, StyleGalleryCard, StyleScreenTarget, ScrubBar, SupportLinkCard, Toast, EmptyState, FilterChip, PanelHeader, SectionLabel, CountBadge, SegmentBar, SegmentTab, SearchField, ListRow, EqBand, FxSlider , PanelFrame, PanelGrip, PanelSplitter, BarButton, LiveTile} from "components.slint";
 import { TopBar } from "topbar.slint";
+import { AutoSongsView, AutoSongsOptions } from "auto_songs.slint";
 import { NavIsland, MenuDropdown, LiveKeyButton, ScreenChip, AddScreenRow, MenuEntry, NavEntry, ShortcutItem } from "navigation.slint";
 import { BibleSearchField, BibleSuggestionList, Segmented, ChapterGrid, VerseRow, WordHitRow, BibleSuggestion, BibleWordHitItem } from "bible_components.slint";
 import { ParallelPane, ParallelVerse, ReaderOptions, TtsPanel } from "bible_reader.slint";
@@ -367,6 +368,9 @@ export component MainWindow inherits Window {
     property <[NavEntry]> nav-col-live: [
         { action: "nav.alerts", label: @tr("Avisos"), icon: @image-url("icons/bell.svg"), active: root.active-tab == 17, badge: root.active-public-alert != "" || root.active-stage-alert != "" },
     ];
+    property <[NavEntry]> nav-col-experimental: [
+        { action: "nav.songs-auto", label: @tr("CancionesAuto"), icon: @image-url("icons/radio.svg"), active: root.active-tab == 18, badge: root.auto-songs-on },
+    ];
     // Si la sección actual vive dentro de "Más", su nombre sustituye a "Más"
     property <string> nav-extra-active-label:
           root.active-tab == 4 ? (root.design-subtab == 1 ? @tr("Shaders y EQ") : root.design-subtab == 2 ? @tr("Transiciones") : root.design-subtab == 3 ? @tr("Tiles") : @tr("Estilos"))
@@ -376,6 +380,7 @@ export component MainWindow inherits Window {
         : root.active-tab == 14 ? @tr("Pantallas y salas")
         : root.active-tab == 5 ? @tr("Red")
         : root.active-tab == 8 ? @tr("Captura")
+        : root.active-tab == 18 ? @tr("CancionesAuto")
         : "";
     property <image> nav-extra-active-icon:
           root.active-tab == 4 ? (root.design-subtab == 1 ? @image-url("icons/sliders.svg") : root.design-subtab == 2 ? @image-url("icons/shuffle.svg") : root.design-subtab == 3 ? @image-url("icons/columns.svg") : @image-url("icons/palette.svg"))
@@ -385,6 +390,7 @@ export component MainWindow inherits Window {
         : root.active-tab == 14 ? @image-url("icons/monitor.svg")
         : root.active-tab == 5 ? @image-url("icons/wifi.svg")
         : root.active-tab == 8 ? @image-url("icons/camera.svg")
+        : root.active-tab == 18 ? @image-url("icons/radio.svg")
         : @image-url("icons/grid.svg");
 
     property <[string]> menu-titles: [@tr("Archivo"), @tr("Editar"), @tr("Ver"), @tr("Proyección"), @tr("Red"), @tr("Herramientas"), @tr("Ayuda")];
@@ -541,6 +547,7 @@ export component MainWindow inherits Window {
         else if (id == "nav.capture") { root.go-tab(8); }
         else if (id == "nav.pads") { root.go-tab(6); }
         else if (id == "nav.alerts") { root.go-tab(17); }
+        else if (id == "nav.songs-auto") { root.go-tab(18); }
         else if (id == "live.alert-public") { if (root.alert-input != "") { root.send-public-alert(root.alert-input); } else { root.go-tab(17); } }
         else if (id == "live.alert-stage") { if (root.alert-input != "") { root.send-stage-alert(root.alert-input); } else { root.go-tab(17); } }
         else if (id == "live.clear-alerts") { root.clear-alerts(); }
@@ -711,7 +718,10 @@ export component MainWindow inherits Window {
     in property <string> lyrics-search-status: "";
     in-out property <bool> lyrics-results-open: false;
     in property <bool> song-has-sync: false;
-    in property <bool> auto-lyrics: false;
+    in property <int> lyrics-mode: 0;       // 0 manual, 1 automático (pista), 2 híbrido
+    in property <string> lyrics-status: ""; // qué está haciendo el modo de letras
+    in property <bool> lyrics-running: false;
+    in property <bool> lyrics-recording: false;
     in property <[SongBlockItem]> editor-blocks: [];
     in property <string> editor-title-warning: "";
     in property <int> editor-deleted-count: 0;
@@ -1436,7 +1446,58 @@ export component MainWindow inherits Window {
     callback search-song-lyrics();
     callback apply-lyrics-hit(int);
     callback close-lyrics-results();
-    callback toggle-auto-lyrics();
+    callback set-lyrics-mode(int);
+    callback toggle-lyrics-pause();
+    callback start-lyrics();
+    // CancionesAuto (experimental)
+    in property <bool> auto-songs-on: false;
+    in property <string> auto-songs-title: "";
+    in-out property <int> auto-songs-status-code: 0;
+    property <string> auto-songs-status:
+        root.auto-songs-status-code == 1 ? @tr("Esperando a que suene algo…")
+        : root.auto-songs-status-code == 2 ? @tr("Escribe la canción y pulsa «Buscar letra»")
+        : root.auto-songs-status-code == 3 ? @tr("No hay canciones con tiempos grabados: graba alguna en Canciones")
+        : root.auto-songs-status-code == 4 ? @tr("Escuchando…")
+        : root.auto-songs-status-code == 5 ? @tr("No se pudo escuchar el audio (hace falta «parec»)")
+        : root.auto-songs-status-code == 6 ? @tr("Nada sonando")
+        : root.auto-songs-status-code == 7 ? @tr("Mi canción, con sus tiempos")
+        : root.auto-songs-status-code == 8 ? @tr("Buscando la letra…")
+        : root.auto-songs-status-code == 9 ? @tr("Buscando opciones…")
+        : root.auto-songs-status-code == 10 ? @tr("No hay letras con tiempos para este título")
+        : root.auto-songs-status-code == 11 ? @tr("Elige la letra correcta")
+        : root.auto-songs-status-code == 12 ? @tr("Mi letra, con tiempos de internet")
+        : root.auto-songs-status-code == 13 ? @tr("Letra elegida")
+        : root.auto-songs-status-code == 14 ? @tr("Sin letra sincronizada publicada")
+        : root.auto-songs-status-code == 15 ? @tr("No se pudo buscar: revisa la conexión")
+        : root.auto-songs-status-code == 16 ? @tr("Letra de internet")
+        : root.auto-songs-status-code == 17 ? @tr("Cambió la canción: escríbela de nuevo")
+        : root.auto-songs-status-code == 18 ? @tr("Reconocida por el sonido")
+        : root.auto-songs-status-code == 19 ? @tr("Pulsa «Iniciar» primero")
+        : root.auto-songs-status-code == 20 ? @tr("No hay nada sonando en un reproductor")
+        : "";
+    in property <[string]> auto-songs-lines: [];
+    in property <int> auto-songs-index: -1;
+    in-out property <bool> listen-mic: false;
+    in-out property <int> auto-songs-lead: 10;      // décimas de segundo; >0 antes, <0 después
+    in-out property <bool> auto-songs-local: true;
+    callback auto-songs-options-changed();
+    in-out property <bool> auto-songs-choose: false;
+    in property <[string]> auto-songs-choices: [];
+    callback auto-songs-pick(int);
+    callback auto-songs-show-choices();
+    in-out property <bool> auto-songs-by-text: false;
+    in-out property <string> auto-songs-query: "";
+    callback auto-songs-search();
+    callback auto-songs-restart();
+    in property <bool> auto-songs-paused: false;
+    callback auto-songs-play-pause();
+    callback auto-songs-jump(int);
+    in-out property <bool> auto-songs-no-parens: false;
+    in-out property <bool> auto-songs-no-slashes: false;
+    callback toggle-auto-songs();
+    callback listen-source-changed();
+    callback toggle-timing-record();
+    callback cancel-timing-record();
     callback refresh-editor-blocks();
     callback song-block-edited(int, string);
     callback song-block-action(int, int);
@@ -2249,6 +2310,30 @@ export component MainWindow inherits Window {
                 VerticalLayout {
                     spacing: 10px;
 
+                // ── Tab 18: opciones de CancionesAuto, encima de la cola ──
+                if root.active-tab == 18 : GlassCard {
+                    vertical-stretch: 1;
+                    AutoSongsOptions {
+                        running: root.auto-songs-on;
+                        use-mic <=> root.listen-mic;
+                        use-text <=> root.auto-songs-by-text;
+                        query <=> root.auto-songs-query;
+                        search => { root.auto-songs-search(); }
+                        restart-clock => { root.auto-songs-restart(); }
+                        paused: root.auto-songs-paused;
+                        play-pause => { root.auto-songs-play-pause(); }
+                        no-parens <=> root.auto-songs-no-parens;
+                        no-slashes <=> root.auto-songs-no-slashes;
+                        lead <=> root.auto-songs-lead;
+                        use-local <=> root.auto-songs-local;
+                        choose <=> root.auto-songs-choose;
+                        toggle => { root.toggle-auto-songs(); }
+                        source-changed => { root.listen-source-changed(); }
+                        options-changed => { root.auto-songs-options-changed(); }
+                        show-choices => { root.auto-songs-show-choices(); }
+                    }
+                }
+
                 // ── Tab 13: Panel de COLECCIONES (Dashboard Opción A) ──
                 if root.active-tab == 13 : GlassCard {
                     vertical-stretch: 1;
@@ -2734,7 +2819,7 @@ export component MainWindow inherits Window {
                 // limita su alto para dejar más sitio a la lista (salvo en modo Biblia).
                 GlassCard {
                     vertical-stretch: 1;
-                    max-height: (!root.content-dock-bottom && (root.active-tab == 13 || root.active-tab == 0 || root.active-tab == 2 || root.active-tab == 10)) ? 330px : 100000px;
+                    max-height: (!root.content-dock-bottom && (root.active-tab == 13 || root.active-tab == 0 || root.active-tab == 2 || root.active-tab == 10 || root.active-tab == 18)) ? (root.active-tab == 18 ? 220px : 330px) : 100000px;
 
                     VerticalLayout {
                         padding: Theme.space-md;
@@ -4322,15 +4407,6 @@ export component MainWindow inherits Window {
                                 spacing: 6px;
                                 alignment: end;
 
-                                if root.active-tab == 0 && root.selected-library-index >= 0 && (root.song-has-sync || root.auto-lyrics) : VerticalLayout {
-                                    alignment: center;
-                                    FilterChip {
-                                        label: @tr("Avance automático");
-                                        selected: root.auto-lyrics;
-                                        clicked => { root.toggle-auto-lyrics(); }
-                                    }
-                                }
-
                                 // Destino real de lo que se proyecta (mismo ajuste que Proyección › Enviar a). Clic = cambiar.
                                 if root.selected-library-index >= 0 : Rectangle {
                                     y: (parent.height - self.height) / 2;
@@ -4396,7 +4472,7 @@ export component MainWindow inherits Window {
                                 }
                                 // Controles que mueven lo que ve el público ahora mismo.
                                 if root.active-tab == 0 : Rectangle {
-                                    width: 78px;
+                                    width: 90px;
                                     height: 30px;
                                     border-radius: 15px;
                                     background: Theme.accent-soft;
@@ -4467,6 +4543,65 @@ export component MainWindow inherits Window {
                                     root.open-item-modal(2, root.active-tab == 0 ? 0 : 1, root.selected-item-title,
                                         root.active-tab == 0 ? root.selected-song-author : root.selected-media-info, root.selected-library-path);
                                 }
+                            }
+                        }
+
+                        // Cómo avanza la letra. Sin tiempos guardados, elegir un modo los busca.
+                        if root.active-tab == 0 && root.selected-library-index >= 0 : HorizontalLayout {
+                            spacing: 4px;
+                            alignment: start;
+                            FilterChip {
+                                label: @tr("Manual");
+                                selected: root.lyrics-mode == 0;
+                                clicked => { root.set-lyrics-mode(0); }
+                            }
+                            FilterChip {
+                                label: @tr("Automático");
+                                selected: root.lyrics-mode == 1;
+                                clicked => { root.set-lyrics-mode(1); }
+                            }
+                            FilterChip {
+                                label: @tr("Híbrido");
+                                selected: root.lyrics-mode == 2;
+                                clicked => { root.set-lyrics-mode(2); }
+                            }
+                            // Híbrido: avisar de que la canción empezó (audio fuera de la app, banda).
+                            if root.lyrics-mode == 2 : FilterChip {
+                                label: root.lyrics-running ? @tr("Reiniciar") : @tr("Empezar canción");
+                                selected: !root.lyrics-running;
+                                clicked => { root.start-lyrics(); }
+                            }
+                            // Estado; en híbrido, clic = pausar o reanudar.
+                            if root.lyrics-mode != 0 && !root.lyrics-recording : FilterChip {
+                                label: root.lyrics-status;
+                                clicked => { root.toggle-lyrics-pause(); }
+                            }
+                        }
+
+                        // Grabar los tiempos propios (canciones sin tiempos en internet o versiones de la banda).
+                        if root.active-tab == 0 && root.selected-library-index >= 0 : HorizontalLayout {
+                            spacing: 4px;
+                            alignment: start;
+                            FilterChip {
+                                label: root.lyrics-recording ? @tr("Guardar tiempos") : @tr("Grabar tiempos");
+                                selected: root.lyrics-recording;
+                                clicked => { root.toggle-timing-record(); }
+                            }
+                            if !root.lyrics-recording : FilterChip {
+                                label: @tr("Micrófono");
+                                selected: root.listen-mic;
+                                clicked => { root.listen-mic = !root.listen-mic; root.listen-source-changed(); }
+                            }
+                            if root.lyrics-recording : FilterChip {
+                                label: @tr("Cancelar");
+                                clicked => { root.cancel-timing-record(); }
+                            }
+                            if root.lyrics-recording : Text {
+                                text: root.lyrics-status;
+                                color: Theme.live-green;
+                                font-size: 12px;
+                                font-weight: 700;
+                                vertical-alignment: center;
                             }
                         }
 
@@ -6430,6 +6565,18 @@ export component MainWindow inherits Window {
                                 }
                             }
                         }
+                    }
+
+                    // ── Mode 18: CancionesAuto (experimental) ──
+                    if root.active-tab == 18 : AutoSongsView {
+                        vertical-stretch: 1;
+                        song-title: root.auto-songs-title;
+                        status: root.auto-songs-status;
+                        lines: root.auto-songs-lines;
+                        current: root.auto-songs-index;
+                        choices: root.auto-songs-choices;
+                        pick(i) => { root.auto-songs-pick(i); }
+                        jump(i) => { root.auto-songs-jump(i); }
                     }
 
                     // ── Mode 17: AVISOS (alertas nativas para Público y Stage) ──
@@ -11011,6 +11158,8 @@ export component MainWindow inherits Window {
         col-b: root.nav-col-outputs;
         col-c-title: @tr("EN VIVO");
         col-c: root.nav-col-live;
+        col-d-title: @tr("Experimental");
+        col-d: root.nav-col-experimental;
         expanded <=> root.nav-expanded;
         hidden <=> root.nav-island-hidden;
         reloading: root.hub-scanning;

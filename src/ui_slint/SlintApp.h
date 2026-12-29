@@ -28,6 +28,7 @@
 #include "UpdateInstaller.h"
 #include "NetworkStreamServer.h"
 #include "FrameEncodeWorker.h"
+#include "LiveListener.h"
 #include "PngEncodeWorker.h"
 #include "SmartTvCaster.h"
 #include "ChatMessageStore.h"
@@ -979,7 +980,72 @@ private:
     uint64_t    m_OnlineSearchGen = 0;
     slint::Timer m_OnlineSearchTimer;
     void        ResetLyricsSearch();
-    void        ToggleAutoLyrics();
+    void        SetLyricsMode(int mode);   // 0 manual, 1 automático (pista), 2 híbrido (reloj propio)
+    void        NoteOperatorSlide(int index);
+    void        StartHybridSong();
+    void        FindSongTimings(int mode);   // busca los tiempos en internet y activa el modo
+    void        ToggleTimingRecord();        // empezar / guardar la grabación de tiempos
+    void        CancelTimingRecord();
+    void        UpdateTimingRecord();        // desde OnTick
+    std::string m_RecPath;                   // vacío = no se está grabando
+    int64_t     m_RecStartMs = 0;
+    std::vector<proyecthor::core::SlideCue> m_RecCues;
+    std::vector<std::string> m_RecBodies;
+
+    // ── Escuchar el audio (SlintAppAutoSongs.cpp) ──
+    enum class ListenMode { None, Record, Song, Auto };
+    struct AutoSoundSong { std::string title; std::vector<proyecthor::core::LyricBlock> blocks; };
+    bool        StartSoundFollow(const std::string& songPath);
+    void        StopListening();
+    void        StartChromaRecording();
+    bool        SaveChromaRecording(const std::string& songPath);
+    void        BindAutoSongs();
+    void        StartAutoSongs();
+    void        StopAutoSongs(bool clearText);
+    void        StartAutoBySound();
+    void        SetAutoBlocks(std::vector<proyecthor::core::LyricBlock> blocks);
+    void        ShowAutoText(const std::string& text);
+    void        AutoSongsTrackChanged(const proyecthor::core::PlayerTrack& track);
+    void        AutoSongsTick();
+    void        SearchAutoLyrics(std::vector<std::string> queries, size_t next, uint64_t gen,
+                                 std::string label, double lengthSec);
+    void        CollectChoices(std::vector<std::string> queries, size_t next, uint64_t gen);
+    void        ShowChoices();
+    void        ApplyLyricsChoice(const proyecthor::core::LyricsHit& hit);
+    void        SetChoiceLabels(const std::vector<proyecthor::core::LyricsHit>& hits);
+    std::vector<proyecthor::core::LyricsHit>    m_AutoChoices;
+    std::map<std::string, proyecthor::core::LyricsHit> m_AutoPicked;   // elegidas en esta sesión
+    int         m_AutoSearchMode = -1;   // «mis canciones» y «elijo yo»: si cambian se vuelve a buscar
+    std::map<std::string, int>  m_AutoDelays;   // delay de cada canción en esta sesión
+    bool        m_AutoOwnClock = false;   // modo Texto sin reproductor: reloj propio
+    int64_t     m_AutoClockStart = 0;
+    bool        m_AutoPaused = false;
+    int64_t     m_AutoPausePos = 0;
+    int64_t     AutoClockPos() const;     // por dónde va (ms), sin el delay
+    void        SeekAutoClock(int64_t posMs);
+    std::string CleanAuto(const std::string& text) const;
+    void        FillAutoLines();
+    std::string m_AutoLabel;              // con qué se comparan las opciones
+    double      m_AutoLength = 0;
+    bool        FindLocalSong(const std::string& player);   // rellena m_AutoLocal*
+    std::vector<std::string> m_AutoLocalSlides;              // vacío = no es una canción mía
+    std::string m_AutoLocalPath;
+    ProyecThor::Core::LiveListener              m_Listener;
+    ListenMode                                  m_ListenMode = ListenMode::None;
+    bool                                        m_AutoOn = false;
+    bool                                        m_AutoPolling = false;
+    int64_t                                     m_AutoPollAt = 0;
+    int64_t                                     m_AutoTrackAt = 0;
+    uint64_t                                    m_AutoGen = 0;
+    int                                         m_AutoSoundSong = -1;
+    std::string                                 m_AutoTrackKey;
+    std::string                                 m_AutoShown;    // línea que puso CancionesAuto
+    proyecthor::core::PlayerTrack               m_AutoTrack;
+    std::vector<proyecthor::core::LyricBlock>   m_AutoBlocks;
+    std::vector<AutoSoundSong>                  m_AutoSound;
+    slint::Timer                                m_AutoTimer;
+    void        UpdateHybridStatus(int64_t nowMs);
+    proyecthor::core::HybridFollower m_Hybrid;
     void        StopAutoLyrics();
     void        UpdateAutoLyrics();        // desde OnTick
     std::vector<proyecthor::core::LyricsHit> m_LyricsHits;

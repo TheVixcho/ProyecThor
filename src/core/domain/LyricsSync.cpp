@@ -1,4 +1,9 @@
 #include "LyricsSync.h"
+#include <cstdlib>
+#include <cmath>
+#include <regex>
+#include <set>
+#include <cctype>
 
 #include <nlohmann/json.hpp>
 
@@ -152,6 +157,279 @@ int SlideAt(const std::vector<SlideCue>& timeline, int64_t posMs) {
         slide = cue.slide;
     }
     return slide;
+}
+
+PlayerTrack PickPlayerTrack(const std::string& output) {
+    PlayerTrack best;
+    int bestRank = -1;
+    size_t start = 0;
+    while (start < output.size()) {
+        size_t end = output.find('\n', start);
+        if (end == std::string::npos) end = output.size();
+        std::vector<std::string> f;
+        size_t at = start;
+        while (at <= end) {
+            size_t tab = output.find('\t', at);
+            if (tab == std::string::npos || tab > end) tab = end;
+            f.push_back(output.substr(at, tab - at));
+            at = tab + 1;
+        }
+        start = end + 1;
+        if (f.size() < 5 || f[2].empty()) continue;
+        PlayerTrack t;
+        t.playing    = f[0] == "Playing";
+        t.artist     = f[1];
+        t.title      = f[2];
+        t.positionMs = std::atoll(f[3].c_str()) / 1000;
+        t.lengthMs   = std::atoll(f[4].c_str()) / 1000;
+        const int rank = (t.playing ? 2 : 0) + (t.artist.empty() ? 0 : 1);
+        if (rank > bestRank) { best = t; bestRank = rank; }
+    }
+    return best;
+}
+
+std::string LyricsQuery(const std::string& artist, const std::string& title) {
+    const auto icase = std::regex::icase;
+    std::string t = std::regex_replace(title, std::regex("^\\(\\d+\\)\\s*"), "");
+    t = std::regex_replace(t, std::regex("\\s*-\\s*YouTube$"), "");
+    // Paréntesis o corchetes con datos del video, no de la canción.
+    t = std::regex_replace(t, std::regex("\\s*[\\(\\[][^\\)\\]]*(official|oficial|video|audio|lyric|letra|visualizer|remaster|live|vivo|cover|karaoke|pista|hd|4k)[^\\)\\]]*[\\)\\]]", icase), "");
+    t = std::regex_replace(t, std::regex("#\\S+|\\b(video oficial|official video|official music video|audio oficial|con letra|lyric video|en vivo|karaoke|lyrics|letra|hd|4k)\\b", icase), "");
+    t = std::regex_replace(t, std::regex("\\s+(ft|feat)\\.?\\s.*?(?=\\s[-|]|$)", icase), "");
+    t = std::regex_replace(t, std::regex("[\"]|\\s{2,}"), " ");
+    t = std::regex_replace(t, std::regex("^[\\s\\-|]+|[\\s\\-|]+$"), "");
+    std::string a = std::regex_replace(artist, std::regex("\\s*-\\s*Topic$|VEVO$", icase), "");
+    if (a.empty() || t.find(" - ") != std::string::npos) return t;
+    return a + " " + t;
+}
+
+std::vector<std::string> LyricsQueries(const std::string& artist, const std::string& title) {
+    std::vector<std::string> out;
+    const auto add = [&out](const std::string& q) {
+        if (q.size() >= 4 && out.size() < 4 && std::find(out.begin(), out.end(), q) == out.end()) out.push_back(q);
+    };
+    add(LyricsQuery(artist, title));
+    // "Artista - Canción | Iglesia": cada trozo por separado, el más largo primero.
+    const std::string clean = LyricsQuery("", title);
+    const std::regex sep("\\s+-\\s+|\\s*(\\||//|–|—|:)\\s*");
+    std::vector<std::string> parts(std::sregex_token_iterator(clean.begin(), clean.end(), sep, -1), std::sregex_token_iterator());
+    // Lo habitual es «Canción - Artista | lo demás»: primero los dos juntos, luego sueltos.
+    if (parts.size() > 1) add(parts[0] + " " + parts[1]);
+    for (const auto& p : parts) add(p);
+    return out;
+}
+
+namespace {
+std::vector<std::string> KeyWords(const std::string& text) {
+    static const std::set<std::string> kFiller = { "a", "al", "de", "del", "el", "en", "es", "la", "las", "lo", "los", "me", "mi",
+        "mis", "que", "se", "su", "te", "tu", "un", "una", "y", "con", "por", "the", "of", "and", "to", "my", "is", "in" };
+    std::vector<std::string> all, keys;
+    std::string word;
+    const auto flush = [&]() {
+        const std::string w = Fold(word);
+        word.clear();
+        if (w.empty()) return;
+        all.push_back(w);
+        if (!kFiller.count(w)) keys.push_back(w);
+    };
+    for (const unsigned char ch : text) {
+        if (ch < 0x80 && !std::isalnum(ch)) flush();
+        else word += static_cast<char>(ch);
+    }
+    flush();
+    return keys.empty() ? all : keys;
+}
+
+// Iguales, o a una letra de distancia si son largas.
+bool SameWord(const std::string& a, const std::string& b) {
+    if (a == b) return true;
+    if (a.size() < 5 || b.size() < 5 || a.size() > b.size() + 1 || b.size() > a.size() + 1) return false;
+    size_t i = 0;
+    while (i < a.size() && i < b.size() && a[i] == b[i]) ++i;
+    const size_t x = a.size() >= b.size() ? i + 1 : i, y = b.size() >= a.size() ? i + 1 : i;
+    return a.compare(x, std::string::npos, b, y, std::string::npos) == 0;
+}
+} // namespace
+
+double TitleScore(const std::string& text, const std::string& title, int* found) {
+    const auto have = KeyWords(text), want = KeyWords(title);
+    int hits = 0;
+    for (const auto& w : want)
+        if (std::any_of(have.begin(), have.end(), [&w](const std::string& h) { return SameWord(h, w); })) ++hits;
+    if (found) *found = hits;
+    return want.empty() ? 0.0 : static_cast<double>(hits) / static_cast<double>(want.size());
+}
+
+int PickSyncedHit(const std::vector<LyricsHit>& hits, double lengthSec) {
+    int best = -1;
+    double bestDiff = 0;
+    for (int i = 0; i < static_cast<int>(hits.size()); ++i) {
+        if (hits[i].synced.empty()) continue;
+        if (lengthSec <= 0) return i;
+        const double diff = std::abs(hits[i].durationSec - lengthSec);
+        if (diff <= 15.0 && (best < 0 || diff < bestDiff)) { best = i; bestDiff = diff; }
+    }
+    return best;
+}
+
+std::vector<LyricBlock> BuildLyricBlocks(const std::vector<LrcLine>& lines) {
+    std::vector<LyricBlock> out;
+    int inBlock = 0;
+    int64_t last = 0;
+    for (const auto& line : lines) {
+        if (line.text.empty()) {
+            out.push_back({ line.timeMs, "" });
+            inBlock = 0;
+        } else if (inBlock == 1 && line.timeMs - last < 8000) {
+            out.back().text += "\n" + line.text;
+            inBlock = 2;
+        } else {
+            out.push_back({ line.timeMs, line.text });
+            inBlock = 1;
+        }
+        last = line.timeMs;
+    }
+    return out;
+}
+
+bool HitMatches(const std::string& playing, const std::string& title, const std::string& artist) {
+    return TitleScore(playing, title) >= 0.6 && TitleScore(title + " " + artist, LyricsQuery("", playing)) >= 0.5;
+}
+
+bool TitleMatches(const std::string& player, const std::string& title) {
+    int found = 0;
+    if (TitleScore(player, title, &found) < 0.75) return false;
+    // Una sola palabra solo vale si es larga y lo que suena apenas dice nada más.
+    return found >= 2 || (found == 1 && KeyWords(title).size() == 1 && KeyWords(title)[0].size() >= 6 && KeyWords(player).size() <= 3);
+}
+
+std::vector<LyricBlock> BlocksFromSlides(const std::vector<LrcLine>& lines, const std::vector<std::string>& slides) {
+    std::vector<LyricBlock> out;
+    std::set<int> used;
+    int last = -1;
+    for (const auto& cue : BuildSlideTimeline(lines, slides)) {
+        used.insert(cue.slide);
+        if (cue.slide == last) continue;
+        last = cue.slide;
+        out.push_back({ cue.timeMs, slides[cue.slide] });
+    }
+    // Si casi nada coincide, es otra letra.
+    if (used.size() * 2 < std::set<std::string>(slides.begin(), slides.end()).size()) out.clear();
+    return out;
+}
+
+std::string CleanLyricText(const std::string& text, bool parentheses, bool slashes) {
+    static const std::regex kParen("\\([^()]*\\)|\\[[^\\[\\]]*\\]"), kSlash("/{2,}|\\\\{2,}"),
+        kSpaces("[ \\t]{2,}"), kEdges("^[ \\t/]+|[ \\t/]+$");
+    std::string out;
+    for (size_t start = 0; start <= text.size();) {
+        size_t end = text.find('\n', start);
+        if (end == std::string::npos) end = text.size();
+        std::string line = text.substr(start, end - start);
+        start = end + 1;
+        if (parentheses) line = std::regex_replace(line, kParen, "");
+        if (slashes) line = std::regex_replace(line, kSlash, "");
+        line = std::regex_replace(std::regex_replace(line, kSpaces, " "), kEdges, "");
+        if (line.empty()) continue;
+        if (!out.empty()) out += '\n';
+        out += line;
+    }
+    return out;
+}
+
+void RecordCue(std::vector<SlideCue>& cues, int slide, int64_t timeMs) {
+    if (!cues.empty() && cues.back().slide == slide) return;
+    if (cues.size() >= 2 && cues[cues.size() - 2].slide == slide && timeMs - cues.back().timeMs < 2000) {
+        cues.pop_back();
+        return;
+    }
+    cues.push_back({ timeMs, slide });
+}
+
+HybridFollower::HybridFollower(const std::vector<SlideCue>& timeline) {
+    for (const auto& cue : timeline)
+        if (m_Sections.empty() || m_Sections.back().slide != cue.slide) m_Sections.push_back(cue);
+}
+
+double HybridFollower::PosAt(int64_t nowMs) const {
+    return m_Running ? m_SongMs + static_cast<double>(nowMs - m_RealMs) / m_Factor : m_SongMs;
+}
+
+void HybridFollower::Start(int64_t nowMs) {
+    m_Cur      = -1;
+    m_SongMs   = 0;
+    m_RealMs   = nowMs;
+    m_Running  = true;
+    m_Paused   = false;
+    m_PressIdx = -1;
+    m_AutoMs   = -1;
+}
+
+void HybridFollower::OperatorSlide(int slide, int64_t nowMs) {
+    // Volver a proyectar la misma (cambio de estilo, etc.) no reinicia la sección.
+    if ((m_Running || m_Paused) && m_Cur >= 0 && m_Sections[m_Cur].slide == slide) return;
+
+    // Se mira antes que nada: la anterior puede repetirse más adelante (coro).
+    if (m_Running && m_AutoMs >= 0 && nowMs - m_AutoMs < 8000 && m_Cur > 0 && m_Sections[m_Cur - 1].slide == slide) {
+        --m_Cur;
+        m_Running = false;
+        m_AutoMs  = -1;
+        return;
+    }
+
+    // La aparición de esa diapositiva más cercana a la que toca ahora.
+    const int expected = m_Cur + 1;
+    int best = -1;
+    for (int i = 0; i < static_cast<int>(m_Sections.size()); ++i) {
+        if (m_Sections[i].slide != slide) continue;
+        if (best < 0 || std::abs(i - expected) <= std::abs(best - expected)) best = i;
+    }
+    if (best < 0) return;   // diapositiva sin tiempos: el reloj sigue donde estaba
+
+    m_Cur    = best;
+    m_Paused = false;
+    m_AutoMs = -1;
+    if (m_PressIdx >= 0 && best > m_PressIdx) {
+        const double song = static_cast<double>(m_Sections[best].timeMs - m_Sections[m_PressIdx].timeMs);
+        const double ratio = song > 0 ? static_cast<double>(nowMs - m_PressMs) / song : 0;
+        // Fuera de este margen hubo un solo, una repetición o una parada, no otro tempo.
+        if (ratio > 0.7 && ratio < 1.4) m_Factor = (m_Factor + ratio) / 2.0;
+    }
+    m_PressIdx = best;
+    m_PressMs  = nowMs;
+    m_SongMs   = static_cast<double>(m_Sections[best].timeMs);
+    m_RealMs   = nowMs;
+    m_Running  = true;
+}
+
+int HybridFollower::Update(int64_t nowMs, int64_t leadMs) {
+    if (!m_Running) return -1;
+    const double pos = PosAt(nowMs) + static_cast<double>(leadMs);
+    int idx = m_Cur;
+    while (idx + 1 < static_cast<int>(m_Sections.size()) && pos >= static_cast<double>(m_Sections[idx + 1].timeMs)) ++idx;
+    if (idx == m_Cur) return -1;
+    m_Cur    = idx;
+    m_AutoMs = nowMs;
+    return m_Sections[idx].slide;
+}
+
+void HybridFollower::TogglePause(int64_t nowMs) {
+    if (m_Running) {
+        m_SongMs   = PosAt(nowMs);
+        m_Running  = false;
+        m_Paused   = true;
+        m_PressIdx = -1;   // el tiempo parado no cuenta como tempo
+    } else if (m_Paused) {
+        m_RealMs  = nowMs;
+        m_Running = true;
+        m_Paused  = false;
+    }
+}
+
+int64_t HybridFollower::MsToNext(int64_t nowMs, int64_t leadMs) const {
+    if (!m_Running || m_Cur + 1 >= static_cast<int>(m_Sections.size())) return -1;
+    const double song = static_cast<double>(m_Sections[m_Cur + 1].timeMs - leadMs) - PosAt(nowMs);
+    return song > 0 ? static_cast<int64_t>(song * m_Factor) : 0;
 }
 
 } // namespace core

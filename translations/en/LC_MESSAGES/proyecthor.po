@@ -2922,3 +2922,174 @@ msgstr "Screen"
 
 msgid "Crear una sala…"
 msgstr "Create a room…"
+
+msgid "Automático"
+msgstr "Automatic"
+
+msgid "Híbrido"
+msgstr "Hybrid"
+
+msgid "Empezar canción"
+msgstr "Start song"
+
+msgid "Grabar tiempos"
+msgstr "Record timings"
+
+msgid "Guardar tiempos"
+msgstr "Save timings"
+
+msgid "Experimental"
+msgstr "Experimental"
+
+msgid "Iniciar"
+msgstr "Start"
+
+msgid "Reproductor"
+msgstr "Player"
+
+msgid "Micrófono"
+msgstr "Microphone"
+
+msgid "Proyecta sola la letra de lo que suena. Busca en lrclib.net con el título que informa el reproductor; con micrófono solo reconoce canciones con tiempos grabados."
+msgstr "Projects the lyrics of whatever is playing on its own. Searches lrclib.net with the title the player reports; with the microphone it only recognizes songs with recorded timings."
+
+msgid "LA LETRA SALE ANTES"
+msgstr "SHOW LYRICS EARLIER"
+
+msgid "AJUSTE DE ESTA CANCIÓN"
+msgstr "THIS SONG OFFSET"
+
+msgid "Atrasar"
+msgstr "Later"
+
+msgid "Adelantar"
+msgstr "Earlier"
+
+msgid "BUSCAR EN MIS CANCIONES"
+msgstr "SEARCH MY SONGS"
+
+msgid "Sí"
+msgstr "Yes"
+
+msgid "No"
+msgstr "No"
+
+msgid "ELEGIR LA LETRA"
+msgstr "PICK THE LYRICS"
+
+msgid "Automática"
+msgstr "Automatic"
+
+msgid "Elijo yo"
+msgstr "I choose"
+
+msgid "Volver a elegir letra"
+msgstr "Pick the lyrics again"
+
+msgid "DELAY"
+msgstr "DELAY"
+
+msgid "En su momento"
+msgstr "On time"
+
+msgid "La letra sale {} antes"
+msgstr "Lyrics show {} early"
+
+msgid "La letra sale {} después"
+msgstr "Lyrics show {} late"
+
+msgid "Antes {}"
+msgstr "Earlier {}"
+
+msgid "Después {}"
+msgstr "Later {}"
+
+msgid "DETECCIÓN"
+msgstr "DETECTION"
+
+msgid "Nombre de la canción"
+msgstr "Song name"
+
+msgid "Buscar letra"
+msgstr "Search lyrics"
+
+msgid "Desde el inicio"
+msgstr "From the start"
+
+msgid "Reanudar"
+msgstr "Resume"
+
+msgid "Pausar"
+msgstr "Pause"
+
+msgid "LIMPIAR LA LETRA"
+msgstr "CLEAN THE LYRICS"
+
+msgid "Quitar (paréntesis)"
+msgstr "Remove (parentheses)"
+
+msgid "Quitar //"
+msgstr "Remove //"
+
+msgid "CancionesAuto"
+msgstr "AutoSongs"
+
+msgid "Esperando a que suene algo…"
+msgstr "Waiting for something to play…"
+
+msgid "Escribe la canción y pulsa «Buscar letra»"
+msgstr "Type the song and press \"Search lyrics\""
+
+msgid "No hay canciones con tiempos grabados: graba alguna en Canciones"
+msgstr "No songs with recorded timings: record one in Songs"
+
+msgid "Escuchando…"
+msgstr "Listening…"
+
+msgid "No se pudo escuchar el audio (hace falta «parec»)"
+msgstr "Could not listen to the audio (\"parec\" is required)"
+
+msgid "Nada sonando"
+msgstr "Nothing playing"
+
+msgid "Mi canción, con sus tiempos"
+msgstr "My song, with its timings"
+
+msgid "Buscando la letra…"
+msgstr "Searching the lyrics…"
+
+msgid "Buscando opciones…"
+msgstr "Searching options…"
+
+msgid "No hay letras con tiempos para este título"
+msgstr "No timed lyrics for this title"
+
+msgid "Elige la letra correcta"
+msgstr "Pick the right lyrics"
+
+msgid "Mi letra, con tiempos de internet"
+msgstr "My lyrics, with online timings"
+
+msgid "Letra elegida"
+msgstr "Chosen lyrics"
+
+msgid "Sin letra sincronizada publicada"
+msgstr "No synced lyrics published"
+
+msgid "No se pudo buscar: revisa la conexión"
+msgstr "Search failed: check your connection"
+
+msgid "Letra de internet"
+msgstr "Online lyrics"
+
+msgid "Cambió la canción: escríbela de nuevo"
+msgstr "The song changed: type it again"
+
+msgid "Reconocida por el sonido"
+msgstr "Recognized by sound"
+
+msgid "Pulsa «Iniciar» primero"
+msgstr "Press \"Start\" first"
+
+msgid "No hay nada sonando en un reproductor"
+msgstr "Nothing is playing in a player"

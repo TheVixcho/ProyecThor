@@ -16,6 +16,10 @@ las notas de cada release de GitHub se generan a partir de la sección de su ver
 - Al proyectar letra, Biblia o fondo sin salidas prendidas se prende Público (con 2 monitores o más).
 - La vista previa usa la misma composición que la salida real de Público y Stage.
 - La página LAN muestra la referencia bíblica y usa la misma fuente, márgenes y cortes de línea que la vista previa. «Predeterminada» es ahora la sans del sistema en todas las pantallas.
+- **CancionesAuto** (Más → Experimental, Linux): proyecta sola la letra de lo que suena en el reproductor; las canciones grabadas también se reconocen por el sonido. Panel de opciones: Delay para que la letra salga antes o después (1 s antes por defecto, recordado por canción) y búsqueda en tus propias canciones. Detección por reproductor, micrófono o texto (escribes la canción), con pausa y clic en una línea para ir a ella. Opción de quitar paréntesis y «//». Con «Elijo yo» se muestran las letras encontradas y eliges una. La coincidencia es por palabras clave: aguanta erratas y títulos de video distintos.
+- Automático escucha el escritorio o el micrófono en las canciones con tiempos grabados.
+- **Grabar tiempos**: pasa las estrofas una vez mientras suena la canción y quedan guardadas para Híbrido y Automático; sirve para canciones que no tienen tiempos en internet.
+- Modo de letras **Manual / Automático / Híbrido**. El híbrido es para banda en vivo: tu primer cambio pone en marcha un reloj con los tiempos de la letra, «Empezar canción» arranca el reloj desde la introducción (útil si el audio suena fuera de la app), cada cambio manual lo vuelve a enganchar y ajusta el tempo, y se puede pausar. Requiere letra sincronizada.
 - El paralelo de la Biblia acepta varias citas separadas por «;» y las proyecta juntas.
 - En los fondos Papel y Sepia, el versículo bajo el ratón ya se puede leer.
 - Con contenido fijo (letras, biblia, fondos de imagen), la página LAN y las salas en red muestran la misma imagen que Público, píxel a píxel. Con vídeo, reloj o aviso animado se siguen dibujando en el navegador.

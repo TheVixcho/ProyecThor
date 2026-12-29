@@ -194,6 +194,8 @@ export component NavIsland inherits Rectangle {
     in property <[NavEntry]> col-b;
     in property <string> col-c-title;
     in property <[NavEntry]> col-c;
+    in property <string> col-d-title;
+    in property <[NavEntry]> col-d;
     in-out property <bool> expanded: false;
     // Colapsada del todo: solo queda una pestaña mínima (no reserva espacio).
     in-out property <bool> hidden: false;
@@ -390,6 +392,12 @@ export component NavIsland inherits Rectangle {
                 NavColumn {
                     title: root.col-c-title;
                     entries: root.col-c;
+                    action(id) => { root.expanded = false; root.action(id); }
+                }
+                Rectangle { width: 1px; background: Theme.border-subtle; }
+                NavColumn {
+                    title: root.col-d-title;
+                    entries: root.col-d;
                     action(id) => { root.expanded = false; root.action(id); }
                 }
             }

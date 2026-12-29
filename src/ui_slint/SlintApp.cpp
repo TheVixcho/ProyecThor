@@ -14,6 +14,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <set>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -1149,7 +1150,10 @@ void AppendNoteLines(const std::string& notes, std::vector<NoteLine>& out) {
         if (line.empty()) continue;
         NoteLine n;
         n.kind = 2;
-        if (line.rfind("### ", 0) == 0) {
+        if (line.rfind("> ", 0) == 0) {
+            n.kind = 3;   // resumen destacado
+            line.erase(0, 2);
+        } else if (line.rfind("### ", 0) == 0) {
             n.kind = 1;
             line.erase(0, 4);
         } else {
@@ -1387,6 +1391,14 @@ void WriteSoftwareRendererMarker(bool on) {
 }
 } // namespace
 
+static int64_t SteadyMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// Se adelanta un poco para que la congregación llegue a leer.
+static constexpr int64_t kLyricsLeadMs = 400;
+
 void SlintApp::BindCallbacks() {
     m_Main->set_use_software_renderer(ReadSoftwareRendererMarker());
     m_Main->on_software_renderer_changed([this](bool on) {
@@ -1516,7 +1528,18 @@ void SlintApp::BindCallbacks() {
         ++m_LyricsSearchGen;
         m_Main->set_lyrics_results_open(false);
     });
-    m_Main->on_toggle_auto_lyrics([this]() { ToggleAutoLyrics(); });
+    BindAutoSongs();
+    m_Main->on_set_lyrics_mode([this](int mode) { SetLyricsMode(mode); });
+    m_Main->on_toggle_timing_record([this]() { ToggleTimingRecord(); });
+    m_Main->on_cancel_timing_record([this]() {
+        CancelTimingRecord();
+        m_Main->set_lyrics_status("");
+    });
+    m_Main->on_start_lyrics([this]() { StartHybridSong(); });
+    m_Main->on_toggle_lyrics_pause([this]() {
+        m_Hybrid.TogglePause(SteadyMs());
+        UpdateHybridStatus(SteadyMs());
+    });
     m_Main->on_refresh_editor_blocks([this]() { RefreshEditorBlocks(); });
     m_Main->on_song_block_edited([this](int i, slint::SharedString t) { UpdateEditorBlock(i, std::string(t)); });
     m_Main->on_song_block_action([this](int i, int a) { EditorBlockAction(i, a); });
@@ -3198,6 +3221,22 @@ std::string SongLrc(const nlohmann::json& meta) {
     const auto it = meta.find("lrc");
     return (it != meta.end() && it->is_string()) ? it->get<std::string>() : std::string();
 }
+
+// Tiempos grabados por el operador; vacío si no hay o si las estrofas ya no son las mismas.
+std::vector<proyecthor::core::SlideCue> RecordedTimeline(const nlohmann::json& meta,
+                                                         const std::vector<std::string>& bodies) {
+    std::vector<proyecthor::core::SlideCue> out;
+    const auto it = meta.find("cues");
+    if (it == meta.end() || !it->is_array()) return out;
+    for (const auto& c : *it) {
+        if (!c.is_object() || !c.contains("ms") || !c.contains("slide") || !c.contains("text")) return {};
+        if (!c["ms"].is_number_integer() || !c["slide"].is_number_integer() || !c["text"].is_string()) return {};
+        const int slide = c["slide"].get<int>();
+        if (slide < 0 || slide >= static_cast<int>(bodies.size()) || c["text"].get<std::string>() != bodies[slide]) return {};
+        out.push_back({ c["ms"].get<int64_t>(), slide });
+    }
+    return out;
+}
 } // namespace
 
 void SlintApp::SelectLibraryItem(int filteredIdx) {
@@ -3307,6 +3346,8 @@ void SlintApp::ProjectSlide(int index) {
         (m_ActiveTab != 0 || std::string(m_Main->get_selected_library_path()) != m_AutoPath)) {
         StopAutoLyrics();
     }
+    StopAutoSongs(false);
+    NoteOperatorSlide(index);
     m_LiveIsBible = (m_ActiveTab == 1);
     m_RawLiveText = std::string(slide->body);
     m_RawLiveRef  = std::string(slide->ref_text);
@@ -3364,7 +3405,9 @@ bool SlintApp::StepLiveSong(int delta) {
     // Viendo la propia canción en vivo: la navegación normal ya la cubre.
     if (m_ActiveTab == 0 && std::string(m_Main->get_selected_library_path()) == m_LiveSongPath) return false;
     const int n = static_cast<int>(m_LiveSongSlides.size());
-    ShowLiveSongSlide(std::clamp(m_LiveSongIdx + delta, 0, n - 1));
+    const int target = std::clamp(m_LiveSongIdx + delta, 0, n - 1);
+    if (m_LiveSongPath == m_AutoPath || m_LiveSongPath == m_RecPath) NoteOperatorSlide(target);
+    ShowLiveSongSlide(target);
     return true;
 }
 
@@ -3406,6 +3449,7 @@ void SlintApp::SyncStageNextSlide() {
 
 void SlintApp::ClearText() {
     if (OutputLockBlocks()) return;
+    StopAutoSongs(false);
     StopAutoLyrics();
     if (IsScreenTargeted(0)) {
         m_RawLiveText.clear();
@@ -5443,17 +5487,23 @@ void SlintApp::UpdateTitleWarning() {
 }
 
 void SlintApp::StopAutoLyrics() {
+    if (m_ListenMode == ListenMode::Song) StopListening();
     m_AutoPath.clear();
     m_AutoSlides.clear();
     m_AutoTimeline.clear();
     m_AutoSlide = -1;
-    m_Main->set_auto_lyrics(false);
+    m_Main->set_lyrics_mode(0);
+    m_Main->set_lyrics_status("");
+    m_Main->set_lyrics_running(false);
 }
 
-void SlintApp::ToggleAutoLyrics() {
-    if (m_Main->get_auto_lyrics()) { StopAutoLyrics(); return; }
-    if (m_ActiveTab != 0) return;
+void SlintApp::SetLyricsMode(int mode) {
+    if (mode == 0) CancelTimingRecord();
+    if (mode == m_Main->get_lyrics_mode()) return;
+    StopAutoLyrics();
+    if (mode == 0 || m_ActiveTab != 0) return;
     const std::string path = std::string(m_Main->get_selected_library_path());
+    CancelTimingRecord();
     const auto meta = ReadSongMetaJson(path);
 
     std::vector<SlideItem> slides;
@@ -5464,30 +5514,204 @@ void SlintApp::ToggleAutoLyrics() {
             bodies.emplace_back(std::string(r->body));
         }
     }
-    auto timeline = pcore::BuildSlideTimeline(pcore::ParseLrc(SongLrc(meta)), bodies);
+    // Los tiempos grabados mandan sobre los de internet.
+    auto timeline = RecordedTimeline(meta, bodies);
+    const bool recorded = !timeline.empty();
+    if (!recorded && SongLrc(meta).empty()) { FindSongTimings(mode); return; }
+    if (!recorded) timeline = pcore::BuildSlideTimeline(pcore::ParseLrc(SongLrc(meta)), bodies);
+    // Con huella grabada, Automático escucha (sirve aunque el audio suene fuera de la app).
+    if (mode == 1 && recorded && StartSoundFollow(path)) {
+        m_AutoTimeline = std::move(timeline);
+        m_AutoSlides   = std::move(slides);
+        m_AutoPath     = path;
+        m_AutoSlide    = -1;
+        m_Main->set_lyrics_mode(1);
+        m_Main->set_lyrics_status("Escuchando…");
+        return;
+    }
     if (timeline.empty()) {
         ShowToast("La letra de las diapositivas no coincide con la sincronizada", 2, 4000);
         return;
     }
     const auto dur = meta.find("lrcDuration");
-    m_AutoLrcSecs  = (dur != meta.end() && dur->is_number()) ? dur->get<double>() : 0;
+    m_AutoLrcSecs  = (!recorded && dur != meta.end() && dur->is_number()) ? dur->get<double>() : 0;
     m_AutoTimeline = std::move(timeline);
     m_AutoSlides   = std::move(slides);
     m_AutoPath     = path;
     m_AutoSlide    = -1;
     m_AutoLengthChecked = false;
-    m_Main->set_auto_lyrics(true);
+    m_Main->set_lyrics_mode(mode);
+    if (mode == 2) {
+        // Empieza en espera: el primer cambio manual pone en marcha el reloj.
+        m_Hybrid = pcore::HybridFollower(m_AutoTimeline);
+        UpdateHybridStatus(SteadyMs());
+        return;
+    }
     if (!m_MusicPlayer.IsPlaying() && !(m_Player.IsPlaying() && !m_Player.IsMuted())) {
         ShowToast("Avance automático listo: reproduce la pista o el video de la canción", 0, 4000);
     }
 }
 
+void SlintApp::ToggleTimingRecord() {
+    if (m_RecPath.empty()) {
+        if (m_ActiveTab != 0) return;
+        const std::string path = std::string(m_Main->get_selected_library_path());
+        if (path.empty()) return;
+        StopAutoLyrics();
+        m_RecBodies.clear();
+        for (size_t k = 0; k < m_SlidesModel->row_count(); ++k)
+            if (auto r = m_SlidesModel->row_data(k)) m_RecBodies.emplace_back(std::string(r->body));
+        if (m_RecBodies.empty()) return;
+        m_RecPath    = path;
+        m_RecStartMs = SteadyMs();
+        m_RecCues.clear();
+        m_Main->set_lyrics_recording(true);
+        StopAutoSongs(false);
+        StartChromaRecording();
+        UpdateTimingRecord();
+        ShowToast("Grabando: pulsa cada estrofa cuando empiece a cantarse", 0, 4000);
+        return;
+    }
+    if (m_RecCues.size() < 2) {
+        CancelTimingRecord();
+        ShowToast("No se guardó: hacen falta al menos dos cambios", 2, 4000);
+        return;
+    }
+    nlohmann::json cues = nlohmann::json::array();
+    for (const auto& c : m_RecCues)
+        cues.push_back({ { "ms", c.timeMs }, { "slide", c.slide }, { "text", m_RecBodies[c.slide] } });
+    auto meta = ReadSongMetaJson(m_RecPath);
+    meta["cues"] = cues;
+    const bool saved = WriteTextAtomic(SongMetaPath(m_RecPath),
+                                       meta.dump(2, ' ', false, nlohmann::json::error_handler_t::replace));
+    const bool sound = saved && SaveChromaRecording(m_RecPath);
+    CancelTimingRecord();
+    ShowToast(sound ? "Guardado: la próxima vez usa Automático y el programa escuchará solo"
+              : saved ? "Tiempos guardados sin audio: usa Híbrido y «Empezar canción»"
+                    : "No se pudieron guardar los tiempos", saved ? 0 : 3, 5000);
+}
+
+void SlintApp::CancelTimingRecord() {
+    if (m_ListenMode == ListenMode::Record) StopListening();
+    m_RecPath.clear();
+    m_RecCues.clear();
+    m_RecBodies.clear();
+    m_Main->set_lyrics_recording(false);
+}
+
+void SlintApp::UpdateTimingRecord() {
+    if (m_RecPath.empty()) return;
+    const int64_t secs = (SteadyMs() - m_RecStartMs) / 1000;
+    char text[64];
+    std::snprintf(text, sizeof(text), "Grabando %d:%02d · %d cambios",
+                  static_cast<int>(secs / 60), static_cast<int>(secs % 60), static_cast<int>(m_RecCues.size()));
+    if (std::string(m_Main->get_lyrics_status()) != text) m_Main->set_lyrics_status(text);
+}
+
+void SlintApp::NoteOperatorSlide(int index) {
+    if (!m_RecPath.empty() && index >= 0 && index < static_cast<int>(m_RecBodies.size())) {
+        const bool sameSong = m_ActiveTab == 0 ? std::string(m_Main->get_selected_library_path()) == m_RecPath
+                                               : m_LiveSongPath == m_RecPath;
+        if (sameSong) {
+            pcore::RecordCue(m_RecCues, index, SteadyMs() - m_RecStartMs);
+            UpdateTimingRecord();
+        }
+        return;
+    }
+    if (m_AutoPath.empty() || m_Main->get_lyrics_mode() != 2) return;
+    m_Hybrid.OperatorSlide(index, SteadyMs());
+    UpdateHybridStatus(SteadyMs());
+}
+
+// Solo guarda los tiempos junto a la canción: la letra del usuario no se toca.
+void SlintApp::FindSongTimings(int mode) {
+    const std::string path = std::string(m_Main->get_selected_library_path());
+    // Solo el título: con el autor el buscador deja fuera la mayoría; luego manda la coincidencia de estrofas.
+    const std::string query = std::string(m_Main->get_selected_item_title());
+    if (path.empty() || query.empty()) return;
+
+    std::vector<std::string> bodies;
+    for (size_t k = 0; k < m_SlidesModel->row_count(); ++k)
+        if (auto r = m_SlidesModel->row_data(k)) bodies.emplace_back(std::string(r->body));
+
+    ShowToast("Buscando los tiempos de la canción…", 0, 3000);
+    const uint64_t gen = ++m_LyricsSearchGen;
+    FetchLyrics(query, [this, gen, path, bodies, mode](bool ok, std::vector<pcore::LyricsHit> hits) {
+        if (gen != m_LyricsSearchGen || std::string(m_Main->get_selected_library_path()) != path) return;
+        const pcore::LyricsHit* best = nullptr;
+        size_t bestSlides = 0;
+        for (const auto& hit : hits) {
+            if (hit.synced.empty()) continue;
+            std::set<int> found;
+            for (const auto& cue : pcore::BuildSlideTimeline(pcore::ParseLrc(hit.synced), bodies)) found.insert(cue.slide);
+            if (found.size() > bestSlides) { bestSlides = found.size(); best = &hit; }
+        }
+        // Con menos de la mitad reconocida sería otra canción o una letra muy distinta.
+        if (!best || bestSlides * 2 < bodies.size()) {
+            ShowToast(ok ? "No hay tiempos en internet para esta letra" : "No se pudo buscar: revisa la conexión", 2, 5000);
+            return;
+        }
+        auto meta = ReadSongMetaJson(path);
+        meta["lrc"] = best->synced;
+        meta["lrcDuration"] = best->durationSec;
+        if (!WriteTextAtomic(SongMetaPath(path),
+                             meta.dump(2, ' ', false, nlohmann::json::error_handler_t::replace))) return;
+        m_Main->set_song_has_sync(true);
+        SetLyricsMode(mode);
+    });
+}
+
+void SlintApp::StartHybridSong() {
+    if (m_AutoPath.empty() || m_Main->get_lyrics_mode() != 2 || OutputLockBlocks()) return;
+    EnsureAudienceOutput();
+    m_Hybrid.Start(SteadyMs());
+    UpdateHybridStatus(SteadyMs());
+}
+
+void SlintApp::UpdateHybridStatus(int64_t nowMs) {
+    std::string text;
+    const int64_t left = m_Hybrid.MsToNext(nowMs, kLyricsLeadMs);
+    if (m_Hybrid.Running()) {
+        text = left < 0 ? "Última parte" : "Cambia en " + std::to_string((left + 999) / 1000) + " s";
+    } else {
+        text = "En espera";
+    }
+    if (std::string(m_Main->get_lyrics_status()) != text) m_Main->set_lyrics_status(slint::SharedString(text));
+    m_Main->set_lyrics_running(m_Hybrid.Running());
+}
+
 void SlintApp::UpdateAutoLyrics() {
     if (m_AutoPath.empty()) return;
+    if (m_Main->get_lyrics_mode() == 2) {
+        const int64_t now = SteadyMs();
+        const int target = m_Hybrid.Update(now, kLyricsLeadMs);
+        UpdateHybridStatus(now);
+        if (target < 0 || OutputLockBlocks()) return;
+        m_LiveSongSlides = m_AutoSlides;
+        m_LiveSongPath   = m_AutoPath;
+        ShowLiveSongSlide(target);
+        return;
+    }
+    if (m_ListenMode == ListenMode::Song) {
+        const auto state = m_Listener.State();
+        const char* status = state.song < 0 ? "Escuchando…" : "Siguiendo por sonido";
+        if (std::string(m_Main->get_lyrics_status()) != status) m_Main->set_lyrics_status(status);
+        if (state.song < 0) return;
+        const int target = pcore::SlideAt(m_AutoTimeline, static_cast<int64_t>(state.posSec * 1000) + kLyricsLeadMs);
+        if (target < 0 || target == m_AutoSlide) return;
+        m_AutoSlide = target;
+        if (OutputLockBlocks()) return;
+        m_LiveSongSlides = m_AutoSlides;
+        m_LiveSongPath   = m_AutoPath;
+        ShowLiveSongSlide(target);
+        return;
+    }
     // Manda la pista de Música; si no, el video con sonido (los fondos van silenciados).
     SlintVideoPlayer* player = nullptr;
     if (m_MusicPlayer.IsPlaying()) player = &m_MusicPlayer;
     else if (m_Player.IsPlaying() && !m_Player.IsMuted()) player = &m_Player;
+    const char* waiting = (!player || player->IsPaused()) ? "Sin audio en la app" : "Siguiendo la pista";
+    if (std::string(m_Main->get_lyrics_status()) != waiting) m_Main->set_lyrics_status(waiting);
     if (!player || player->IsPaused()) return;
 
     const int64_t length = player->GetLengthMs();
@@ -5498,8 +5722,7 @@ void SlintApp::UpdateAutoLyrics() {
         }
     }
 
-    // Se adelanta un poco para que la congregación llegue a leer.
-    const int target = pcore::SlideAt(m_AutoTimeline, player->GetTimeMs() + 400);
+    const int target = pcore::SlideAt(m_AutoTimeline, player->GetTimeMs() + kLyricsLeadMs);
     if (target < 0 || target == m_AutoSlide) return;
     m_AutoSlide = target;
     if (OutputLockBlocks()) return;
@@ -6555,6 +6778,10 @@ void SlintApp::LoadPersistedState() {
         m_Main->set_reader_size(std::clamp(j.value("readerSize", 16.0f), 11.0f, 34.0f));
         m_Main->set_bible_grid(j.value("bibleGrid", true));
         m_Main->set_bg_grid(j.value("backgroundsGrid", false));
+        m_Main->set_auto_songs_local(j.value("autoSongsLocal", true));
+        m_Main->set_auto_songs_choose(j.value("autoSongsChoose", false));
+        m_Main->set_auto_songs_no_parens(j.value("autoSongsNoParens", false));
+        m_Main->set_auto_songs_no_slashes(j.value("autoSongsNoSlashes", false));
         m_Main->set_tts_language(std::clamp(j.value("ttsLanguage", 0), 0, 3));
         m_Main->set_tts_voice(std::clamp(j.value("ttsVoice", 0), 0, 1));
         m_Main->set_tts_speed(std::clamp(j.value("ttsSpeed", 160.0f), 90.0f, 260.0f));
@@ -6778,6 +7005,10 @@ void SlintApp::SavePersistedState() {
     j["readerSize"]              = m_Main->get_reader_size();
     j["bibleGrid"]               = m_Main->get_bible_grid();
     j["backgroundsGrid"]         = m_Main->get_bg_grid();
+    j["autoSongsLocal"]          = m_Main->get_auto_songs_local();
+    j["autoSongsChoose"]         = m_Main->get_auto_songs_choose();
+    j["autoSongsNoParens"]       = m_Main->get_auto_songs_no_parens();
+    j["autoSongsNoSlashes"]      = m_Main->get_auto_songs_no_slashes();
     j["ttsLanguage"]             = m_Main->get_tts_language();
     j["ttsVoice"]                = m_Main->get_tts_voice();
     j["ttsSpeed"]                = m_Main->get_tts_speed();
@@ -7006,6 +7237,7 @@ void SlintApp::OnTick() {
     }
 
     UpdateAutoLyrics();
+    UpdateTimingRecord();
 
     // 2. Auto-advance Video Queue when libmpv reaches natural EOF
     if (m_VideoQueuePlaying && m_Player.ConsumeEndReached()) {
