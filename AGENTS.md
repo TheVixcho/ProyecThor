@@ -46,7 +46,7 @@ scripts/build.sh          linux | windows (mingw cross) | linux-run | windows-ru
 | Rama | Para qué es | Qué pasa al hacer push |
 |---|---|---|
 | `main` | Versión **estable** que usa la gente. Solo recibe cambios por PR desde `beta`, ya probados. | Publica un **Release estable** `vX.Y.Z`. |
-| `beta` | **Rama de trabajo diaria**: aquí van las funciones y arreglos de la próxima versión. | Publica una **pre-release** `vX.Y.Z-beta.N` (la app con versión beta la detecta como actualización). |
+| `beta` | **Rama de trabajo diaria**: aquí van las funciones y arreglos de la próxima versión. | Publica una **pre-release** `vX.Y.Z-beta.N` (la app con versión beta la detecta como actualización), **sin macOS**: el `.dmg` solo sale en releases finales. |
 | `experimental` | Prototipos, refactors grandes o ideas que pueden romper cosas. Se pasa a `beta` cuando funciona. | El CI **solo compila** (verifica Windows/macOS/Linux); **nunca publica**. |
 | `web` | Sitio web (Vite + GitHub Pages). Historial **independiente**: no contiene la app. | Despliega la web. |
 

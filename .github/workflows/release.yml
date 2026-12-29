@@ -652,6 +652,8 @@ jobs:
   build-macos-arm64:
     name: macOS Apple Silicon (arm64) + DMG (.dmg)
     needs: resolve-meta
+    # macOS solo en releases finales: en betas no se compila ni se publica
+    if: needs.resolve-meta.outputs.is_prerelease != 'true'
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -912,7 +914,12 @@ jobs:
   publish-release:
     name: Publicar ${{ needs.resolve-meta.outputs.channel_label }} en GitHub
     needs: [resolve-meta, build-windows, build-windows-arm64, build-macos-arm64, build-linux-appimage]
-    if: needs.resolve-meta.outputs.should_publish == 'true'
+    # !cancelled(): sin esto, omitir macOS en las betas omitiría también la publicación
+    if: >-
+      !cancelled() && needs.resolve-meta.outputs.should_publish == 'true' &&
+      needs.build-windows.result == 'success' && needs.build-windows-arm64.result == 'success' &&
+      needs.build-linux-appimage.result == 'success' &&
+      (needs.build-macos-arm64.result == 'success' || needs.build-macos-arm64.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout del repositorio
@@ -933,6 +940,7 @@ jobs:
           path: release-assets
 
       - name: Descargar artefacto macOS Apple Silicon
+        if: needs.build-macos-arm64.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: ProyecThor-macOS-AppleSilicon-DMG
@@ -968,10 +976,12 @@ jobs:
           ### Descargas
           - **Windows x64 (Instalador .exe):** \`ProyecThor_Setup_${FULL_VER}.exe\`
           - **Windows ARM64 (Instalador .exe):** \`ProyecThor_Setup_${FULL_VER}_arm64.exe\`
-          - **macOS Apple Silicon — M1/M2/M3/M4 (.dmg):** \`ProyecThor-${FULL_VER}-macos-arm64.dmg\`
           - **Linux x86_64 (.AppImage portable):** \`ProyecThor-${FULL_VER}-x86_64.AppImage\`
 
           EOF
+          if [ "${{ needs.build-macos-arm64.result }}" = "success" ]; then
+            sed -i "/Linux x86_64 (.AppImage/i - **macOS Apple Silicon — M1/M2/M3/M4 (.dmg):** \`ProyecThor-${FULL_VER}-macos-arm64.dmg\`" release_notes.md
+          fi
           # Notas curadas: sección de CHANGELOG.md para esta versión (si existe)
           if [ -f CHANGELOG.md ]; then
             awk -v v="${FULL_VER}" '
@@ -1091,7 +1101,7 @@ jobs:
                               "value": (
                                   f"• Windows x64: `ProyecThor_Setup_{full_ver}.exe`\n"
                                   f"• Windows ARM64: `ProyecThor_Setup_{full_ver}_arm64.exe`\n"
-                                  f"• macOS Apple Silicon: `ProyecThor-{full_ver}-macos-arm64.dmg`\n"
+                                  + ("" if is_pre else f"• macOS Apple Silicon: `ProyecThor-{full_ver}-macos-arm64.dmg`\n") +
                                   f"• Linux Portable: `ProyecThor-{full_ver}-x86_64.AppImage`"
                               ),
                               "inline": False,
