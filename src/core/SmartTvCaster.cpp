@@ -1,3 +1,4 @@
+#include "UiStrings.h"   // Tr()
 #include "SmartTvCaster.h"
 #include "httplib.h"
 
@@ -239,7 +240,7 @@ bool SendSoapAction(const SmartTvDevice& tv,
                     const std::string& bodyXml,
                     std::string& outErr) {
     if (tv.ip.empty() || tv.port <= 0 || tv.avTransportControlUrl.empty()) {
-        outErr = "Dispositivo Smart TV inválido o sin servicio AVTransport.";
+        outErr = Tr("Dispositivo Smart TV inválido o sin servicio AVTransport.");
         return false;
     }
 
@@ -262,11 +263,11 @@ bool SendSoapAction(const SmartTvDevice& tv,
 
     auto res = cli.Post(tv.avTransportControlUrl, hdrs, env.str(), "text/xml; charset=\"utf-8\"");
     if (!res) {
-        outErr = "No se pudo conectar con " + tv.ip + ":" + std::to_string(tv.port);
+        outErr = Tr("No se pudo conectar con ") + tv.ip + ":" + std::to_string(tv.port);
         return false;
     }
     if (res->status < 200 || res->status >= 300) {
-        outErr = "El TV respondió HTTP " + std::to_string(res->status) + " en " + action;
+        outErr = Tr("El TV respondió HTTP ") + std::to_string(res->status) + Tr(" en ") + action;
         return false;
     }
     return true;
@@ -293,7 +294,7 @@ std::vector<SmartTvDevice> SmartTvCaster::DiscoverDevices(int timeoutMs) {
 bool SmartTvCaster::ProbeManualIp(const std::string& rawIp, SmartTvDevice& outDev, std::string& outErr) {
     std::string ip = TrimStr(rawIp);
     if (ip.empty()) {
-        outErr = "Ingresa la dirección IP de tu Smart TV (ej. 192.168.1.50).";
+        outErr = Tr("Ingresa la dirección IP de tu Smart TV (ej. 192.168.1.50).");
         return false;
     }
 
@@ -314,8 +315,8 @@ bool SmartTvCaster::ProbeManualIp(const std::string& rawIp, SmartTvDevice& outDe
         }
     }
 
-    outErr = "No se encontró un receptor DLNA/UPnP activo en " + ip +
-             ". Si tu TV usa navegador web, abre la URL LAN directamente desde el navegador del TV.";
+    outErr = Tr("No se encontró un receptor DLNA/UPnP activo en ") + ip +
+             Tr(". Si tu TV usa navegador web, abre la URL LAN directamente desde el navegador del TV.");
     return false;
 }
 

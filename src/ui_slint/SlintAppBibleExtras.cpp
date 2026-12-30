@@ -1,3 +1,4 @@
+#include "UiStrings.h"   // Tr()
 // Biblia: pasaje paralelo (lectura y proyección lado a lado) y texto a voz.
 #include "SlintApp.h"
 #include "AppPaths.h"
@@ -42,7 +43,7 @@ void SlintApp::BindBibleExtras() {
         opt.wpm = static_cast<int>(m_Main->get_tts_speed());
         opt.pitch = static_cast<int>(m_Main->get_tts_pitch());
         if (!m_Speaker.Speak(std::string(m_Main->get_tts_text()), opt)) {
-            ShowToast("No se pudo leer el texto (¿está instalado eSpeak NG?)");
+            ShowToast(Tr("No se pudo leer el texto (¿está instalado eSpeak NG?)"));
             return;
         }
         m_Main->set_tts_speaking(true);
@@ -64,7 +65,7 @@ void SlintApp::LoadParallelVersion(int idx) {
     if (idx < 0 || idx >= static_cast<int>(m_BiblePaths.size())) return;
     ProyecThor::UI::BibleData loaded;
     if (!ProyecThor::UI::XmlIO::LoadBible(m_BiblePaths[idx], loaded)) {
-        ShowToast("No se pudo abrir esa versión");
+        ShowToast(Tr("No se pudo abrir esa versión"));
         return;
     }
     m_ParBible = std::move(loaded);
@@ -125,18 +126,18 @@ void SlintApp::SearchParallel(const std::string& query) {
         m_ParLiveRef += p.ref;
     }
     if (!m_ParLiveRef.empty()) m_ParLiveRef += " (" + std::string(m_Main->get_par_version()) + ")";
-    if (!missing.empty()) ShowToast("No se encontró la cita «" + missing + "»");
+    if (!missing.empty()) ShowToast(Tr("No se encontró la cita «") + missing + "»");
     m_Main->set_par_ref(slint::SharedString(m_ParLiveRef));
     m_Main->set_par_verses(model);
 }
 
 void SlintApp::ProjectParallel() {
-    if (m_ParText.empty()) { ShowToast("Busca primero el pasaje paralelo"); return; }
+    if (m_ParText.empty()) { ShowToast(Tr("Busca primero el pasaje paralelo")); return; }
     // El pasaje principal: la selección, o el versículo marcado en la lectura.
     if (m_Main->get_bible_sel_active()) m_Main->invoke_bible_sel_project();
     else m_Main->invoke_slide_clicked(std::max(0, m_Main->get_active_slide_index()));
     if (m_Screens.empty() || m_Screens[0].displayText.empty()) {
-        ShowToast("Proyecta primero el pasaje principal en Público");
+        ShowToast(Tr("Proyecta primero el pasaje principal en Público"));
         return;
     }
     m_ParLeft = m_Screens[0].displayText;

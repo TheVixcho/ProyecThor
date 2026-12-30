@@ -4,6 +4,7 @@
 #include "domain/AudioFollow.h"
 
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -19,6 +20,8 @@ public:
     // `songs` vacío + keepFrames = solo grabar la huella.
     bool Start(bool microphone, std::vector<proyecthor::core::FollowSong> songs, bool keepFrames = false);
     void Stop();
+    // Dispositivo de `parec`: el micrófono, o el monitor por donde suena el reproductor.
+    static std::string CaptureDevice(bool microphone);
     bool Running() const { return m_Pid > 0; }
 
     proyecthor::core::FollowState State() const;

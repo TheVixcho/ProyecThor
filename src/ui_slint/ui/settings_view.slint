@@ -831,7 +831,7 @@ component ThemePreviewCard inherits Rectangle {
                         padding-left: 6px;
                         padding-right: 6px;
                         Text {
-                            text: root.active ? "Activo" : "Probar";
+                            text: root.active ? @tr("Activo") : @tr("Probar");
                             color: root.active ? (root.meta.is-light ? #ffffff : #09090b) : #ffffff;
                             font-size: 9px;
                             font-weight: 800;
@@ -1055,23 +1055,23 @@ export component AppleSettingsView inherits Rectangle {
 
     // ── Catálogo exacto de los 14 temas (colores fieles a ApplyThemePreset) ──
     property <[ThemePresetMeta]> themes: [
-        { idx: 0,  name: "Adwaita oscuro", tag: "GNOME • Oscuro",     is-light: false, c-root: #1e1e1e, c-s0: #242424, c-s1: #303030, c-s2: #383838, c-acc: #3584e4, c-acc2: #78aeed, c-txt: #ffffff, c-muted: #9a9996 },
-        { idx: 1,  name: "Adwaita claro",  tag: "GNOME • Claro",      is-light: true,  c-root: #f6f5f4, c-s0: #ffffff, c-s1: #fafafa, c-s2: #ebebeb, c-acc: #3584e4, c-acc2: #1c71d8, c-txt: #242428, c-muted: #5e5c64 },
-        { idx: 2,  name: "Naranja y Negro", tag: "Oscuro • Ámbar",     is-light: false, c-root: #0d0b0a, c-s0: #14110b, c-s1: #1c160f, c-s2: #241b12, c-acc: #c7701f, c-acc2: #e09440, c-txt: #ebe0d1, c-muted: #b38c66 },
-        { idx: 3,  name: "Jazz",            tag: "Oscuro • Dorado",    is-light: false, c-root: #170d12, c-s0: #21121a, c-s1: #2b1721, c-s2: #381f2b, c-acc: #b88c42, c-acc2: #d6ad61, c-txt: #e6dbcc, c-muted: #b38f82 },
-        { idx: 4,  name: "Ko-fi",           tag: "Claro • Cálido",     is-light: true,  c-root: #ede6d9, c-s0: #f2ebde, c-s1: #f5f5f0, c-s2: #e0d1bd, c-acc: #d96b6b, c-acc2: #e68c8c, c-txt: #33211a, c-muted: #73594d },
-        { idx: 5,  name: "Deadlock",        tag: "Oscuro • Bosque",    is-light: false, c-root: #0b110e, c-s0: #0f1814, c-s1: #14201b, c-s2: #1a2721, c-acc: #6bb352, c-acc2: #8ccc73, c-txt: #d9e6db, c-muted: #94b39e },
-        { idx: 6,  name: "Galaxia",         tag: "Oscuro • Cósmico",   is-light: false, c-root: #0b0a13, c-s0: #110d20, c-s1: #17112b, c-s2: #1f1738, c-acc: #8c61cc, c-acc2: #ad85e6, c-txt: #e0dbf0, c-muted: #9e94bf },
-        { idx: 7,  name: "Mek",             tag: "Oscuro • Pastel",    is-light: false, c-root: #1e1e2e, c-s0: #2a2b3c, c-s1: #313244, c-s2: #45475a, c-acc: #89b4fa, c-acc2: #b4befe, c-txt: #cdd6f4, c-muted: #a6adc8 },
-        { idx: 8,  name: "Cyberpunk Neón",  tag: "Oscuro • Neón",      is-light: false, c-root: #0b0c16, c-s0: #121324, c-s1: #1a1c33, c-s2: #242645, c-acc: #00ebf9, c-acc2: #ff268c, c-txt: #e6ffff, c-muted: #7a99ab },
-        { idx: 9,  name: "Emerald Studio",  tag: "Oscuro • Estudio",   is-light: false, c-root: #07100d, c-s0: #0c1814, c-s1: #12241e, c-s2: #1a3028, c-acc: #10b981, c-acc2: #34d399, c-txt: #e6f7f0, c-muted: #6e9c87 },
-        { idx: 10, name: "Crimson Velvet",  tag: "Oscuro • Carmesí",   is-light: false, c-root: #0f0608, c-s0: #170a0e, c-s1: #221015, c-s2: #2e161c, c-acc: #ef4444, c-acc2: #f87171, c-txt: #ffe6e6, c-muted: #a66b73 },
-        { idx: 11, name: "Midnight Blue",   tag: "Oscuro • Zafiro",    is-light: false, c-root: #050811, c-s0: #0a0f1f, c-s1: #10172e, c-s2: #18223f, c-acc: #38bdf8, c-acc2: #7dd3fc, c-txt: #e0f2fe, c-muted: #738aa6 },
-        { idx: 12, name: "Amethyst Violet", tag: "Oscuro • Amatista",  is-light: false, c-root: #0a0512, c-s0: #11091f, c-s1: #1b0f2e, c-s2: #261640, c-acc: #a855f7, c-acc2: #c084fc, c-txt: #f3e8ff, c-muted: #9376a8 },
-        { idx: 13, name: "Titanium Silver", tag: "Oscuro • Titanio",   is-light: false, c-root: #0e0f12, c-s0: #14161a, c-s1: #1b1e24, c-s2: #23272f, c-acc: #9eaec2, c-acc2: #d1dbe6, c-txt: #f1f5f9, c-muted: #808fa3 },
-        { idx: 14, name: "Navideño",        tag: "Festivo • Nieve",  is-light: false, c-root: #051c0f, c-s0: #09210e, c-s1: #0d2c13, c-s2: #12391f, c-acc: #dc3236, c-acc2: #f3ca63, c-txt: #f6f7f4, c-muted: #9eb8a7 },
-        { idx: 15, name: "DarkShift",        tag: "Animado • Verde",    is-light: false, c-root: #070807, c-s0: #0e100e, c-s1: #151815, c-s2: #1d201d, c-acc: #1db954, c-acc2: #4ee781, c-txt: #f1f7f2, c-muted: #95a699 },
-        { idx: 16, name: "AuroraShift",      tag: "Animado • Aurora",   is-light: false, c-root: #070811, c-s0: #0d0e1c, c-s1: #131528, c-s2: #1b1d36, c-acc: #666ef5, c-acc2: #8bcafa, c-txt: #eef1fe, c-muted: #959dbc },
+        { idx: 0,  name: @tr("Adwaita oscuro"), tag: @tr("GNOME • Oscuro"),     is-light: false, c-root: #1e1e1e, c-s0: #242424, c-s1: #303030, c-s2: #383838, c-acc: #3584e4, c-acc2: #78aeed, c-txt: #ffffff, c-muted: #9a9996 },
+        { idx: 1,  name: @tr("Adwaita claro"),  tag: @tr("GNOME • Claro"),      is-light: true,  c-root: #f6f5f4, c-s0: #ffffff, c-s1: #fafafa, c-s2: #ebebeb, c-acc: #3584e4, c-acc2: #1c71d8, c-txt: #242428, c-muted: #5e5c64 },
+        { idx: 2,  name: @tr("Naranja y Negro"), tag: @tr("Oscuro • Ámbar"),     is-light: false, c-root: #0d0b0a, c-s0: #14110b, c-s1: #1c160f, c-s2: #241b12, c-acc: #c7701f, c-acc2: #e09440, c-txt: #ebe0d1, c-muted: #b38c66 },
+        { idx: 3,  name: "Jazz",            tag: @tr("Oscuro • Dorado"),    is-light: false, c-root: #170d12, c-s0: #21121a, c-s1: #2b1721, c-s2: #381f2b, c-acc: #b88c42, c-acc2: #d6ad61, c-txt: #e6dbcc, c-muted: #b38f82 },
+        { idx: 4,  name: "Ko-fi",           tag: @tr("Claro • Cálido"),     is-light: true,  c-root: #ede6d9, c-s0: #f2ebde, c-s1: #f5f5f0, c-s2: #e0d1bd, c-acc: #d96b6b, c-acc2: #e68c8c, c-txt: #33211a, c-muted: #73594d },
+        { idx: 5,  name: "Deadlock",        tag: @tr("Oscuro • Bosque"),    is-light: false, c-root: #0b110e, c-s0: #0f1814, c-s1: #14201b, c-s2: #1a2721, c-acc: #6bb352, c-acc2: #8ccc73, c-txt: #d9e6db, c-muted: #94b39e },
+        { idx: 6,  name: @tr("Galaxia"),         tag: @tr("Oscuro • Cósmico"),   is-light: false, c-root: #0b0a13, c-s0: #110d20, c-s1: #17112b, c-s2: #1f1738, c-acc: #8c61cc, c-acc2: #ad85e6, c-txt: #e0dbf0, c-muted: #9e94bf },
+        { idx: 7,  name: "Mek",             tag: @tr("Oscuro • Pastel"),    is-light: false, c-root: #1e1e2e, c-s0: #2a2b3c, c-s1: #313244, c-s2: #45475a, c-acc: #89b4fa, c-acc2: #b4befe, c-txt: #cdd6f4, c-muted: #a6adc8 },
+        { idx: 8,  name: @tr("Cyberpunk Neón"),  tag: @tr("Oscuro • Neón"),      is-light: false, c-root: #0b0c16, c-s0: #121324, c-s1: #1a1c33, c-s2: #242645, c-acc: #00ebf9, c-acc2: #ff268c, c-txt: #e6ffff, c-muted: #7a99ab },
+        { idx: 9,  name: "Emerald Studio",  tag: @tr("Oscuro • Estudio"),   is-light: false, c-root: #07100d, c-s0: #0c1814, c-s1: #12241e, c-s2: #1a3028, c-acc: #10b981, c-acc2: #34d399, c-txt: #e6f7f0, c-muted: #6e9c87 },
+        { idx: 10, name: "Crimson Velvet",  tag: @tr("Oscuro • Carmesí"),   is-light: false, c-root: #0f0608, c-s0: #170a0e, c-s1: #221015, c-s2: #2e161c, c-acc: #ef4444, c-acc2: #f87171, c-txt: #ffe6e6, c-muted: #a66b73 },
+        { idx: 11, name: "Midnight Blue",   tag: @tr("Oscuro • Zafiro"),    is-light: false, c-root: #050811, c-s0: #0a0f1f, c-s1: #10172e, c-s2: #18223f, c-acc: #38bdf8, c-acc2: #7dd3fc, c-txt: #e0f2fe, c-muted: #738aa6 },
+        { idx: 12, name: "Amethyst Violet", tag: @tr("Oscuro • Amatista"),  is-light: false, c-root: #0a0512, c-s0: #11091f, c-s1: #1b0f2e, c-s2: #261640, c-acc: #a855f7, c-acc2: #c084fc, c-txt: #f3e8ff, c-muted: #9376a8 },
+        { idx: 13, name: "Titanium Silver", tag: @tr("Oscuro • Titanio"),   is-light: false, c-root: #0e0f12, c-s0: #14161a, c-s1: #1b1e24, c-s2: #23272f, c-acc: #9eaec2, c-acc2: #d1dbe6, c-txt: #f1f5f9, c-muted: #808fa3 },
+        { idx: 14, name: @tr("Navideño"),        tag: @tr("Festivo • Nieve"),  is-light: false, c-root: #051c0f, c-s0: #09210e, c-s1: #0d2c13, c-s2: #12391f, c-acc: #dc3236, c-acc2: #f3ca63, c-txt: #f6f7f4, c-muted: #9eb8a7 },
+        { idx: 15, name: "DarkShift",        tag: @tr("Animado • Verde"),    is-light: false, c-root: #070807, c-s0: #0e100e, c-s1: #151815, c-s2: #1d201d, c-acc: #1db954, c-acc2: #4ee781, c-txt: #f1f7f2, c-muted: #95a699 },
+        { idx: 16, name: "AuroraShift",      tag: @tr("Animado • Aurora"),   is-light: false, c-root: #070811, c-s0: #0d0e1c, c-s1: #131528, c-s2: #1b1d36, c-acc: #666ef5, c-acc2: #8bcafa, c-txt: #eef1fe, c-muted: #959dbc },
     ];
 
     property <int> preview-idx: Math.clamp(root.hovered-theme-idx >= 0 ? root.hovered-theme-idx : root.active-theme-idx, 0, 16);
@@ -1163,7 +1163,7 @@ export component AppleSettingsView inherits Rectangle {
                                 overflow: elide;
                             }
                             Text {
-                                text: "Ajustes • v" + root.app-version;
+                                text: @tr("Ajustes • v") + root.app-version;
                                 color: Theme.text-muted;
                                 font-size: 11px;
                                 font-weight: 600;
@@ -1188,7 +1188,7 @@ export component AppleSettingsView inherits Rectangle {
                             HorizontalLayout {
                                 padding-left: 10px;
                                 padding-bottom: 2px;
-                                Text { text: "PERSONALIZACIÓN"; color: Theme.text-muted; font-size: 10px; font-weight: 700; }
+                                Text { text: @tr("PERSONALIZACIÓN"); color: Theme.text-muted; font-size: 10px; font-weight: 700; }
                             }
                             AppleSidebarItem {
                                 label: @tr("Apariencia y Temas");
@@ -1214,7 +1214,7 @@ export component AppleSettingsView inherits Rectangle {
                             HorizontalLayout {
                                 padding-left: 10px;
                                 padding-bottom: 2px;
-                                Text { text: "PROYECCIÓN Y HARDWARE"; color: Theme.text-muted; font-size: 10px; font-weight: 700; }
+                                Text { text: @tr("PROYECCIÓN Y HARDWARE"); color: Theme.text-muted; font-size: 10px; font-weight: 700; }
                             }
                             AppleSidebarItem {
                                 label: @tr("Pantalla y Video");
@@ -1240,7 +1240,7 @@ export component AppleSettingsView inherits Rectangle {
                             HorizontalLayout {
                                 padding-left: 10px;
                                 padding-bottom: 2px;
-                                Text { text: "CONTENIDO Y SISTEMA"; color: Theme.text-muted; font-size: 10px; font-weight: 700; }
+                                Text { text: @tr("CONTENIDO Y SISTEMA"); color: Theme.text-muted; font-size: 10px; font-weight: 700; }
                             }
                             AppleSidebarItem {
                                 label: @tr("Biblioteca y Música");
@@ -1274,7 +1274,7 @@ export component AppleSettingsView inherits Rectangle {
                             HorizontalLayout {
                                 padding-left: 10px;
                                 padding-bottom: 2px;
-                                Text { text: "PREFERENCIAS DE USUARIO"; color: Theme.text-muted; font-size: 10px; font-weight: 700; }
+                                Text { text: @tr("PREFERENCIAS DE USUARIO"); color: Theme.text-muted; font-size: 10px; font-weight: 700; }
                             }
                             AppleSidebarItem {
                                 label: @tr("Preferencias de Usuario");
@@ -1404,29 +1404,29 @@ export component AppleSettingsView inherits Rectangle {
                             alignment: center;
                             spacing: 2px;
                             Text {
-                                text: root.active-section == 0 ? "Apariencia y Temas"
-                                    : root.active-section == 1 ? "Pantalla y Video"
-                                    : root.active-section == 2 ? "Rendimiento y GPU"
-                                    : root.active-section == 3 ? "Biblioteca y Música"
-                                    : root.active-section == 4 ? "Sistema y Diagnóstico"
-                                    : root.active-section == 5 ? "Actualizaciones y Acerca de"
+                                text: root.active-section == 0 ? @tr("Apariencia y Temas")
+                                    : root.active-section == 1 ? @tr("Pantalla y Video")
+                                    : root.active-section == 2 ? @tr("Rendimiento y GPU")
+                                    : root.active-section == 3 ? @tr("Biblioteca y Música")
+                                    : root.active-section == 4 ? @tr("Sistema y Diagnóstico")
+                                    : root.active-section == 5 ? @tr("Actualizaciones y Acerca de")
                                     : root.active-section == 7 ? @tr("Secciones y barra superior")
                                     : root.active-section == 8 ? @tr("Atajos de teclado")
-                                    : "Preferencias de Usuario";
+                                    : @tr("Preferencias de Usuario");
                                 color: Theme.text-primary;
                                 font-size: 18px;
                                 font-weight: 800;
                             }
                             Text {
-                                text: root.active-section == 0 ? "Pasa el ratón por cualquier tema para previsualizarlo al instante o haz clic para aplicarlo."
+                                text: root.active-section == 0 ? @tr("Pasa el ratón por cualquier tema para previsualizarlo al instante o haz clic para aplicarlo.")
                                     : root.active-section == 1 ? @tr("Pantallas de envío de imagen (Público y Stage), resolución de salida, FPS y reescalado en tiempo real.")
-                                    : root.active-section == 2 ? "Decodificación por hardware, NVIDIA NVDEC/NVENC y optimización para PCs modestas."
-                                    : root.active-section == 3 ? "Carpetas locales de música, escaneo rápido e importación directa de medios."
-                                    : root.active-section == 4 ? "Telemetría en vivo, herramientas de red y accesos de diagnóstico."
-                                    : root.active-section == 5 ? "Comprobación de nuevas versiones desde GitHub Releases."
+                                    : root.active-section == 2 ? @tr("Decodificación por hardware, NVIDIA NVDEC/NVENC y optimización para PCs modestas.")
+                                    : root.active-section == 3 ? @tr("Carpetas locales de música, escaneo rápido e importación directa de medios.")
+                                    : root.active-section == 4 ? @tr("Telemetría en vivo, herramientas de red y accesos de diagnóstico.")
+                                    : root.active-section == 5 ? @tr("Comprobación de nuevas versiones desde GitHub Releases.")
                                     : root.active-section == 7 ? @tr("Elige qué secciones aparecen en la isla superior y qué botones en la barra superior.")
                                     : root.active-section == 8 ? @tr("Haz clic en una tecla para cambiarla y pulsa la combinación nueva. Esc cancela.")
-                                    : "Idioma de la interfaz y preferencias personales de la aplicación.";
+                                    : @tr("Idioma de la interfaz y preferencias personales de la aplicación.");
                                 color: Theme.text-muted;
                                 font-size: 11.5px;
                                 overflow: elide;
@@ -1463,10 +1463,10 @@ export component AppleSettingsView inherits Rectangle {
                                 animate background { duration: Theme.animations ? 200ms : 0ms; }
                             }
                             Text {
-                                text: root.active-section == 0 ? (root.hovered-theme-idx >= 0 ? ("Vista previa: " + root.preview-theme.name) : ("Tema: " + root.active-theme.name))
+                                text: root.active-section == 0 ? (root.hovered-theme-idx >= 0 ? (@tr("Vista previa: ") + root.preview-theme.name) : (@tr("Tema: ") + root.active-theme.name))
                                     : root.active-section == 1 ? (root.res-label + " • " + root.target-fps + " FPS")
-                                    : root.active-section == 2 ? (root.performance-mode ? "Perfil Ultra-Ligero" : "Rendimiento Estándar")
-                                    : root.active-section == 3 ? (root.music-scan-folders.length + " carpetas extra")
+                                    : root.active-section == 2 ? (root.performance-mode ? @tr("Perfil Ultra-Ligero") : @tr("Rendimiento Estándar"))
+                                    : root.active-section == 3 ? (root.music-scan-folders.length + @tr(" carpetas extra"))
                                     : root.active-section == 4 ? ("CPU " + root.debug-cpu-text + " • " + root.debug-ram-text)
                                     : root.active-section == 5 ? ("v" + root.app-version)
                                     : (root.ui-language == "en" ? "English" : "Español");
@@ -1565,7 +1565,7 @@ export component AppleSettingsView inherits Rectangle {
                                             border-color: #22c55e;
                                             HorizontalLayout {
                                                 padding-left: 6px; padding-right: 6px;
-                                                Text { text: "EN VIVO"; color: #22c55e; font-size: 7.5px; font-weight: 800; vertical-alignment: center; }
+                                                Text { text: @tr("EN VIVO"); color: #22c55e; font-size: 7.5px; font-weight: 800; vertical-alignment: center; }
                                             }
                                         }
                                     }
@@ -1584,7 +1584,7 @@ export component AppleSettingsView inherits Rectangle {
                                             VerticalLayout {
                                                 padding: 6px;
                                                 spacing: 5px;
-                                                Text { text: "Canciones"; color: root.preview-theme.c-txt; font-size: 8.5px; font-weight: 700; animate color { duration: Theme.animations ? 200ms : 0ms; } }
+                                                Text { text: @tr("Canciones"); color: root.preview-theme.c-txt; font-size: 8.5px; font-weight: 700; animate color { duration: Theme.animations ? 200ms : 0ms; } }
                                                 Rectangle {
                                                     height: 15px; border-radius: 4px; background: root.preview-theme.c-acc.transparentize(0.75);
                                                     border-width: 1px; border-color: root.preview-theme.c-acc;
@@ -1622,7 +1622,7 @@ export component AppleSettingsView inherits Rectangle {
                                                                 height: 12px; background: root.preview-theme.c-acc; animate background { duration: Theme.animations ? 220ms : 0ms; }
                                                                 HorizontalLayout {
                                                                     padding-left: 4px;
-                                                                    Text { text: "Coro"; color: root.preview-theme.is-light ? #ffffff : #09090b; font-size: 7.5px; font-weight: 800; vertical-alignment: center; }
+                                                                    Text { text: @tr("Coro"); color: root.preview-theme.is-light ? #ffffff : #09090b; font-size: 7.5px; font-weight: 800; vertical-alignment: center; }
                                                                 }
                                                             }
                                                             VerticalLayout {
@@ -1662,21 +1662,21 @@ export component AppleSettingsView inherits Rectangle {
                                             VerticalLayout {
                                                 padding: 6px;
                                                 spacing: 5px;
-                                                Text { text: "Vista en Vivo"; color: root.preview-theme.c-muted; font-size: 8px; font-weight: 700; animate color { duration: Theme.animations ? 200ms : 0ms; } }
+                                                Text { text: @tr("Vista en Vivo"); color: root.preview-theme.c-muted; font-size: 8px; font-weight: 700; animate color { duration: Theme.animations ? 200ms : 0ms; } }
                                                 Rectangle {
                                                     height: 54px; border-radius: 4px; background: #040406;
                                                     border-width: 1px; border-color: root.preview-theme.c-acc.transparentize(0.35);
                                                     animate border-color { duration: Theme.animations ? 220ms : 0ms; }
                                                     VerticalLayout {
                                                         alignment: center; spacing: 2px; padding: 4px;
-                                                        Text { text: "Aquí Estás"; color: #ffffff; font-size: 9px; font-weight: 800; horizontal-alignment: center; }
-                                                        Text { text: "Obrando en mí"; color: root.preview-theme.c-acc2; font-size: 7.5px; font-weight: 600; horizontal-alignment: center; animate color { duration: Theme.animations ? 200ms : 0ms; } }
+                                                        Text { text: @tr("Aquí Estás"); color: #ffffff; font-size: 9px; font-weight: 800; horizontal-alignment: center; }
+                                                        Text { text: @tr("Obrando en mí"); color: root.preview-theme.c-acc2; font-size: 7.5px; font-weight: 600; horizontal-alignment: center; animate color { duration: Theme.animations ? 200ms : 0ms; } }
                                                     }
                                                 }
                                                 Rectangle {
                                                     height: 18px; border-radius: 5px; background: root.preview-theme.c-acc;
                                                     animate background { duration: Theme.animations ? 220ms : 0ms; }
-                                                    Text { text: "Proyectar"; color: root.preview-theme.is-light ? #ffffff : #09090b; font-size: 8.5px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                                                    Text { text: @tr("Proyectar"); color: root.preview-theme.is-light ? #ffffff : #09090b; font-size: 8.5px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
                                                 }
                                                 Rectangle { vertical-stretch: 1; border-radius: 4px; background: root.preview-theme.c-s1; animate background { duration: Theme.animations ? 220ms : 0ms; } }
                                             }
@@ -1707,7 +1707,7 @@ export component AppleSettingsView inherits Rectangle {
                                             HorizontalLayout {
                                                 padding-left: 9px; padding-right: 9px;
                                                 Text {
-                                                    text: root.hovered-theme-idx >= 0 ? "VISTA PREVIA EN VIVO" : "TEMA ACTIVO";
+                                                    text: root.hovered-theme-idx >= 0 ? @tr("VISTA PREVIA EN VIVO") : @tr("TEMA ACTIVO");
                                                     color: Theme.text-primary;
                                                     font-size: 9.5px;
                                                     font-weight: 800;
@@ -2301,7 +2301,7 @@ export component AppleSettingsView inherits Rectangle {
                         VerticalLayout {
                             padding: 16px;
                             spacing: 10px;
-                            Text { text: "Resolución de Salida"; color: Theme.text-primary; font-size: 13px; font-weight: 600; }
+                            Text { text: @tr("Resolución de Salida"); color: Theme.text-primary; font-size: 13px; font-weight: 600; }
                             Rectangle {
                                 border-radius: 10px;
                                 background: Theme.bg-surface-0;
@@ -2324,7 +2324,7 @@ export component AppleSettingsView inherits Rectangle {
                         VerticalLayout {
                             padding: 16px;
                             spacing: 10px;
-                            Text { text: "Límite de FPS de Video y UI"; color: Theme.text-primary; font-size: 13px; font-weight: 600; }
+                            Text { text: @tr("Límite de FPS de Video y UI"); color: Theme.text-primary; font-size: 13px; font-weight: 600; }
                             Rectangle {
                                 border-radius: 10px;
                                 background: Theme.bg-surface-0;
@@ -2333,9 +2333,9 @@ export component AppleSettingsView inherits Rectangle {
                                 HorizontalLayout {
                                     padding: 4px;
                                     spacing: 4px;
-                                    AppleSegmentOption { label: @tr("30 FPS");  sublabel: "Ahorro CPU";    horizontal-stretch: 1; active: root.target-fps == 30;  clicked => { root.target-fps = 30;  root.target-fps-changed(30); } }
-                                    AppleSegmentOption { label: @tr("60 FPS");  sublabel: "Fluido Estándar"; horizontal-stretch: 1; active: root.target-fps == 60;  clicked => { root.target-fps = 60;  root.target-fps-changed(60); } }
-                                    AppleSegmentOption { label: @tr("120 FPS"); sublabel: "Ultra Fluido";   horizontal-stretch: 1; active: root.target-fps == 120; clicked => { root.target-fps = 120; root.target-fps-changed(120); } }
+                                    AppleSegmentOption { label: @tr("30 FPS");  sublabel: @tr("Ahorro CPU");    horizontal-stretch: 1; active: root.target-fps == 30;  clicked => { root.target-fps = 30;  root.target-fps-changed(30); } }
+                                    AppleSegmentOption { label: @tr("60 FPS");  sublabel: @tr("Fluido Estándar"); horizontal-stretch: 1; active: root.target-fps == 60;  clicked => { root.target-fps = 60;  root.target-fps-changed(60); } }
+                                    AppleSegmentOption { label: @tr("120 FPS"); sublabel: @tr("Ultra Fluido");   horizontal-stretch: 1; active: root.target-fps == 120; clicked => { root.target-fps = 120; root.target-fps-changed(120); } }
                                 }
                             }
                         }
@@ -2363,7 +2363,7 @@ export component AppleSettingsView inherits Rectangle {
                         VerticalLayout {
                             padding: 16px;
                             spacing: 10px;
-                            Text { text: "Modo de Escalado del Fondo"; color: Theme.text-primary; font-size: 13px; font-weight: 600; }
+                            Text { text: @tr("Modo de Escalado del Fondo"); color: Theme.text-primary; font-size: 13px; font-weight: 600; }
                             Rectangle {
                                 border-radius: 10px;
                                 background: Theme.bg-surface-0;
@@ -2372,9 +2372,9 @@ export component AppleSettingsView inherits Rectangle {
                                 HorizontalLayout {
                                     padding: 4px;
                                     spacing: 4px;
-                                    AppleSegmentOption { label: @tr("Recortar (Cover)");   sublabel: "Sin barras negras"; horizontal-stretch: 1; active: root.bg-scale-mode == 0; clicked => { root.bg-scale-mode = 0; root.scale-mode-changed(0); } }
-                                    AppleSegmentOption { label: @tr("Estirar (Fill)");     sublabel: "Llena 100% pantalla"; horizontal-stretch: 1; active: root.bg-scale-mode == 1; clicked => { root.bg-scale-mode = 1; root.scale-mode-changed(1); } }
-                                    AppleSegmentOption { label: @tr("Original (Contain)"); sublabel: "Sin recortar bordes"; horizontal-stretch: 1; active: root.bg-scale-mode == 2; clicked => { root.bg-scale-mode = 2; root.scale-mode-changed(2); } }
+                                    AppleSegmentOption { label: @tr("Recortar (Cover)");   sublabel: @tr("Sin barras negras"); horizontal-stretch: 1; active: root.bg-scale-mode == 0; clicked => { root.bg-scale-mode = 0; root.scale-mode-changed(0); } }
+                                    AppleSegmentOption { label: @tr("Estirar (Fill)");     sublabel: @tr("Llena 100% pantalla"); horizontal-stretch: 1; active: root.bg-scale-mode == 1; clicked => { root.bg-scale-mode = 1; root.scale-mode-changed(1); } }
+                                    AppleSegmentOption { label: @tr("Original (Contain)"); sublabel: @tr("Sin recortar bordes"); horizontal-stretch: 1; active: root.bg-scale-mode == 2; clicked => { root.bg-scale-mode = 2; root.scale-mode-changed(2); } }
                                 }
                             }
                         }
@@ -2387,7 +2387,7 @@ export component AppleSettingsView inherits Rectangle {
                         VerticalLayout {
                             padding: 16px;
                             spacing: 12px;
-                            Text { text: "Algoritmo de Reescalado"; color: Theme.text-primary; font-size: 13px; font-weight: 600; }
+                            Text { text: @tr("Algoritmo de Reescalado"); color: Theme.text-primary; font-size: 13px; font-weight: 600; }
                             Rectangle {
                                 border-radius: 10px;
                                 background: Theme.bg-surface-0;
@@ -2396,11 +2396,11 @@ export component AppleSettingsView inherits Rectangle {
                                 HorizontalLayout {
                                     padding: 4px;
                                     spacing: 4px;
-                                    AppleSegmentOption { label: @tr("Off");             sublabel: "Bilineal rápido"; horizontal-stretch: 1; active: root.upscaler-mode == 0; clicked => { root.upscaler-mode = 0; root.gpu-config-changed(); } }
-                                    AppleSegmentOption { label: @tr("AMD FSR 1.0");     sublabel: "RCAS clásico";    horizontal-stretch: 1; active: root.upscaler-mode == 1; clicked => { root.upscaler-mode = 1; root.gpu-config-changed(); } }
-                                    AppleSegmentOption { label: @tr("FidelityFX CAS+"); sublabel: "Recomendado";     horizontal-stretch: 1; active: root.upscaler-mode == 2; clicked => { root.upscaler-mode = 2; root.gpu-config-changed(); } }
-                                    AppleSegmentOption { label: @tr("NVIDIA NIS");      sublabel: "Direccional HD";  horizontal-stretch: 1; active: root.upscaler-mode == 3; clicked => { root.upscaler-mode = 3; root.gpu-config-changed(); } }
-                                    AppleSegmentOption { label: @tr("LanczosHQ 4K");    sublabel: "Máximo detalle";  horizontal-stretch: 1; active: root.upscaler-mode == 4; clicked => { root.upscaler-mode = 4; root.gpu-config-changed(); } }
+                                    AppleSegmentOption { label: @tr("Off");             sublabel: @tr("Bilineal rápido"); horizontal-stretch: 1; active: root.upscaler-mode == 0; clicked => { root.upscaler-mode = 0; root.gpu-config-changed(); } }
+                                    AppleSegmentOption { label: @tr("AMD FSR 1.0");     sublabel: @tr("RCAS clásico");    horizontal-stretch: 1; active: root.upscaler-mode == 1; clicked => { root.upscaler-mode = 1; root.gpu-config-changed(); } }
+                                    AppleSegmentOption { label: @tr("FidelityFX CAS+"); sublabel: @tr("Recomendado");     horizontal-stretch: 1; active: root.upscaler-mode == 2; clicked => { root.upscaler-mode = 2; root.gpu-config-changed(); } }
+                                    AppleSegmentOption { label: @tr("NVIDIA NIS");      sublabel: @tr("Direccional HD");  horizontal-stretch: 1; active: root.upscaler-mode == 3; clicked => { root.upscaler-mode = 3; root.gpu-config-changed(); } }
+                                    AppleSegmentOption { label: @tr("LanczosHQ 4K");    sublabel: @tr("Máximo detalle");  horizontal-stretch: 1; active: root.upscaler-mode == 4; clicked => { root.upscaler-mode = 4; root.gpu-config-changed(); } }
                                 }
                             }
 
@@ -2408,7 +2408,7 @@ export component AppleSettingsView inherits Rectangle {
                                 spacing: 5px;
                                 HorizontalLayout {
                                     alignment: space-between;
-                                    Text { text: "Intensidad de Nitidez / Reconstrucción de Bordes"; color: Theme.text-secondary; font-size: 12px; font-weight: 600; }
+                                    Text { text: @tr("Intensidad de Nitidez / Reconstrucción de Bordes"); color: Theme.text-secondary; font-size: 12px; font-weight: 600; }
                                     Rectangle {
                                         height: 22px;
                                         border-radius: 11px;
@@ -2466,7 +2466,7 @@ export component AppleSettingsView inherits Rectangle {
                                     alignment: center;
                                     spacing: 3px;
                                     horizontal-stretch: 1;
-                                    Text { text: "Hardware Gráfico Detectado"; color: Theme.text-muted; font-size: 11px; font-weight: 700; }
+                                    Text { text: @tr("Hardware Gráfico Detectado"); color: Theme.text-muted; font-size: 11px; font-weight: 700; }
                                     Text { text: root.gpu-status-label; color: Theme.text-primary; font-size: 13.5px; font-weight: 700; wrap: word-wrap; }
                                 }
                             }
@@ -2486,7 +2486,7 @@ export component AppleSettingsView inherits Rectangle {
                         VerticalLayout {
                             padding: 16px;
                             spacing: 10px;
-                            Text { text: "Motor de Decodificación de Video"; color: Theme.text-primary; font-size: 13px; font-weight: 600; }
+                            Text { text: @tr("Motor de Decodificación de Video"); color: Theme.text-primary; font-size: 13px; font-weight: 600; }
                             Rectangle {
                                 border-radius: 10px;
                                 background: Theme.bg-surface-0;
@@ -2495,7 +2495,7 @@ export component AppleSettingsView inherits Rectangle {
                                 HorizontalLayout {
                                     padding: 4px;
                                     spacing: 4px;
-                                    AppleSegmentOption { label: @tr("Auto");       sublabel: "Inteligente";  horizontal-stretch: 1; active: root.gpu-hwdec-mode == 0; clicked => { root.gpu-hwdec-mode = 0; root.gpu-config-changed(); } }
+                                    AppleSegmentOption { label: @tr("Auto");       sublabel: @tr("Inteligente");  horizontal-stretch: 1; active: root.gpu-hwdec-mode == 0; clicked => { root.gpu-hwdec-mode = 0; root.gpu-config-changed(); } }
                                     AppleSegmentOption { label: @tr("NVIDIA");     sublabel: "CUDA / NVDEC"; horizontal-stretch: 1; active: root.gpu-hwdec-mode == 1; clicked => { root.gpu-hwdec-mode = 1; root.gpu-config-changed(); } }
                                     AppleSegmentOption { label: @tr("Direct3D 11"); sublabel: "Windows GPU"; horizontal-stretch: 1; active: root.gpu-hwdec-mode == 2; clicked => { root.gpu-hwdec-mode = 2; root.gpu-config-changed(); } }
                                     AppleSegmentOption { label: @tr("VAAPI");      sublabel: "Linux/Vulkan"; horizontal-stretch: 1; active: root.gpu-hwdec-mode == 3; clicked => { root.gpu-hwdec-mode = 3; root.gpu-config-changed(); } }
@@ -2593,10 +2593,10 @@ export component AppleSettingsView inherits Rectangle {
                                 HorizontalLayout {
                                     padding: 4px;
                                     spacing: 4px;
-                                    AppleSegmentOption { label: @tr("Auto");   sublabel: "Sin tope extra"; horizontal-stretch: 1; active: root.preview-max-fps == 0;  clicked => { root.preview-max-fps = 0;  root.preview-config-changed(); } }
-                                    AppleSegmentOption { label: @tr("15 FPS"); sublabel: "Suave";          horizontal-stretch: 1; active: root.preview-max-fps == 15; clicked => { root.preview-max-fps = 15; root.preview-config-changed(); } }
-                                    AppleSegmentOption { label: @tr("5 FPS");  sublabel: "Ahorro";         horizontal-stretch: 1; active: root.preview-max-fps == 5;  clicked => { root.preview-max-fps = 5;  root.preview-config-changed(); } }
-                                    AppleSegmentOption { label: @tr("1 FPS");  sublabel: "Mínimo";         horizontal-stretch: 1; active: root.preview-max-fps == 1;  clicked => { root.preview-max-fps = 1;  root.preview-config-changed(); } }
+                                    AppleSegmentOption { label: @tr("Auto");   sublabel: @tr("Sin tope extra"); horizontal-stretch: 1; active: root.preview-max-fps == 0;  clicked => { root.preview-max-fps = 0;  root.preview-config-changed(); } }
+                                    AppleSegmentOption { label: @tr("15 FPS"); sublabel: @tr("Suave");          horizontal-stretch: 1; active: root.preview-max-fps == 15; clicked => { root.preview-max-fps = 15; root.preview-config-changed(); } }
+                                    AppleSegmentOption { label: @tr("5 FPS");  sublabel: @tr("Ahorro");         horizontal-stretch: 1; active: root.preview-max-fps == 5;  clicked => { root.preview-max-fps = 5;  root.preview-config-changed(); } }
+                                    AppleSegmentOption { label: @tr("1 FPS");  sublabel: @tr("Mínimo");         horizontal-stretch: 1; active: root.preview-max-fps == 1;  clicked => { root.preview-max-fps = 1;  root.preview-config-changed(); } }
                                 }
                             }
                         }
@@ -2632,8 +2632,8 @@ export component AppleSettingsView inherits Rectangle {
                                 spacing: 10px;
                                 VerticalLayout {
                                     spacing: 2px;
-                                    Text { text: "Carpetas Locales Personalizadas"; color: Theme.text-primary; font-size: 13px; font-weight: 600; }
-                                    Text { text: "Elige carpetas de tu PC o pega una ruta directamente."; color: Theme.text-muted; font-size: 11px; }
+                                    Text { text: @tr("Carpetas Locales Personalizadas"); color: Theme.text-primary; font-size: 13px; font-weight: 600; }
+                                    Text { text: @tr("Elige carpetas de tu PC o pega una ruta directamente."); color: Theme.text-muted; font-size: 11px; }
                                 }
                                 GlassButton {
                                     label: @tr("+ Elegir Carpeta");
@@ -2735,8 +2735,8 @@ export component AppleSettingsView inherits Rectangle {
                                 spacing: 10px;
                                 VerticalLayout {
                                     spacing: 2px;
-                                    Text { text: "Carpetas Locales Personalizadas"; color: Theme.text-primary; font-size: 13px; font-weight: 600; }
-                                    Text { text: "Elige carpetas de tu PC o pega una ruta directamente."; color: Theme.text-muted; font-size: 11px; }
+                                    Text { text: @tr("Carpetas Locales Personalizadas"); color: Theme.text-primary; font-size: 13px; font-weight: 600; }
+                                    Text { text: @tr("Elige carpetas de tu PC o pega una ruta directamente."); color: Theme.text-muted; font-size: 11px; }
                                 }
                                 GlassButton {
                                     label: @tr("+ Elegir Carpeta");
@@ -2838,8 +2838,8 @@ export component AppleSettingsView inherits Rectangle {
                                 spacing: 10px;
                                 VerticalLayout {
                                     spacing: 2px;
-                                    Text { text: "Carpetas Locales Personalizadas"; color: Theme.text-primary; font-size: 13px; font-weight: 600; }
-                                    Text { text: "Elige carpetas de tu PC o pega una ruta directamente."; color: Theme.text-muted; font-size: 11px; }
+                                    Text { text: @tr("Carpetas Locales Personalizadas"); color: Theme.text-primary; font-size: 13px; font-weight: 600; }
+                                    Text { text: @tr("Elige carpetas de tu PC o pega una ruta directamente."); color: Theme.text-muted; font-size: 11px; }
                                 }
                                 GlassButton {
                                     label: @tr("+ Elegir Carpeta");
@@ -2941,8 +2941,8 @@ export component AppleSettingsView inherits Rectangle {
                                 spacing: 10px;
                                 VerticalLayout {
                                     spacing: 2px;
-                                    Text { text: "Carpetas Locales Personalizadas"; color: Theme.text-primary; font-size: 13px; font-weight: 600; }
-                                    Text { text: "Elige carpetas de tu PC o pega una ruta directamente."; color: Theme.text-muted; font-size: 11px; }
+                                    Text { text: @tr("Carpetas Locales Personalizadas"); color: Theme.text-primary; font-size: 13px; font-weight: 600; }
+                                    Text { text: @tr("Elige carpetas de tu PC o pega una ruta directamente."); color: Theme.text-muted; font-size: 11px; }
                                 }
                                 GlassButton {
                                     label: @tr("+ Elegir Carpeta");
@@ -3094,9 +3094,9 @@ export component AppleSettingsView inherits Rectangle {
                     HorizontalLayout {
                         spacing: 12px;
                         for kpi in [
-                            { title: "FPS ACTUALES", val: root.debug-fps-text, sub: root.debug-video-fps-text, accent: #34c759 },
-                            { title: "USO DE CPU",   val: root.debug-cpu-text, sub: "Proceso ProyecThor",      accent: #007aff },
-                            { title: "MEMORIA RAM",  val: root.debug-ram-text, sub: root.debug-peak-ram-text,  accent: #a855f7 },
+                            { title: @tr("FPS ACTUALES"), val: root.debug-fps-text, sub: root.debug-video-fps-text, accent: #34c759 },
+                            { title: @tr("USO DE CPU"),   val: root.debug-cpu-text, sub: @tr("Proceso ProyecThor"),      accent: #007aff },
+                            { title: @tr("MEMORIA RAM"),  val: root.debug-ram-text, sub: root.debug-peak-ram-text,  accent: #a855f7 },
                         ] : Rectangle {
                             horizontal-stretch: 1;
                             height: 86px;
@@ -3229,7 +3229,7 @@ export component AppleSettingsView inherits Rectangle {
                             }
 
                             Text {
-                                text: "Versión instalada v" + root.app-version + "  •  Motor Slint 1.19 + Async libmpv";
+                                text: @tr("Versión instalada v") + root.app-version + @tr("  •  Motor Slint 1.19 + Async libmpv");
                                 color: Theme.text-secondary;
                                 font-size: 12px;
                                 horizontal-alignment: center;
@@ -3471,7 +3471,7 @@ export component AppleSettingsView inherits Rectangle {
                                     padding: 4px;
                                     spacing: 4px;
                                     AppleSegmentOption { label: "Español"; sublabel: "Español"; horizontal-stretch: 1; active: root.ui-language == "es"; clicked => { root.ui-language = "es"; root.language-changed("es"); } }
-                                    AppleSegmentOption { label: "English"; sublabel: "Inglés";  horizontal-stretch: 1; active: root.ui-language == "en"; clicked => { root.ui-language = "en"; root.language-changed("en"); } }
+                                    AppleSegmentOption { label: "English"; sublabel: @tr("Inglés");  horizontal-stretch: 1; active: root.ui-language == "en"; clicked => { root.ui-language = "en"; root.language-changed("en"); } }
                                 }
                             }
                         }

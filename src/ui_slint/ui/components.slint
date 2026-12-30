@@ -663,7 +663,7 @@ export component PadTile inherits Rectangle {
         }
 
         Text {
-            text: root.assigned ? root.summary : "Vacío — haz clic para guardar la escena actual";
+            text: root.assigned ? root.summary : @tr("Vacío — haz clic para guardar la escena actual");
             color: root.assigned ? Theme.text-secondary : Theme.text-muted;
             font-size: 11.5px;
             wrap: word-wrap;
@@ -838,7 +838,7 @@ export component StyleGalleryCard inherits Rectangle {
             HorizontalLayout {
                 spacing: 6px;
                 GlassButton {
-                    label: root.active ? "Aplicado" : root.apply-label;
+                    label: root.active ? @tr("Aplicado") : root.apply-label;
                     primary: !root.active;
                     clicked => { root.apply-style(); }
                 }
@@ -1364,7 +1364,7 @@ export component SegmentTab inherits Rectangle {
 // ── Campo de búsqueda plano con icono y botón de limpiar ──────────────────────
 export component SearchField inherits Rectangle {
     in-out property <string> text;
-    in property <string> placeholder: "Buscar...";
+    in property <string> placeholder: @tr("Buscar...");
     in property <bool> large: false;
     out property <bool> has-focus: input.has-focus;
     callback edited(string);

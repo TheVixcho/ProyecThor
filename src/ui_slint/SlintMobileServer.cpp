@@ -1,3 +1,4 @@
+#include "UiStrings.h"   // Tr()
 #include "SlintMobileServer.h"
 
 #include "qrcodegen.hpp"
@@ -228,7 +229,7 @@ bool SlintMobileServer::Start(int port) {
     // Bind síncrono: así Start devuelve el resultado real (puerto ocupado -> false).
     if (!svr->bind_to_port("0.0.0.0", port)) {
         std::lock_guard<std::mutex> lk(m_Mutex);
-        m_LastError = "No se pudo abrir el puerto " + std::to_string(port) + " (¿ocupado?)";
+        m_LastError = Tr("No se pudo abrir el puerto ") + std::to_string(port) + Tr(" (¿ocupado?)");
         return false;
     }
     {
@@ -288,9 +289,9 @@ void SlintMobileServer::SetupRoutes(httplib::Server& svr) {
             if (m_Requests.size() > 256) m_Requests.clear();
             auto& r = m_Requests[req.remote_addr];
             if (now - r.second > std::chrono::seconds(60)) r = {0, now};
-            if (++r.first > 5) return SendJson(res, 429, {{"error", "Demasiados intentos, espera un minuto"}});
+            if (++r.first > 5) return SendJson(res, 429, {{"error", Tr("Demasiados intentos, espera un minuto")}});
             if (!m_Pending.id.empty() && now < m_Pending.expires && m_Pending.ip != req.remote_addr)
-                return SendJson(res, 409, {{"error", "El PC está emparejando otro celular"}});
+                return SendJson(res, 409, {{"error", Tr("El PC está emparejando otro celular")}});
             m_Pending = {RandomHex(16), RandomDigits(6), req.remote_addr, device, 0,
                          now + std::chrono::seconds(kPinSeconds)};
             id = m_Pending.id;
@@ -309,7 +310,7 @@ void SlintMobileServer::SetupRoutes(httplib::Server& svr) {
             std::lock_guard<std::mutex> lk(m_Mutex);
             if (m_Pending.id.empty() || req.get_param_value("id") != m_Pending.id ||
                 std::chrono::steady_clock::now() >= m_Pending.expires)
-                return SendJson(res, 410, {{"error", "El PIN caducó, vuelve a intentarlo"}});
+                return SendJson(res, 410, {{"error", Tr("El PIN caducó, vuelve a intentarlo")}});
             device = m_Pending.device;
             ended = m_Callbacks.onPairingEnded;
             if (ConstantTimeEquals(req.get_param_value("pin"), m_Pending.pin)) {
@@ -331,15 +332,15 @@ void SlintMobileServer::SetupRoutes(httplib::Server& svr) {
     });
 
     svr.Get("/sync/hello", [this](const httplib::Request& req, httplib::Response& res) {
-        if (!Authorized(req)) return SendJson(res, 401, {{"error", "Celular no emparejado"}});
+        if (!Authorized(req)) return SendJson(res, 401, {{"error", Tr("Celular no emparejado")}});
         SendJson(res, 200, {{"app", "ProyecThor"}, {"status", "ok"}, {"name", HostName()}});
     });
 
     auto api = [this](const httplib::Request& req, httplib::Response& res) {
-        if (!Authorized(req)) return SendJson(res, 401, {{"error", "Celular no emparejado"}});
+        if (!Authorized(req)) return SendJson(res, 401, {{"error", Tr("Celular no emparejado")}});
         std::function<ApiReply(std::string, std::string, ApiParams)> fn;
         { std::lock_guard<std::mutex> lk(m_Mutex); fn = m_Callbacks.onApi; }
-        if (!fn) return SendJson(res, 503, {{"error", "No disponible"}});
+        if (!fn) return SendJson(res, 503, {{"error", Tr("No disponible")}});
         ApiParams params;
         for (const auto& [k, v] : req.params) params[k] = v;
         const ApiReply reply = fn(req.method, req.matches[1].str(), std::move(params));

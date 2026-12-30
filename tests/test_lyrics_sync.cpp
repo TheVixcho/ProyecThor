@@ -1,6 +1,7 @@
 #include "ptest.h"
 #include "LyricsSync.h"
 #include "AudioFollow.h"
+#include <cmath>
 
 using namespace proyecthor::core;
 
@@ -201,4 +202,84 @@ TEST(Auto_CleansParenthesesAndRepeatMarks) {
              std::string("Santo es el Señor\nAleluya"));
     CHECK_EQ(CleanLyricText("//a// (b)", false, true), std::string("a (b)"));
     CHECK_EQ(CleanLyricText("//a// (b)", true, false), std::string("a"));
+}
+
+// Canción sintética: un acorde distinto cada medio segundo, subida `shift` semitonos.
+static std::vector<Chroma> SynthSong(unsigned seed, int shift, int chords) {
+    std::vector<int16_t> pcm;
+    for (int c = 0; c < chords; ++c) {
+        double hz[3];
+        for (double& h : hz) {
+            seed = seed * 1103515245u + 12345u;
+            h = 220.0 * std::pow(2.0, (static_cast<int>((seed >> 16) % 24) + shift) / 12.0);
+        }
+        for (int i = 0; i < kFollowRate / 2; ++i) {
+            const double t = static_cast<double>(pcm.size()) / kFollowRate;
+            double v = 0;
+            for (double h : hz) v += std::sin(2.0 * 3.14159265358979 * h * t);
+            pcm.push_back(static_cast<int16_t>(v * 5000));
+        }
+    }
+    ChromaExtractor x;
+    std::vector<Chroma> out;
+    x.Push(pcm.data(), pcm.size(), out);
+    return out;
+}
+
+TEST(Follow_SameSongInAnotherKey) {
+    const auto ref = SynthSong(7, 0, 120);
+    for (int shift : { 0, 1, -3, 5 }) {
+        const auto played = SynthSong(7, shift, 120);
+        AudioFollower f;
+        f.SetSongs({ { "x", ref } });
+        const auto st = f.Feed({ played.begin() + 200, played.begin() + 320 });
+        CHECK_EQ(st.song, 0);
+        CHECK(st.posSec > 31.0 && st.posSec < 33.0);
+        CHECK_EQ(st.shift, (shift + 12) % 12);
+    }
+    AudioFollower other;
+    other.SetSongs({ { "x", ref } });
+    const auto unrelated = SynthSong(99, 0, 120);
+    CHECK_EQ(other.Feed({ unrelated.begin() + 200, unrelated.begin() + 320 }).song, -1);
+}
+
+TEST(Auto_SongMemoryRoundTrip) {
+    SongMemory m;
+    m.delay = -15;
+    m.chosen = true;
+    m.hit.title = "Canción";
+    m.hit.synced = "[00:01]uno";
+    const std::string key = "p\nGrupo\nCanción";
+    SongMemory r;
+    REQUIRE(ParseSongMemory(SerializeSongMemory(key, m), key, r));
+    CHECK_EQ(r.delay, -15);
+    CHECK(r.chosen);
+    CHECK_EQ(r.hit.synced, m.hit.synced);
+    CHECK(!ParseSongMemory(SerializeSongMemory(key, m), "otra", r));
+    CHECK(!ParseSongMemory("basura", key, r));
+    CHECK_EQ(SongMemoryFile(key).size(), 21u);
+}
+
+TEST(Auto_ParseSongRec) {
+    RecognizedSong s;
+    REQUIRE(ParseSongRec(R"({"matches":[{"offset":42.5}],"track":{"title":"Tema","subtitle":"Grupo"}})", s));
+    CHECK_EQ(s.title, std::string("Tema"));
+    CHECK_EQ(s.artist, std::string("Grupo"));
+    CHECK(s.offsetSec > 42.4 && s.offsetSec < 42.6);
+    CHECK(!ParseSongRec(R"({"matches":[]})", s));
+    CHECK(!ParseSongRec("error de red", s));
+}
+
+TEST(Auto_LyricsLanguage) {
+    const std::string es = "[00:01.00]Yo quiero que tu amor\n[00:05.00]sea para mi la luz del camino";
+    const std::string en = "[00:01.00]I know that you love me\n[00:05.00]and we are the light of the world";
+    CHECK_EQ(LyricsLanguage(es), 1);
+    CHECK_EQ(LyricsLanguage(en), 2);
+    CHECK_EQ(LyricsLanguage("la la la na na"), 0);
+    std::vector<LyricsHit> hits(2);
+    hits[0].synced = es;
+    hits[1].synced = en;
+    KeepLanguage(hits, 2);
+    REQUIRE(hits.size() == 1u);
+    CHECK_EQ(hits[0].synced, en);
 }

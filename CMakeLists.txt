@@ -372,8 +372,10 @@ if(PROYECTHOR_BUILD_SLINT)
                 src/core/OSCSender.cpp
                 src/core/SmartTvCaster.cpp
                 src/core/domain/LyricsSync.cpp
+                src/core/domain/LyricsMatch.cpp
                 src/core/domain/AudioFollow.cpp
                 src/core/LiveListener.cpp
+                src/core/VoiceListener.cpp
                 src/ui_slint/SlintAppAutoSongs.cpp
                 src/core/domain/Naming.cpp
                 src/core/domain/OverlayDocument.cpp
@@ -411,8 +413,10 @@ if(PROYECTHOR_BUILD_SLINT)
                 src/core/OSCSender.cpp
                 src/core/SmartTvCaster.cpp
                 src/core/domain/LyricsSync.cpp
+                src/core/domain/LyricsMatch.cpp
                 src/core/domain/AudioFollow.cpp
                 src/core/LiveListener.cpp
+                src/core/VoiceListener.cpp
                 src/ui_slint/SlintAppAutoSongs.cpp
                 src/core/domain/Naming.cpp
                 src/core/domain/OverlayDocument.cpp

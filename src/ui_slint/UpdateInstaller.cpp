@@ -1,3 +1,4 @@
+#include "UiStrings.h"   // Tr()
 #include "UpdateInstaller.h"
 
 #include <algorithm>
@@ -257,6 +258,40 @@ bool IsAssetForThisPlatform(const std::string& name) {
 #endif
 }
 
+bool FetchFile(const std::string& url, const std::string& sha256, std::uint64_t size,
+               const std::string& dest, const std::function<bool(float)>& progress) {
+    std::error_code ec;
+    fs::create_directories(WorkDir(), ec);   // Sha256() escribe ahí
+    const fs::path file = FromUtf8(dest), part = FromUtf8(dest + ".part");
+    fs::create_directories(file.parent_path(), ec);
+    const int rc = Run({"curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https",
+                        "--retry", "3", "--connect-timeout", "15", "--max-time", "3600",
+                        "--max-filesize", std::to_string(size + 1024),
+                        "--speed-limit", "1024", "--speed-time", "60",
+                        "-A", "ProyecThor", "-o", ToUtf8(part), "--", url},
+        [&]() {
+            std::error_code sizeEc;
+            const auto done = fs::file_size(part, sizeEc);
+            return !progress || progress(sizeEc ? 0.f : std::min(1.f, static_cast<float>(done) / static_cast<float>(size)));
+        });
+    const bool ok = rc == 0 && Sha256(part) == sha256;
+    if (ok) fs::rename(part, file, ec);
+    if (!ok || ec) { fs::remove(part, ec); return false; }
+    return true;
+}
+
+bool ExtractArchive(const std::string& archive, const std::string& dir) {
+    std::error_code ec;
+    fs::create_directories(FromUtf8(dir), ec);
+#ifdef _WIN32
+    // El de Windows (bsdtar) entiende zip; uno de Git/MSYS en el PATH, no.
+    const std::string tar = Env("SystemRoot") + "\\System32\\tar.exe";
+#else
+    const std::string tar = "tar";
+#endif
+    return Run({tar, "-xf", archive, "-C", dir}, {}) == 0;
+}
+
 std::string Download(const Asset& asset, const std::function<bool(float)>& progress,
                      std::string& error) {
     error.clear();
@@ -269,7 +304,7 @@ std::string Download(const Asset& asset, const std::function<bool(float)>& progr
         asset.url.rfind(kDownloadPrefix, 0) != 0 ||
         asset.url.find_first_of("\" \r\n\\") != std::string::npos ||
         asset.url.find("..") != std::string::npos || asset.size == 0) {
-        error = "La publicación no tiene un archivo válido para este sistema.";
+        error = Tr("La publicación no tiene un archivo válido para este sistema.");
         return "";
     }
     // El SHA-256 es obligatorio: sin él no hay forma de verificar lo que se va a ejecutar.
@@ -279,7 +314,7 @@ std::string Download(const Asset& asset, const std::function<bool(float)>& progr
     if (expectedSha.size() != 64 ||
         !std::all_of(expectedSha.begin(), expectedSha.end(),
                      [](unsigned char c) { return std::isxdigit(c) != 0; })) {
-        error = "La publicación no incluye un SHA-256 verificable; descárgala manualmente desde la página de versiones.";
+        error = Tr("La publicación no incluye un SHA-256 verificable; descárgala manualmente desde la página de versiones.");
         return "";
     }
 
@@ -310,11 +345,11 @@ std::string Download(const Asset& asset, const std::function<bool(float)>& progr
         return "";
     }
     if (rc != 0) {
-        error = "No se pudo descargar (curl código " + std::to_string(rc) + "). Revisa la conexión.";
+        error = Tr("No se pudo descargar (curl código ") + std::to_string(rc) + Tr("). Revisa la conexión.");
     } else if (fs::file_size(file, ec) != asset.size || ec) {
-        error = "La descarga quedó incompleta.";
+        error = Tr("La descarga quedó incompleta.");
     } else if (Sha256(file) != expectedSha) {
-        error = "El archivo descargado no coincide con el publicado (SHA-256).";
+        error = Tr("El archivo descargado no coincide con el publicado (SHA-256).");
     }
     if (!error.empty()) {
         fs::remove_all(dir, ec);
@@ -357,7 +392,7 @@ bool LaunchInstaller(const std::string& file, std::string& error) {
         s << "Start-Process -FilePath " << PsQuote(file) << "\r\n";
     }
     s.close();
-    if (!s) { error = "No se pudo preparar la instalación."; return false; }
+    if (!s) { error = Tr("No se pudo preparar la instalación."); return false; }
 
     std::wstring cmd = L"powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \""
                        + script.wstring() + L"\"";
@@ -366,7 +401,7 @@ bool LaunchInstaller(const std::string& file, std::string& error) {
     PROCESS_INFORMATION pi = {};
     if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
                         nullptr, nullptr, &si, &pi)) {
-        error = "No se pudo iniciar el instalador.";
+        error = Tr("No se pudo iniciar el instalador.");
         return false;
     }
     CloseHandle(pi.hThread);
@@ -378,7 +413,7 @@ bool LaunchInstaller(const std::string& file, std::string& error) {
     const fs::path app = BundlePath();
     if (app.empty() || access(app.parent_path().c_str(), W_OK) != 0) {
         SpawnDetached({"/usr/bin/open", file});   // sin permisos: instalación manual
-        error = "Sin permiso para reemplazar la app. Arrastra ProyecThor a Aplicaciones desde el .dmg abierto.";
+        error = Tr("Sin permiso para reemplazar la app. Arrastra ProyecThor a Aplicaciones desde el .dmg abierto.");
         return false;
     }
     // $1=pid  $2=dmg  $3=ProyecThor.app instalada
@@ -397,7 +432,7 @@ bool LaunchInstaller(const std::string& file, std::string& error) {
     const std::string target = app.string();
 #else
     const std::string target = Env("APPIMAGE");
-    if (target.empty()) { error = "Esta instalación no se puede actualizar sola."; return false; }
+    if (target.empty()) { error = Tr("Esta instalación no se puede actualizar sola."); return false; }
     // Copiar junto al original y renombrar: el cambio es atómico y la app abierta sigue válida.
     const fs::path staged = fs::path(target + ".new");
     std::error_code ec;
@@ -409,7 +444,7 @@ bool LaunchInstaller(const std::string& file, std::string& error) {
     if (ec) {
         std::error_code rmEc;
         fs::remove(staged, rmEc);
-        error = "No se pudo reemplazar " + target + ": " + ec.message();
+        error = Tr("No se pudo reemplazar ") + target + ": " + ec.message();
         return false;
     }
     // $1=pid  $3=AppImage. Sin APPDIR/APPIMAGE heredados, que apuntan al montaje viejo.
@@ -419,7 +454,7 @@ bool LaunchInstaller(const std::string& file, std::string& error) {
         "exec \"$3\"\n";
 #endif
     if (!SpawnDetached({"/bin/sh", "-c", script, "proyecthor-update", pid, file, target})) {
-        error = "No se pudo iniciar el instalador.";
+        error = Tr("No se pudo iniciar el instalador.");
         return false;
     }
     return true;

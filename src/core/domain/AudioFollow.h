@@ -35,6 +35,7 @@ struct FollowState {
     int    song   = -1;    // índice en la lista; -1 = todavía no se sabe
     double posSec = 0;     // posición estimada en la referencia
     double score  = 0;     // parecido del último intento (0..1)
+    int    shift  = 0;     // semitonos por encima de la referencia (0..11)
 };
 
 class AudioFollower {
@@ -45,8 +46,9 @@ public:
     const FollowState& Feed(const std::vector<Chroma>& frames);
 
 private:
-    struct Hit { int song = -1; size_t end = 0; double score = 0, rival = 0; };
-    Hit Search(int onlySong, size_t from, size_t to) const;
+    struct Hit { int song = -1; size_t end = 0; double score = 0, rival = 0; int shift = 0; };
+    Hit Search(int onlySong, size_t from, size_t to, const std::vector<int>& shifts) const;
+    std::vector<int> LikelyShifts() const;   // tonos en los que vale la pena buscar
     void Analyze();
 
     std::vector<FollowSong> m_Songs;
@@ -55,6 +57,7 @@ private:
     int    m_SinceAnalyze = 0;
     int    m_CandSong     = -1;           // candidato pendiente de confirmar
     double m_CandPos      = 0;
+    int    m_CandShift    = 0;
     int    m_Misses       = 0;
     int    m_Elsewhere    = 0;
 };

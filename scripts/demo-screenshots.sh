@@ -2,35 +2,26 @@
 # Capturas reales de ProyecThor para la web, sin tocar los datos del usuario.
 #
 #  - Perfil vacío temporal (HOME aparte) con contenido genérico de ejemplo.
-#  - Monitor virtual de Hyprland (headless) que no se ve en pantalla.
-#  - La app monta cada escena sola (PROYECTHOR_DEMO_SCENE) y grim la captura.
+#  - Compositor KWin virtual, aparte del escritorio.
+#  - La app monta cada escena sola (PROYECTHOR_DEMO_SCENE) y guarda su imagen.
 #
 # Uso: scripts/demo-screenshots.sh [carpeta_salida]   (por defecto: web-shots/)
-# Requiere: Hyprland, grim, ffmpeg, magick y la app compilada en build-linux/.
+# Requiere: kwin_wayland, ffmpeg, magick y la app compilada en build-linux/.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="${1:-$ROOT/web-shots}"
 BIN_DIR="$ROOT/build-linux"
-MON="PTHOR-SHOTS"
-WS="name:pthor-shots"
-read -ra SCENES <<< "${SCENES:-songs sections bible media services alerts locked shortcuts}"
-WAIT_SECS="${WAIT_SECS:-14}"
+read -ra SCENES <<< "${SCENES:-songs sections bible media services alerts locked shortcuts autosongs}"
 
 [ -x "$BIN_DIR/ProyecThor" ] || { echo "Compila primero: cmake --build build-linux" >&2; exit 1; }
-command -v hyprctl >/dev/null && command -v grim >/dev/null || { echo "Necesita Hyprland y grim" >&2; exit 1; }
+command -v kwin_wayland >/dev/null && command -v magick >/dev/null || { echo "Necesita kwin_wayland y magick" >&2; exit 1; }
 
 DEMO_HOME="$(mktemp -d -t pthor-demo-XXXXXX)"
-PIDFILE="$DEMO_HOME/app.pid"
-MON_CREATED=0
-
+KWIN_PID=""
 cleanup() {
-    if [ -f "$PIDFILE" ]; then kill "$(cat "$PIDFILE")" 2>/dev/null || true; fi
-    if [ "$MON_CREATED" = 1 ]; then
-        sleep 1
-        hyprctl output remove "$MON" >/dev/null 2>&1 || true
-        hyprctl eval 'hl.window_rule({ name = "pthor-demo", enabled = false, match = { title = "^ProyecThor( .*)?$" } })' >/dev/null 2>&1 || true
-    fi
+    [ -n "$KWIN_PID" ] && kill "$KWIN_PID" 2>/dev/null || true
+    sleep 1
     rm -rf "$DEMO_HOME"
 }
 trap cleanup EXIT
@@ -62,7 +53,6 @@ song "Luz en el camino" "Autor de ejemplo" \
 song "Canción de bienvenida" "Autor de ejemplo" \
     "Bienvenidos a la demostración\nde ProyecThor"
 
-cp "$ROOT/assets/bin/assets/bibles/SpanishRVR1960Bible.xml" "$DATA/bibles/" 2>/dev/null || true
 
 # Fondos e imágenes: arte propio de ProyecThor + degradados generados
 for f in splash_bg1 splash_bg2 splash_bg5 splash_bg7; do
@@ -99,47 +89,28 @@ mkdir -p "$DATA/services/templates"
 # Cola abierta al iniciar
 cp "$DATA/services/Domingo 10_00.json" "$DATA/services/_actual.json"
 
-# ── Monitor virtual (API Lua de Hyprland ≥ 0.55) ───────────────────────────
-# El espacio "pthor-shots" es el predeterminado del monitor virtual y todas las
-# ventanas de la demo van allí: nada aparece en las pantallas del usuario.
-hyprctl eval 'hl.workspace_rule({ workspace = "'"$WS"'", monitor = "'"$MON"'", default = true, gaps_out = 0, gaps_in = 0, no_border = true, no_rounding = true })' >/dev/null
-hyprctl eval 'hl.window_rule({ name = "pthor-demo", match = { title = "^ProyecThor( .*)?$" }, workspace = "'"$WS"' silent" })' >/dev/null
-hyprctl output create headless "$MON" >/dev/null
-MON_CREATED=1
-sleep 1
-
-# Geometría ("x,y wxh" para grim) de la ventana principal del proceso indicado.
-demo_geometry() {
-    hyprctl clients -j | python3 -c '
-import json, sys
-for c in json.load(sys.stdin):
-    if c["pid"] == int(sys.argv[1]) and c["title"].startswith("ProyecThor —"):
-        print("%d,%d %dx%d" % (c["at"][0], c["at"][1], c["size"][0], c["size"][1]))
-        break' "$1"
-}
+# ── Compositor aislado ─────────────────────────────────────────────────────
+# KWin virtual con su propio D-Bus: no aparece en pantalla, no toca el ratón ni
+# el foco, y la app no ve los reproductores del usuario.
+SOCKET="pthor-shots-$$"
+env -u DISPLAY -u WAYLAND_DISPLAY HOME="$DEMO_HOME" dbus-run-session -- \
+    kwin_wayland --virtual --width 1920 --height 1080 --socket "$SOCKET" \
+    --no-lockscreen --no-global-shortcuts > "$DEMO_HOME/kwin.log" 2>&1 &
+KWIN_PID=$!
+for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/$SOCKET" ] && break; sleep 0.2; done
+[ -S "$XDG_RUNTIME_DIR/$SOCKET" ] || { echo "KWin virtual no arrancó:" >&2; tail -5 "$DEMO_HOME/kwin.log" >&2; exit 1; }
 
 for scene in "${SCENES[@]}"; do
     echo "· escena $scene"
-    LAUNCH="$DEMO_HOME/launch.sh"
-    {
-        echo '#!/bin/sh'
-        echo "echo \$\$ > '$PIDFILE'"
-        echo "cd '$BIN_DIR'"
-        # Renderizado por software: no depende del vsync del monitor virtual
-        echo "exec env HOME='$DEMO_HOME' SLINT_BACKEND=winit-software PROYECTHOR_DEMO_SCENE=$scene ./ProyecThor"
-    } > "$LAUNCH"
-    chmod +x "$LAUNCH"
-    hyprctl eval "hl.exec_cmd('$LAUNCH', { workspace = '$WS silent' })" >/dev/null
-    sleep "$WAIT_SECS"
-    GEO="$( [ -f "$PIDFILE" ] && demo_geometry "$(cat "$PIDFILE")" )"
-    if [ -n "$GEO" ]; then
-        grim -g "$GEO" "$OUT/$scene.png"   # solo la ventana: sin barras del escritorio
+    ( cd "$BIN_DIR" && env -u DISPLAY HOME="$DEMO_HOME" XDG_DATA_HOME="$DEMO_HOME/.local/share" \
+        XDG_CONFIG_HOME="$DEMO_HOME/.config" WAYLAND_DISPLAY="$SOCKET" SLINT_BACKEND=winit-software \
+        PROYECTHOR_DEMO_SCENE="$scene" PROYECTHOR_DEMO_SHOT="$DEMO_HOME/$scene.ppm" \
+        timeout 40 dbus-run-session -- ./ProyecThor ) > "$DEMO_HOME/$scene.log" 2>&1 || true
+    if [ -s "$DEMO_HOME/$scene.ppm" ]; then
+        magick "$DEMO_HOME/$scene.ppm" "$OUT/$scene.png"
     else
-        echo "  (sin ventana: escena omitida)" >&2
+        echo "  (sin imagen: escena omitida)" >&2; tail -5 "$DEMO_HOME/$scene.log" >&2
     fi
-    kill "$(cat "$PIDFILE")" 2>/dev/null || true
-    rm -f "$PIDFILE"
-    sleep 2
 done
 
 echo "Capturas en $OUT"

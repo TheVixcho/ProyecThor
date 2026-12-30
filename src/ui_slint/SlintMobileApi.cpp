@@ -1,3 +1,4 @@
+#include "UiStrings.h"   // Tr()
 // API remota para ProyecThor Mobile (/remote/*). Todo corre en el hilo de UI y
 // reutiliza las mismas funciones que los botones del escritorio.
 #include "SlintApp.h"
@@ -104,7 +105,7 @@ ApiReply SlintApp::HandleMobileApi(const std::string& method, const std::string&
             for (const auto& e : RemoteEntries(0)) {
                 if (e.path == file) return Reply({{"slides", ParseSongStanzas(file)}});
             }
-            return Fail("Canción no encontrada", 404); // solo rutas de la biblioteca
+            return Fail(Tr("Canción no encontrada"), 404); // solo rutas de la biblioteca
         }
         if (route == "multimedia") {
             json arr = json::array();
@@ -132,7 +133,7 @@ ApiReply SlintApp::HandleMobileApi(const std::string& method, const std::string&
             return Reply(arr);
         }
         if (route.rfind("bibles/", 0) == 0) {
-            if (!RemoteLoadBible(Param(p, "file"))) return Fail("No se pudo abrir la Biblia", 404);
+            if (!RemoteLoadBible(Param(p, "file"))) return Fail(Tr("No se pudo abrir la Biblia"), 404);
             const auto& books = m_RemoteBible.books;
             json arr = json::array();
             if (route == "bibles/books") {
@@ -169,21 +170,21 @@ ApiReply SlintApp::HandleMobileApi(const std::string& method, const std::string&
                 return Reply({{"reference", reference}, {"results", arr}});
             }
             const int bi = IntParam(p, "book");
-            if (bi < 0 || bi >= static_cast<int>(books.size())) return Fail("Libro no válido");
+            if (bi < 0 || bi >= static_cast<int>(books.size())) return Fail(Tr("Libro no válido"));
             if (route == "bibles/chapters") {
                 for (size_t c = 0; c < books[bi].chapters.size(); ++c) arr.push_back({{"number", c + 1}});
                 return Reply(arr);
             }
             if (route == "bibles/verses") {
                 const int ch = IntParam(p, "chapter");
-                if (ch < 1 || ch > static_cast<int>(books[bi].chapters.size())) return Fail("Capítulo no válido");
+                if (ch < 1 || ch > static_cast<int>(books[bi].chapters.size())) return Fail(Tr("Capítulo no válido"));
                 for (const auto& v : books[bi].chapters[ch - 1].verses) {
                     arr.push_back({{"number", v.number}, {"text", v.text}});
                 }
                 return Reply(arr);
             }
         }
-        return Fail("Función aún no disponible en este PC", 501);
+        return Fail(Tr("Función aún no disponible en este PC"), 501);
     }
 
     // ── Acciones ──
@@ -191,7 +192,7 @@ ApiReply SlintApp::HandleMobileApi(const std::string& method, const std::string&
         if ((Param(p, "on") == "1") != m_ProjectorVisible) ToggleAudienceWindow();
         return Ok();
     }
-    if (OutputLockBlocks()) return Fail("La salida está bloqueada en el PC", 423);
+    if (OutputLockBlocks()) return Fail(Tr("La salida está bloqueada en el PC"), 423);
 
     if (route == "next" || route == "prev") {
         const int count = static_cast<int>(m_SlidesModel->row_count());
@@ -209,7 +210,7 @@ ApiReply SlintApp::HandleMobileApi(const std::string& method, const std::string&
     if (route == "backgrounds/clear" || route == "multimedia/clear") { ClearBackground(); return Ok(); }
 
     if (route == "songs/select") {
-        if (SongEditorDirty()) return Fail("Hay una canción sin guardar en el PC", 409);
+        if (SongEditorDirty()) return Fail(Tr("Hay una canción sin guardar en el PC"), 409);
         const std::string file = Param(p, "file");
         const int index = IntParam(p, "index");
         RemoteShowTab(0);
@@ -220,22 +221,22 @@ ApiReply SlintApp::HandleMobileApi(const std::string& method, const std::string&
         for (size_t i = 0; i < m_FilteredIndices.size(); ++i) {
             if (m_AllEntries[m_FilteredIndices[i]].path != file) continue;
             SelectLibraryItem(static_cast<int>(i));
-            if (index < 0 || index >= static_cast<int>(m_SlidesModel->row_count())) return Fail("Diapositiva no válida");
+            if (index < 0 || index >= static_cast<int>(m_SlidesModel->row_count())) return Fail(Tr("Diapositiva no válida"));
             m_Main->set_active_slide_index(index);
             ProjectSlide(index);
             return Ok();
         }
-        return Fail("Canción no encontrada", 404);
+        return Fail(Tr("Canción no encontrada"), 404);
     }
 
     if (route == "bibles/select") {
-        if (!RemoteLoadBible(Param(p, "file"))) return Fail("No se pudo abrir la Biblia", 404);
+        if (!RemoteLoadBible(Param(p, "file"))) return Fail(Tr("No se pudo abrir la Biblia"), 404);
         const int bi = IntParam(p, "book"), ch = IntParam(p, "chapter"), index = IntParam(p, "index");
         const auto& books = m_RemoteBible.books;
         if (bi < 0 || bi >= static_cast<int>(books.size()) ||
             ch < 1 || ch > static_cast<int>(books[bi].chapters.size()) ||
             index < 0 || index >= static_cast<int>(books[bi].chapters[ch - 1].verses.size())) {
-            return Fail("Versículo no válido");
+            return Fail(Tr("Versículo no válido"));
         }
         RemoteShowTab(1);
         const auto version = std::find(m_BiblePaths.begin(), m_BiblePaths.end(), m_RemoteBiblePath);
@@ -261,17 +262,17 @@ ApiReply SlintApp::HandleMobileApi(const std::string& method, const std::string&
             ProjectSelectedMedia();
             return Ok();
         }
-        return Fail("Archivo no encontrado", 404);
+        return Fail(Tr("Archivo no encontrado"), 404);
     }
 
     if (route == "styles/select") {
         const int idx = m_StyleStore.indexOf(Param(p, "name"));
-        if (idx < 0) return Fail("Estilo no encontrado", 404);
+        if (idx < 0) return Fail(Tr("Estilo no encontrado"), 404);
         ApplyCustomStyleToScreen(idx, -1);
         return Ok();
     }
 
-    return Fail("Función aún no disponible en este PC", 501);
+    return Fail(Tr("Función aún no disponible en este PC"), 501);
 }
 
 } // namespace ProyecThor::SlintUI

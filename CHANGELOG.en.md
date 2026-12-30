@@ -3,6 +3,36 @@
 English version of [CHANGELOG.md](CHANGELOG.md). The GitHub release notes embed the section of each version;
 the app shows the one that matches the user's interface language. Keep both files in sync.
 
+## [1.1.0] - 2026-12-27
+
+### New in beta.2
+- "DetectionAuto" detection: recognizes what the player is playing by its sound, even if the title does not match. Your own songs come first; only what is missing is searched online. If nothing matches, a search box appears in the right panel so you can type the name.
+- DetectionAuto follows the singing (live bands too): it compares what is sung with your songs and highlights the stanza. Speech recognition is optional, downloaded with one button (Windows and Linux, about 70 MB), and everything is processed on your computer.
+- Text mode "Only my songs", with "Search tempo" to add timings to your lyrics.
+- AutoSongs can filter lyrics by language: Spanish or English.
+- Experimental (Linux): AutoSongs can recognize the song playing through the microphone with SongRec (Shazam).
+- Live countdown to the next stanza, and a "Start song" button in Text mode.
+- AutoSongs remembers each song's delay and lyrics: the second time they show straight away, even offline.
+- Sound following works even when the song is played in another key.
+- The whole app is now translated to English: interface, messages, shortcuts and labels.
+
+### Lyrics
+- Three modes for songs: Manual, Automatic and Hybrid (for live bands: it follows the timings and you correct it).
+- Record timings: step through the stanzas once and next time they advance alone; Automatic listens to the audio (Linux).
+- AutoSongs (More > Experimental, Linux): projects the lyrics of whatever is playing, detected from the player, the microphone or a typed title. Pick among the lyrics found, adjust the delay, pause, click a line to jump and remove parentheses or "//".
+
+### Bible
+- Parallel passages with several references separated by ";", full screen, grid book view, paper backgrounds and font settings.
+- Offline read aloud (eSpeak NG, installed separately).
+- Copyrighted Bibles are no longer included. The "?" button explains how to import them.
+
+### Live, screens and network
+- One button per screen; add others with "+ Screen". Projecting with no output on turns on Audience (with 2 or more monitors).
+- The preview uses the same composition as the real output; each room can go to its own monitor or the local network (/sala/number).
+- With still content, LAN and network rooms show the same image as Audience; video backgrounds reach LAN.
+- "Sala 2 / Lobby" no longer comes back after you delete it.
+- Backgrounds as list or grid, and a clearer What's New panel.
+
 ## [1.0.0] - 2026-12-23
 
 First stable release of ProyecThor. It gathers everything tested during the 1.0.0-beta series.

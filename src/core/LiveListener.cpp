@@ -26,6 +26,18 @@ static std::string Capture(const char* cmd) {
 }
 #endif
 
+std::string LiveListener::CaptureDevice(bool microphone) {
+    if (microphone) return "@DEFAULT_SOURCE@";
+#if defined(__linux__)
+    // El escritorio puede sonar por una salida que no es la predeterminada (ecualizador, etc.).
+    const std::string monitor = pc::PickActiveMonitor(
+        Capture("LC_ALL=C timeout 2 pactl list sink-inputs 2>/dev/null"),
+        Capture("timeout 2 pactl list sinks short 2>/dev/null"));
+    if (!monitor.empty()) return monitor;
+#endif
+    return "@DEFAULT_MONITOR@";
+}
+
 bool LiveListener::Start(bool microphone, std::vector<pc::FollowSong> songs, bool keepFrames) {
     Stop();
 #if defined(__linux__)
@@ -34,13 +46,7 @@ bool LiveListener::Start(bool microphone, std::vector<pc::FollowSong> songs, boo
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);
     posix_spawn_file_actions_adddup2(&actions, fd[1], STDOUT_FILENO);
-    std::string device = "@DEFAULT_SOURCE@";
-    if (!microphone) {
-        // El escritorio puede sonar por una salida que no es la predeterminada (ecualizador, etc.).
-        device = pc::PickActiveMonitor(Capture("LC_ALL=C timeout 2 pactl list sink-inputs 2>/dev/null"),
-                                       Capture("timeout 2 pactl list sinks short 2>/dev/null"));
-        if (device.empty()) device = "@DEFAULT_MONITOR@";
-    }
+    const std::string device = CaptureDevice(microphone);
     const char* argv[] = { "parec", "-d", device.c_str(), "--rate=16000", "--channels=1", "--format=s16le",
                            "--latency-msec=100", nullptr };
     pid_t pid = -1;

@@ -1,3 +1,4 @@
+#include "UiStrings.h"   // Tr()
 #include "SlintApp.h"
 #include "core/domain/SongBlocks.h"
 #include "domain/ScreenSettings.h"
@@ -542,7 +543,7 @@ std::string SanitizeFilename(const std::string& name) {
     }
     while (!out.empty() && out.front() == ' ') out.erase(out.begin());
     while (!out.empty() && (out.back() == ' ' || out.back() == '.')) out.pop_back();
-    return out.empty() ? "Nueva Cancion" : out;
+    return out.empty() ? Tr("Nueva Cancion") : out;
 }
 
 std::string TruncateUtf8(const std::string& s, size_t maxBytes) {
@@ -1008,7 +1009,7 @@ int SlintApp::Run() {
     // ImGui-style progressive splash screen with status + resource detail
     m_SplashStep = 0;
     m_Splash->set_progress(0.0f);
-    m_Splash->set_status_text("Iniciando ProyecThor...");
+    m_Splash->set_status_text(Tr("Iniciando ProyecThor..."));
     m_Splash->set_detail_text("");
     m_Splash->show();
 
@@ -1025,15 +1026,15 @@ int SlintApp::Run() {
         std::function<void()> run;
     };
     auto tasks = std::make_shared<std::vector<SplashTask>>();
-    tasks->push_back({"Cargando biblioteca...", "Canciones, música, multimedia y documentos", 25.f,
+    tasks->push_back({Tr("Cargando biblioteca..."), Tr("Canciones, música, multimedia y documentos"), 25.f,
         [this]() { RefreshLibraryHub(); }});
-    tasks->push_back({"Cargando Biblias...", "Leyendo y preparando la versión seleccionada", 10.f,
+    tasks->push_back({Tr("Cargando Biblias..."), Tr("Leyendo y preparando la versión seleccionada"), 10.f,
         [this]() { if (m_BiblePaths.empty()) ScanBibles(); }});
-    tasks->push_back({"Iniciando motor de video (libmpv)...", "Así el primer video no se traba al operar", 15.f,
+    tasks->push_back({Tr("Iniciando motor de video (libmpv)..."), Tr("Así el primer video no se traba al operar"), 15.f,
         [this]() { m_Player.Warmup(); m_HoverPlayer.Warmup(); }});
-    tasks->push_back({"Preparando fondos y overlays...", "Escaneando carpetas de fondos", 10.f,
+    tasks->push_back({Tr("Preparando fondos y overlays..."), Tr("Escaneando carpetas de fondos"), 10.f,
         [this]() { RefreshBgDock(); RefreshOverlayLayers(); }});
-    tasks->push_back({"Buscando miniaturas...", "Comprobando cuáles faltan por generar", 5.f,
+    tasks->push_back({Tr("Buscando miniaturas..."), Tr("Comprobando cuáles faltan por generar"), 5.f,
         [this]() {
             PrewarmThumbnails();
             m_SplashThumbTotal    = m_ThumbPending.size();
@@ -1093,9 +1094,9 @@ int SlintApp::Run() {
                     const size_t total = std::max(m_SplashThumbTotal, m_ThumbPending.size());
                     const size_t done  = total - m_ThumbPending.size();
                     m_Splash->set_progress((st->doneWeight + kThumbWeight * static_cast<float>(done) / static_cast<float>(total)) / totalWeight);
-                    m_Splash->set_status_text("Generando miniaturas (solo la primera vez)...");
+                    m_Splash->set_status_text(Tr("Generando miniaturas (solo la primera vez)..."));
                     m_Splash->set_detail_text(slint::SharedString(
-                        std::to_string(done) + " de " + std::to_string(total) + " archivos"));
+                        std::to_string(done) + Tr(" de ") + std::to_string(total) + " archivos"));
                     return;
                 }
             }
@@ -1103,10 +1104,10 @@ int SlintApp::Run() {
             // 3) Todo listo: se muestra el 100 % un instante y se abre la ventana principal.
             logStep("miniaturas");
             m_Splash->set_progress(1.0f);
-            m_Splash->set_status_text("Listo para proyectar");
+            m_Splash->set_status_text(Tr("Listo para proyectar"));
             m_Splash->set_detail_text(m_ThumbPending.empty()
                 ? "ProyecThor Open Source • Slint + libmpv"
-                : "Las miniaturas restantes se terminan en segundo plano");
+                : Tr("Las miniaturas restantes se terminan en segundo plano"));
             st->finished = true;
         }
     );
@@ -1296,6 +1297,26 @@ void SlintApp::RunDemoScene(const std::string& scene) {
     auto after = [this](int ms, std::function<void()> fn) {
         slint::Timer::single_shot(std::chrono::milliseconds(ms), std::move(fn));
     };
+    // PROYECTHOR_AUTO_TEST=1: arranca con DetectionAuto en marcha (pruebas).
+    if (std::getenv("PROYECTHOR_AUTO_TEST")) {
+        after(2000, [this]() {
+            m_Main->set_auto_songs_detect_auto(true);
+            m_Main->set_auto_songs_by_text(false);
+            m_Main->set_listen_mic(false);
+            StartAutoSongs();
+        });
+    }
+    // PROYECTHOR_DEMO_SHOT=<archivo.ppm>: la ventana se guarda sola y la app se cierra.
+    if (const char* shot = std::getenv("PROYECTHOR_DEMO_SHOT"); shot && *shot) {
+        after(7000, [this, path = std::string(shot)]() {
+            if (const auto img = m_Main->window().take_snapshot()) {
+                std::ofstream out(path, std::ios::binary);
+                out << "P6\n" << img->width() << " " << img->height() << "\n255\n";
+                for (const auto& px : *img) out.put(static_cast<char>(px.r)).put(static_cast<char>(px.g)).put(static_cast<char>(px.b));
+            }
+            slint::quit_event_loop();
+        });
+    }
     // Pone de fondo la imagen del dock cuyo título contiene `name` (si existe).
     auto demoBackground = [this](const std::string& name) {
         for (size_t i = 0; i < m_BgDockModel->row_count(); ++i) {
@@ -1328,7 +1349,9 @@ void SlintApp::RunDemoScene(const std::string& scene) {
         });
     };
 
-    if (scene == "songs") {
+    if (scene == "autosongs") {
+        m_Main->set_active_tab(18);
+    } else if (scene == "songs") {
         songOnAir(true);
     } else if (scene == "sections") {
         songOnAir(true);
@@ -1404,7 +1427,7 @@ void SlintApp::BindCallbacks() {
     m_Main->on_software_renderer_changed([this](bool on) {
         WriteSoftwareRendererMarker(on);
         AppendDebugLog(on ? "Renderizador por software activado (se aplica al reiniciar)."
-                          : "Renderizador por software desactivado (se aplica al reiniciar).");
+                          : Tr("Renderizador por software desactivado (se aplica al reiniciar)."));
     });
     m_Main->on_tab_changed([this](int tab) {
         StopHoverVideoPreview();
@@ -1422,7 +1445,7 @@ void SlintApp::BindCallbacks() {
             m_Main->set_search_query("");
         }
         if (SongEditorDirty()) {
-            if (tab != 0) ShowToast("La canción en edición tiene cambios sin guardar: vuelve a Canciones para guardarla.", 2, 4000);
+            if (tab != 0) ShowToast(Tr("La canción en edición tiene cambios sin guardar: vuelve a Canciones para guardarla."), 2, 4000);
         } else {
             m_Main->set_song_editor_open(false);
         }
@@ -1577,7 +1600,7 @@ void SlintApp::BindCallbacks() {
             m_CurrentServiceFolder = m_ServiceFolder;
             m_Main->set_current_service_name(n);
             SetServiceDirty(false);
-            m_Main->set_service_status(slint::SharedString("Playlist «" + std::string(n) + "» guardada."));
+            m_Main->set_service_status(slint::SharedString(Tr("Playlist «") + std::string(n) + "» guardada."));
             RefreshServiceLists();
         } else {
             m_Main->set_service_status(slint::SharedString(err));
@@ -1587,7 +1610,7 @@ void SlintApp::BindCallbacks() {
         if (OpenServiceFile(std::string(p), false)) {
             m_Main->set_service_dialog_open(false);
         } else {
-            m_Main->set_service_status("No se pudo abrir la playlist (archivo dañado o movido).");
+            m_Main->set_service_status(Tr("No se pudo abrir la playlist (archivo dañado o movido)."));
         }
     });
     m_Main->on_service_open_folder([this](slint::SharedString p) { OpenServiceFolderPath(std::string(p)); });
@@ -1596,18 +1619,18 @@ void SlintApp::BindCallbacks() {
         OpenServiceFolder(pos == std::string::npos ? std::string() : m_ServiceFolder.substr(0, pos));
     });
     m_Main->on_service_new_folder([this](slint::SharedString n) {
-        m_Main->set_service_status(CreateServiceFolder(std::string(n)) ? "Carpeta creada." : "No se pudo crear la carpeta.");
+        m_Main->set_service_status(CreateServiceFolder(std::string(n)) ? Tr("Carpeta creada.") : Tr("No se pudo crear la carpeta."));
         RefreshServiceLists();
     });
     m_Main->on_service_move_here([this](slint::SharedString p) {
-        m_Main->set_service_status(MoveServiceFile(std::string(p)) ? "Playlist movida." : "No se pudo mover la playlist.");
+        m_Main->set_service_status(MoveServiceFile(std::string(p)) ? Tr("Playlist movida.") : Tr("No se pudo mover la playlist."));
         RefreshServiceLists();
     });
     m_Main->on_service_delete([this](slint::SharedString p) {
         if (DeleteServiceFile(std::string(p))) {
-            m_Main->set_service_status("Eliminado.");
+            m_Main->set_service_status(Tr("Eliminado."));
         } else {
-            m_Main->set_service_status("No se pudo eliminar.");
+            m_Main->set_service_status(Tr("No se pudo eliminar."));
         }
         RefreshServiceLists();
     });
@@ -1623,7 +1646,7 @@ void SlintApp::BindCallbacks() {
         m_Main->set_current_service_name("");
         SetServiceDirty(false);
         m_Main->set_service_name_input("");
-        m_Main->set_service_status("Cola vacía lista para una playlist nueva.");
+        m_Main->set_service_status(Tr("Cola vacía lista para una playlist nueva."));
     });
     // Ctrl+S: guarda el culto abierto; si aún no tiene nombre, abre el diálogo
     m_Main->on_service_quick_save([this]() {
@@ -1644,9 +1667,9 @@ void SlintApp::BindCallbacks() {
                         m_ServiceQueue.Count(pcore::QueueCategory::Bible) +
                         m_ServiceQueue.Count(pcore::QueueCategory::Documents);
         if (cnt == 0) return;
-        AskConfirm("Vaciar cola de letras",
-                   "Se quitarán los " + std::to_string(cnt) + " elementos de la cola. ¿Continuar?",
-                   "Vaciar cola", true, [this]() {
+        AskConfirm(Tr("Vaciar cola de letras"),
+                   Tr("Se quitarán los ") + std::to_string(cnt) + Tr(" elementos de la cola. ¿Continuar?"),
+                   Tr("Vaciar cola"), true, [this]() {
                        m_ServiceQueue.ClearCategory(pcore::QueueCategory::Songs);
                        m_ServiceQueue.ClearCategory(pcore::QueueCategory::Bible);
                        m_ServiceQueue.ClearCategory(pcore::QueueCategory::Documents);
@@ -1658,8 +1681,8 @@ void SlintApp::BindCallbacks() {
         const pcore::QueueCategory ccat = LibraryCategoryFromUi(cat);
         const int cnt = m_ServiceQueue.Count(ccat);
         if (cnt == 0) return;
-        AskConfirm("Vaciar cola", "Se quitarán " + std::to_string(cnt) + " elementos de esta pestaña. ¿Continuar?",
-                   "Vaciar", true, [this, ccat]() {
+        AskConfirm(Tr("Vaciar cola"), Tr("Se quitarán ") + std::to_string(cnt) + Tr(" elementos de esta pestaña. ¿Continuar?"),
+                   Tr("Vaciar"), true, [this, ccat]() {
                        m_ServiceQueue.ClearCategory(ccat);
                        RefreshQueueModel();
                    });
@@ -1668,8 +1691,8 @@ void SlintApp::BindCallbacks() {
     m_Main->on_overlay_queue_clicked([this](int idx) { ToggleOverlayQueueItem(idx); });
     m_Main->on_clear_overlay_queue([this]() {
         if (m_ServiceQueue.Count(pcore::QueueCategory::Overlays) == 0) return;
-        AskConfirm("Vaciar cola de overlays", "Se quitarán todos los overlays de la cola. ¿Continuar?",
-                   "Vaciar cola", true, [this]() {
+        AskConfirm(Tr("Vaciar cola de overlays"), Tr("Se quitarán todos los overlays de la cola. ¿Continuar?"),
+                   Tr("Vaciar cola"), true, [this]() {
                        m_ServiceQueue.ClearCategory(pcore::QueueCategory::Overlays);
                        RefreshOverlayQueueModel();
                    });
@@ -1705,13 +1728,13 @@ void SlintApp::BindCallbacks() {
         m_Main->set_active_playlist_song_count(static_cast<int>(pl.songPaths.size()));
         SaveSongPlaylists();
         RefreshLibraryModel();
-        ShowToast("Quitada de «" + pl.name + "»", 0, 1600);
+        ShowToast(Tr("Quitada de «") + pl.name + "»", 0, 1600);
     });
     m_Main->on_delete_song_playlist([this](int idx) {
         if (idx < 0 || idx >= static_cast<int>(m_SongPlaylists.size())) return;
-        AskConfirm("Borrar playlist",
-                   "¿Borrar la playlist «" + m_SongPlaylists[idx].name + "»? Las canciones no se eliminan.",
-                   "Borrar playlist", true, [this, idx]() { DeleteSongPlaylist(idx); });
+        AskConfirm(Tr("Borrar playlist"),
+                   Tr("¿Borrar la playlist «") + m_SongPlaylists[idx].name + Tr("»? Las canciones no se eliminan."),
+                   Tr("Borrar playlist"), true, [this, idx]() { DeleteSongPlaylist(idx); });
     });
 
     // Bible Fullscreen
@@ -1909,9 +1932,9 @@ void SlintApp::BindCallbacks() {
     m_Main->on_clear_video_queue([this]() {
         const int cnt = m_ServiceQueue.Count(pcore::QueueCategory::Videos);
         if (cnt == 0) return;
-        AskConfirm("Vaciar cola de vídeos",
-                   "Se quitarán los " + std::to_string(cnt) + " elementos de la cola de vídeos. ¿Continuar?",
-                   "Vaciar cola", true, [this]() { ClearVideoQueue(); });
+        AskConfirm(Tr("Vaciar cola de vídeos"),
+                   Tr("Se quitarán los ") + std::to_string(cnt) + Tr(" elementos de la cola de vídeos. ¿Continuar?"),
+                   Tr("Vaciar cola"), true, [this]() { ClearVideoQueue(); });
     });
 
     // Live Output, Freeze, Scaling/FSR & Manual Scan
@@ -1995,7 +2018,7 @@ void SlintApp::BindCallbacks() {
     m_Main->on_forget_phones([this]() {
         m_MobileServer.ForgetPairedPhones();
         SavePersistedState();
-        ShowToast("Se olvidaron los celulares emparejados", 1);
+        ShowToast(Tr("Se olvidaron los celulares emparejados"), 1);
     });
 
     // Music Player (Tab 9 - independent audio)
@@ -2106,9 +2129,9 @@ void SlintApp::BindCallbacks() {
                 m_DynEqOffsetsModel->set_row_data(b, 0.0f);
             }
             m_DynEqMode.clear();
-            m_Main->set_music_dynamic_eq_status("Inactiva — activa para nivelación y balance espectral adaptativo");
+            m_Main->set_music_dynamic_eq_status(Tr("Inactiva — activa para nivelación y balance espectral adaptativo"));
         } else {
-            m_Main->set_music_dynamic_eq_status("EQ Dinámica • Analizando señal...");
+            m_Main->set_music_dynamic_eq_status(Tr("EQ Dinámica • Analizando señal..."));
         }
         ApplyMusicEqualizer(true);
         SavePersistedState();
@@ -2317,7 +2340,7 @@ void SlintApp::BindCallbacks() {
 
         if (SaveQrPng(text, PathToUtf8(out))) {
             m_Main->set_qr_status(slint::SharedString(
-                "QR guardado como \"" + PathToUtf8(out.stem()) + "\" en Documentos."));
+                Tr("QR guardado como \"") + PathToUtf8(out.stem()) + Tr("\" en Documentos.")));
             // Refresca la lista de documentos para que aparezca de inmediato.
             m_CachedTabEntries.erase(10);
             m_ActiveTab = 10;
@@ -2325,7 +2348,7 @@ void SlintApp::BindCallbacks() {
             LoadTabData(10);
             m_Main->set_qr_modal_open(false);
         } else {
-            m_Main->set_qr_status("No se pudo generar el QR (¿texto demasiado largo?).");
+            m_Main->set_qr_status(Tr("No se pudo generar el QR (¿texto demasiado largo?)."));
         }
     });
 
@@ -2688,7 +2711,7 @@ void SlintApp::BindCallbacks() {
     m_Main->on_stop_capture_or_url([this]() {
         m_Main->set_selected_capture_idx(-1);
         ClearBackground();
-        m_Main->set_capture_status("Captura detenida.");
+        m_Main->set_capture_status(Tr("Captura detenida."));
     });
 
     // Network Hub (Servicios independientes — LAN portado de ImGui StreamingPanel)
@@ -2697,11 +2720,11 @@ void SlintApp::BindCallbacks() {
     m_Main->on_copy_lan_url([this]() {
         if (IsLanRunning()) {
             CopyToClipboard(m_LanServer->GetBaseURL());
-            m_Main->set_lan_copy_feedback("¡Copiado!");
+            m_Main->set_lan_copy_feedback(Tr("¡Copiado!"));
             slint::ComponentWeakHandle<MainWindow> weakM(m_Main);
             slint::Timer::single_shot(std::chrono::milliseconds(1600), [weakM]() {
                 if (auto locked = weakM.lock()) {
-                    (*locked)->set_lan_copy_feedback("Copiar");
+                    (*locked)->set_lan_copy_feedback(Tr("Copiar"));
                 }
             });
         }
@@ -2856,8 +2879,8 @@ void SlintApp::BindCallbacks() {
             ? m_Monitors[m_StageMonitorIdx].name : "";
         RefreshMonitorList();
         AppendDebugLog("Monitores detectados: " + std::to_string(m_Monitors.size())
-            + " (Público -> Pantalla " + std::to_string(m_ProjectionMonitorIdx + 1)
-            + ", Stage -> Pantalla " + std::to_string(m_StageMonitorIdx + 1) + ")");
+            + Tr(" (Público -> Pantalla ") + std::to_string(m_ProjectionMonitorIdx + 1)
+            + Tr(", Stage -> Pantalla ") + std::to_string(m_StageMonitorIdx + 1) + ")");
         if (m_ProjectorVisible && m_ProjectionMonitorIdx >= 0 &&
             m_ProjectionMonitorIdx < static_cast<int>(m_Monitors.size()) &&
             m_Monitors[m_ProjectionMonitorIdx].name != prevProjName) {
@@ -2965,7 +2988,7 @@ void SlintApp::BindCallbacks() {
         const int safeIdx = (idx >= 0 && idx < 4) ? idx : 1;
         const auto& entry = kHelpQrEntries[safeIdx];
         m_Main->set_help_qr_idx(safeIdx);
-        m_Main->set_help_qr_label(slint::SharedString(entry.label));
+        m_Main->set_help_qr_label(slint::SharedString(Tr(entry.label)));
         m_Main->set_help_qr_url(slint::SharedString(entry.url));
         m_Main->set_help_qr_image(GenerateQrImage(entry.url, 5, 2));
     };
@@ -3007,7 +3030,7 @@ void SlintApp::BindCallbacks() {
         std::string status;
         if (!displaced.empty()) {
             const auto* a = proyecthor::ShortcutMap::FindAction(displaced);
-            status = proyecthor::ShortcutMap::DisplayCombo(combo) + " se quitó de «" +
+            status = proyecthor::ShortcutMap::DisplayCombo(combo) + Tr(" se quitó de «") +
                      (a ? a->label : displaced.c_str()) + "»";
         }
         m_Main->set_shortcut_capturing("");
@@ -3022,7 +3045,7 @@ void SlintApp::BindCallbacks() {
     m_Main->on_shortcuts_reset([this]() {
         m_Shortcuts.ResetDefaults();
         m_Main->set_shortcut_capturing("");
-        RefreshShortcutsUi("Atajos restaurados a los valores por defecto");
+        RefreshShortcutsUi(Tr("Atajos restaurados a los valores por defecto"));
         SavePersistedState();
     });
     m_Main->on_ui_layout_changed([this]() { SavePersistedState(); });
@@ -3054,7 +3077,7 @@ void SlintApp::LoadTabData(int tab) {
     m_Main->set_chapter_count(1);
 
     if (tab == 1) {
-        m_Main->set_selected_item_title("Biblia — Selecciona un libro");
+        m_Main->set_selected_item_title(Tr("Biblia — Selecciona un libro"));
         if (m_BiblePaths.empty()) {
             ScanBibles();
         }
@@ -3077,13 +3100,13 @@ void SlintApp::LoadTabData(int tab) {
     }
 
     if (tab == 0) {
-        m_Main->set_selected_item_title("Canciones — Selecciona una canción");
+        m_Main->set_selected_item_title(Tr("Canciones — Selecciona una canción"));
     } else if (tab == 2) {
-        m_Main->set_selected_item_title("Multimedia — Videos e Imágenes");
+        m_Main->set_selected_item_title(Tr("Multimedia — Videos e Imágenes"));
     } else if (tab == 10) {
         m_Main->set_doc_title(m_DocSubtab == 1
-            ? "Navegador — Selecciona un HTML/URL o ingresa https://"
-            : "Documentos — Selecciona un PDF o imagen");
+            ? Tr("Navegador — Selecciona un HTML/URL o ingresa https://")
+            : Tr("Documentos — Selecciona un PDF o imagen"));
     }
 
     RefreshLibraryModel();
@@ -3173,10 +3196,10 @@ void SlintApp::RefreshLibraryModel() {
         std::string sub = e.subtitle;
         if (matchedStanza >= 0) {
             sub = sub.empty()
-                ? ("Estrofa " + std::to_string(matchedStanza + 1))
-                : (sub + " • Estrofa " + std::to_string(matchedStanza + 1));
+                ? (Tr("Estrofa ") + std::to_string(matchedStanza + 1))
+                : (sub + Tr(" • Estrofa ") + std::to_string(matchedStanza + 1));
         }
-        item.subtitle = slint::SharedString(sub);
+        item.subtitle = slint::SharedString(Tr(sub.c_str()));
         item.path     = slint::SharedString(e.path);
         item.has_thumbnail = false;
         if ((m_ActiveTab == 2 || m_ActiveTab == 3) && (e.isVideo || e.isImage || e.isOverlay)) {
@@ -3268,9 +3291,9 @@ void SlintApp::SelectLibraryItem(int filteredIdx) {
         for (size_t i = 0; i < stanzas.size(); ++i) {
             SlideItem s;
             std::string badge = (i < labels.size() && !labels[i].empty())
-                ? labels[i] : ("Estrofa " + std::to_string(i + 1));
+                ? labels[i] : (Tr("Estrofa ") + std::to_string(i + 1));
             if (static_cast<int>(i) == matchedStanza) {
-                badge += " • Coincide";
+                badge += Tr(" • Coincide");
             }
             s.badge    = slint::SharedString(badge);
             s.body     = slint::SharedString(stanzas[i]);
@@ -3302,7 +3325,7 @@ void SlintApp::SelectLibraryItem(int filteredIdx) {
         m_SelectedPreviewEntry    = entry;
         m_HasSelectedPreviewEntry = true;
         m_Main->set_selected_item_title(slint::SharedString(entry.title));
-        m_Main->set_selected_media_info(slint::SharedString(entry.subtitle + " • " + PathToUtf8(Utf8ToFsPath(entry.path).filename())));
+        m_Main->set_selected_media_info(slint::SharedString(std::string(Tr(entry.subtitle.c_str())) + " • " + PathToUtf8(Utf8ToFsPath(entry.path).filename())));
 
         slint::Image thumb;
         if ((entry.isVideo || entry.isImage) && LoadOrCreateThumbnail(entry.path, entry.isVideo, thumb)) {
@@ -3318,7 +3341,7 @@ void SlintApp::SelectLibraryItem(int filteredIdx) {
         m_SelectedPreviewEntry    = entry;
         m_HasSelectedPreviewEntry = true;
         m_Main->set_selected_item_title(slint::SharedString(entry.title));
-        m_Main->set_selected_media_info(slint::SharedString(entry.subtitle + " • " + PathToUtf8(Utf8ToFsPath(entry.path).filename())));
+        m_Main->set_selected_media_info(slint::SharedString(std::string(Tr(entry.subtitle.c_str())) + " • " + PathToUtf8(Utf8ToFsPath(entry.path).filename())));
 
         slint::Image thumb;
         if (LoadOrCreateThumbnail(entry.path, entry.isVideo, thumb)) {
@@ -3913,13 +3936,13 @@ void SlintApp::ApplyStyleStructToUI(const SavedTextStyle& st) {
 }
 
 std::string SlintApp::GetStyleTargetShortLabel(int targetMode) const {
-    if (targetMode <= 0) return "Todas las pantallas";
+    if (targetMode <= 0) return Tr("Todas las pantallas");
     int scrIdx = targetMode - 1;
     if (scrIdx == 0) return "Público";
     if (scrIdx == 1) return "LAN (8080)";
     if (scrIdx == 2) return "Stage";
     if (scrIdx >= 0 && scrIdx < static_cast<int>(m_Screens.size())) return ScreenLogic(scrIdx).name;
-    return "Todas las pantallas";
+    return Tr("Todas las pantallas");
 }
 
 void SlintApp::SelectStyleTarget(int targetMode) {
@@ -4000,7 +4023,7 @@ void SlintApp::OpenNewStyleEditor() {
     if (seedIdx >= 0 && seedIdx < static_cast<int>(m_Screens.size())) {
         ApplyStyleStructToUI(StyleOf(seedIdx));
     }
-    m_Main->set_editing_style_name("Mi Estilo " + slint::SharedString(std::to_string(m_StyleStore.size() + 1)));
+    m_Main->set_editing_style_name(Tr("Mi Estilo ") + slint::SharedString(std::to_string(m_StyleStore.size() + 1)));
     m_Main->set_style_editor_box(0);
     m_Main->set_style_editor_open(true);
     m_OverlayEditorOpen = false;
@@ -4023,7 +4046,7 @@ void SlintApp::SaveStyleEditor(const std::string& rawName) {
     std::string cleanName = rawName;
     while (!cleanName.empty() && cleanName.front() == ' ') cleanName.erase(cleanName.begin());
     while (!cleanName.empty() && cleanName.back() == ' ')  cleanName.pop_back();
-    if (cleanName.empty()) cleanName = "Estilo " + std::to_string(m_StyleStore.size() + 1);
+    if (cleanName.empty()) cleanName = Tr("Estilo ") + std::to_string(m_StyleStore.size() + 1);
 
     SavedTextStyle st = CaptureCurrentStyleFromUI(cleanName);
     std::string finalName;   // nombre definitivo en el StyleStore (único)
@@ -4085,7 +4108,7 @@ void SlintApp::CancelStyleEditor() {
 void SlintApp::DuplicateCustomStyle(int idx) {
     if (idx < 0 || idx >= static_cast<int>(m_StyleStore.size())) return;
     SavedTextStyle copy = m_StyleStore.styles()[idx];
-    copy.name += " (Copia)";
+    copy.name += Tr(" (Copia)");
     const std::string finalName = m_StyleStore.add(copy); // nombre único
     SaveThemeFileToDisk(*m_StyleStore.find(finalName));
     RefreshSavedStylesModel();
@@ -4124,7 +4147,7 @@ void SlintApp::RefreshSavedStylesModel() {
         if (i == 0) return "Público";
         if (i == 1) return "LAN";
         if (i == 2) return "Stage";
-        return ScreenLogic(i).name;
+        return Tr(ScreenLogic(i).name.c_str());
     };
 
     // Estilo guardado asignado a cada pantalla (por nombre en el registro → índice en la lista).
@@ -4144,13 +4167,13 @@ void SlintApp::RefreshSavedStylesModel() {
             ? st.fontName
             : kFamNames[std::clamp(st.fontFamIdx, 0, 3)];
         std::string sum = std::to_string(static_cast<int>(st.textSize)) + "px • " + fontLabel;
-        if (st.shadow)    sum += " • Sombra";
-        if (st.outline)   sum += " • Contorno";
+        if (st.shadow)    sum += Tr(" • Sombra");
+        if (st.outline)   sum += Tr(" • Contorno");
         if (st.glow)      sum += " • Glow";
-        if (st.neon)      sum += " • Neón";
+        if (st.neon)      sum += Tr(" • Neón");
         if (st.text3d)    sum += " • 3D";
-        if (st.boxBg)     sum += " • Caja";
-        if (st.indexEnabled) sum += " • +Índice";
+        if (st.boxBg)     sum += Tr(" • Caja");
+        if (st.indexEnabled) sum += Tr(" • +Índice");
         card.summary = slint::SharedString(sum);
 
         auto targetsModel = std::make_shared<slint::VectorModel<StyleScreenTarget>>();
@@ -4625,10 +4648,12 @@ void SlintApp::ApplyUiLanguage(const std::string& code) {
     // a las cadenas originales. Cualquier código desconocido cae a "es".
     std::string lang = (code == "en") ? "en" : "es";
     m_UiLanguage = lang;
+    g_UiEnglish = (lang == "en");
     m_Main->set_ui_language(slint::SharedString(lang));
     // Para el idioma fuente pasamos "" (sin bundle) -> usa los msgid tal cual.
     slint::select_bundled_translation(lang == "es" ? "" : lang);
     AppendDebugLog("Idioma de interfaz: " + lang);
+    RefreshShortcutsUi("");
     LoadChangelogText();   // las notas internas se muestran en el idioma elegido
 }
 
@@ -4664,21 +4689,21 @@ void SlintApp::ApplyGpuAndUpscalerConfig() {
     static const char* kUpLabels[] = { "Bilineal Rápido", "AMD FSR 1.0", "FidelityFX CAS+", "NVIDIA NIS", "LanczosHQ 4K" };
 
 #ifdef __APPLE__
-    const std::string decodeLabel = (m_GpuHwdecMode == 4) ? "Solo CPU" : "VideoToolbox GPU";
+    const std::string decodeLabel = (m_GpuHwdecMode == 4) ? Tr("Solo CPU") : "VideoToolbox GPU";
     std::string status = "GPU: " + m_DetectedGpuName +
                          " • Render: Metal (Skia) • Decode: " + decodeLabel +
-                         " • Reescalado: " + std::string(kUpLabels[m_UpscalerMode]);
+                         Tr(" • Reescalado: ") + std::string(Tr(kUpLabels[m_UpscalerMode]));
 #elif defined(_WIN32) && (defined(_M_ARM64) || defined(__aarch64__))
-    const std::string decodeLabel = (m_GpuHwdecMode == 4) ? "Solo CPU" : "Direct3D 11 (ARM64)";
+    const std::string decodeLabel = (m_GpuHwdecMode == 4) ? Tr("Solo CPU") : "Direct3D 11 (ARM64)";
     std::string status = "GPU: " + m_DetectedGpuName +
                          " • Render: Direct3D/Skia • Decode: " + decodeLabel +
-                         " • Reescalado: " + std::string(kUpLabels[m_UpscalerMode]);
+                         Tr(" • Reescalado: ") + std::string(Tr(kUpLabels[m_UpscalerMode]));
 #else
     std::string status = "GPU: " + m_DetectedGpuName +
                          " • Decode: " + std::string(kHwLabels[m_GpuHwdecMode]) +
-                         " • Reescalado: " + std::string(kUpLabels[m_UpscalerMode]);
+                         Tr(" • Reescalado: ") + std::string(Tr(kUpLabels[m_UpscalerMode]));
     if (m_NvencEnabled) {
-        status += m_NvencAvailable ? " • NVENC: ACTIVO" : " • NVENC: Fallback seguro (GPU sin NVENC)";
+        status += m_NvencAvailable ? Tr(" • NVENC: ACTIVO") : Tr(" • NVENC: Fallback seguro (GPU sin NVENC)");
     }
 #endif
     m_Main->set_gpu_status_label(slint::SharedString(status));
@@ -4856,7 +4881,7 @@ void SlintApp::DetectGpuCapabilitiesAsync() {
         }
         auto nlPos = gpuName.find('\n');
         if (nlPos != std::string::npos) gpuName = gpuName.substr(0, nlPos);
-        if (gpuName.empty()) gpuName = "GPU Estándar del Sistema";
+        if (gpuName.empty()) gpuName = Tr("GPU Estándar del Sistema");
 
         std::string lowGpu = ToLowerUtf8(gpuName);
         bool isNvidia = (lowGpu.find("nvidia") != std::string::npos || lowGpu.find("geforce") != std::string::npos ||
@@ -4934,7 +4959,7 @@ void SlintApp::ScanAllLibrariesManual() {
         ScanMusicTracks();
     }
     AppendDebugLog("Escaneo manual de bibliotecas completado.");
-    ShowToast("Bibliotecas actualizadas", 1, 1800);
+    ShowToast(Tr("Bibliotecas actualizadas"), 1, 1800);
     if (m_ActiveTab == 12) RefreshDebugInfo();
 }
 
@@ -5080,7 +5105,7 @@ void SlintApp::CleanEditorSong() {
     SyncSongCleanFromUi();
     const std::string before = std::string(m_Main->get_editor_song_body());
     const std::string after  = ProyecThor::CleanSongText(before, m_SongClean);
-    if (after == before) { ShowToast("La letra ya está limpia", 0, 1500); return; }
+    if (after == before) { ShowToast(Tr("La letra ya está limpia"), 0, 1500); return; }
     m_EditorCleanPrev = before;
     m_Main->set_editor_song_body(slint::SharedString(after));
     m_Main->set_editor_clean_result(slint::SharedString(after));
@@ -5128,9 +5153,9 @@ void SlintApp::GuardSongEditor(std::function<void()> proceed) {
         if (proceed) proceed();
         return;
     }
-    AskConfirm("Cambios sin guardar",
-               "La canción que estás editando tiene cambios sin guardar. ¿Descartarlos?",
-               "Descartar cambios", true,
+    AskConfirm(Tr("Cambios sin guardar"),
+               Tr("La canción que estás editando tiene cambios sin guardar. ¿Descartarlos?"),
+               Tr("Descartar cambios"), true,
                [this, proceed]() {
                    m_Main->set_song_editor_open(false);
                    m_EditingSongPath.clear();
@@ -5200,7 +5225,7 @@ void SlintApp::SaveEditedSong(const std::string& title, const std::string& autho
 
     if (!WriteTextAtomic(targetPath, body)) {
         // El editor sigue abierto para no perder el texto.
-        ShowToast("No se pudo guardar la canción: " + PathToUtf8(targetPath), 3);
+        ShowToast(Tr("No se pudo guardar la canción: ") + PathToUtf8(targetPath), 3);
         return;
     }
     const std::string savedPath = PathToUtf8(targetPath);
@@ -5248,9 +5273,10 @@ std::shared_ptr<slint::VectorModel<LyricsHitItem>> LyricsModel(const std::vector
     return model;
 }
 
-std::string LyricsStatus(bool ok, size_t count) {
-    if (!ok) return "No se pudo buscar. Revisa la conexión.";
-    return count == 0 ? "Sin resultados en internet." : "Elige un resultado (lrclib.net)";
+std::string LyricsStatus(bool ok, size_t count, bool en) {
+    if (!ok) return en ? "Search failed. Check your connection." : "No se pudo buscar. Revisa la conexión.";
+    if (count == 0) return en ? "No online results." : "Sin resultados en internet.";
+    return en ? "Pick a result (lrclib.net)" : "Elige un resultado (lrclib.net)";
 }
 } // namespace
 
@@ -5267,7 +5293,7 @@ void SlintApp::SearchSongLyrics() {
     std::string query = std::string(m_Main->get_editor_song_title());
     const std::string author = std::string(m_Main->get_editor_song_author());
     if (query.find_first_not_of(" \t") == std::string::npos) {
-        ShowToast("Escribe el título de la canción para buscarla", 2);
+        ShowToast(Tr("Escribe el título de la canción para buscarla"), 2);
         return;
     }
     if (!author.empty()) query += " " + author;
@@ -5275,14 +5301,14 @@ void SlintApp::SearchSongLyrics() {
     const uint64_t gen = ++m_LyricsSearchGen;
     m_LyricsHits.clear();
     m_Main->set_lyrics_results(std::make_shared<slint::VectorModel<LyricsHitItem>>());
-    m_Main->set_lyrics_search_status("Buscando…");
+    m_Main->set_lyrics_search_status(UiText("Buscando…", "Searching…"));
     m_Main->set_lyrics_results_open(true);
 
     FetchLyrics(query, [this, gen](bool ok, std::vector<pcore::LyricsHit> hits) {
         if (gen != m_LyricsSearchGen) return;
         m_LyricsHits = std::move(hits);
         m_Main->set_lyrics_results(LyricsModel(m_LyricsHits));
-        m_Main->set_lyrics_search_status(slint::SharedString(LyricsStatus(ok, m_LyricsHits.size())));
+        m_Main->set_lyrics_search_status(slint::SharedString(LyricsStatus(ok, m_LyricsHits.size(), m_UiLanguage == "en")));
     });
 }
 
@@ -5326,14 +5352,14 @@ void SlintApp::SearchOnlineSongs() {
         m_Main->set_online_status("");
         return;
     }
-    m_Main->set_online_status("Buscando…");
+    m_Main->set_online_status(UiText("Buscando…", "Searching…"));
     // Se espera a que deje de escribir antes de consultar.
     m_OnlineSearchTimer.start(slint::TimerMode::SingleShot, std::chrono::milliseconds(600), [this, gen, query]() {
         FetchLyrics(query, [this, gen](bool ok, std::vector<pcore::LyricsHit> hits) {
             if (gen != m_OnlineSearchGen) return;
             m_OnlineHits = std::move(hits);
             m_Main->set_online_results(LyricsModel(m_OnlineHits));
-            m_Main->set_online_status(slint::SharedString(LyricsStatus(ok, m_OnlineHits.size())));
+            m_Main->set_online_status(slint::SharedString(LyricsStatus(ok, m_OnlineHits.size(), m_UiLanguage == "en")));
         });
     });
 }
@@ -5372,8 +5398,8 @@ void SlintApp::ApplyLyricsHit(int index) {
     if (std::string(m_Main->get_editor_song_body()).find_first_not_of(" \t\r\n") == std::string::npos) {
         FillEditorFromHit(hit);
     } else {
-        AskConfirm("Reemplazar letra", "¿Sustituir el texto del editor por la letra elegida?",
-                   "Reemplazar", false, [this, hit]() { FillEditorFromHit(hit); });
+        AskConfirm(Tr("Reemplazar letra"), Tr("¿Sustituir el texto del editor por la letra elegida?"),
+                   Tr("Reemplazar"), false, [this, hit]() { FillEditorFromHit(hit); });
     }
 }
 
@@ -5477,8 +5503,8 @@ void SlintApp::UpdateTitleWarning() {
     if (!key.empty() && cached != m_CachedTabEntries.end()) {
         for (const auto& e : cached->second) {
             if (e.path != m_EditingSongPath && FoldKey(e.title) == key) {
-                warning = "Ya existe una canción llamada «" + e.title + "»" +
-                          (e.author.empty() ? "" : " (" + e.author + ")") + ". Si guardas habrá dos.";
+                warning = Tr("Ya existe una canción llamada «") + e.title + "»" +
+                          (e.author.empty() ? "" : " (" + e.author + ")") + Tr(". Si guardas habrá dos.");
                 break;
             }
         }
@@ -5526,11 +5552,11 @@ void SlintApp::SetLyricsMode(int mode) {
         m_AutoPath     = path;
         m_AutoSlide    = -1;
         m_Main->set_lyrics_mode(1);
-        m_Main->set_lyrics_status("Escuchando…");
+        m_Main->set_lyrics_status(UiText("Escuchando…", "Listening…"));
         return;
     }
     if (timeline.empty()) {
-        ShowToast("La letra de las diapositivas no coincide con la sincronizada", 2, 4000);
+        ShowToast(UiText("La letra de las diapositivas no coincide con la sincronizada", "The slide lyrics do not match the synced ones"), 2, 4000);
         return;
     }
     const auto dur = meta.find("lrcDuration");
@@ -5548,7 +5574,7 @@ void SlintApp::SetLyricsMode(int mode) {
         return;
     }
     if (!m_MusicPlayer.IsPlaying() && !(m_Player.IsPlaying() && !m_Player.IsMuted())) {
-        ShowToast("Avance automático listo: reproduce la pista o el video de la canción", 0, 4000);
+        ShowToast(UiText("Avance automático listo: reproduce la pista o el video de la canción", "Auto advance ready: play the song's track or video"), 0, 4000);
     }
 }
 
@@ -5569,12 +5595,12 @@ void SlintApp::ToggleTimingRecord() {
         StopAutoSongs(false);
         StartChromaRecording();
         UpdateTimingRecord();
-        ShowToast("Grabando: pulsa cada estrofa cuando empiece a cantarse", 0, 4000);
+        ShowToast(UiText("Grabando: pulsa cada estrofa cuando empiece a cantarse", "Recording: press each stanza when it starts being sung"), 0, 4000);
         return;
     }
     if (m_RecCues.size() < 2) {
         CancelTimingRecord();
-        ShowToast("No se guardó: hacen falta al menos dos cambios", 2, 4000);
+        ShowToast(UiText("No se guardó: hacen falta al menos dos cambios", "Not saved: at least two changes are needed"), 2, 4000);
         return;
     }
     nlohmann::json cues = nlohmann::json::array();
@@ -5586,9 +5612,9 @@ void SlintApp::ToggleTimingRecord() {
                                        meta.dump(2, ' ', false, nlohmann::json::error_handler_t::replace));
     const bool sound = saved && SaveChromaRecording(m_RecPath);
     CancelTimingRecord();
-    ShowToast(sound ? "Guardado: la próxima vez usa Automático y el programa escuchará solo"
-              : saved ? "Tiempos guardados sin audio: usa Híbrido y «Empezar canción»"
-                    : "No se pudieron guardar los tiempos", saved ? 0 : 3, 5000);
+    ShowToast(sound ? UiText("Guardado: la próxima vez usa Automático y el programa escuchará solo", "Saved: next time use Automatic and the app will listen on its own")
+              : saved ? UiText("Tiempos guardados sin audio: usa Híbrido y «Empezar canción»", "Timings saved without audio: use Hybrid and «Start song»")
+                    : UiText("No se pudieron guardar los tiempos", "Could not save the timings"), saved ? 0 : 3, 5000);
 }
 
 void SlintApp::CancelTimingRecord() {
@@ -5603,7 +5629,7 @@ void SlintApp::UpdateTimingRecord() {
     if (m_RecPath.empty()) return;
     const int64_t secs = (SteadyMs() - m_RecStartMs) / 1000;
     char text[64];
-    std::snprintf(text, sizeof(text), "Grabando %d:%02d · %d cambios",
+    std::snprintf(text, sizeof(text), UiText("Grabando %d:%02d · %d cambios", "Recording %d:%02d · %d changes"),
                   static_cast<int>(secs / 60), static_cast<int>(secs % 60), static_cast<int>(m_RecCues.size()));
     if (std::string(m_Main->get_lyrics_status()) != text) m_Main->set_lyrics_status(text);
 }
@@ -5634,7 +5660,7 @@ void SlintApp::FindSongTimings(int mode) {
     for (size_t k = 0; k < m_SlidesModel->row_count(); ++k)
         if (auto r = m_SlidesModel->row_data(k)) bodies.emplace_back(std::string(r->body));
 
-    ShowToast("Buscando los tiempos de la canción…", 0, 3000);
+    ShowToast(UiText("Buscando los tiempos de la canción…", "Searching the song timings…"), 0, 3000);
     const uint64_t gen = ++m_LyricsSearchGen;
     FetchLyrics(query, [this, gen, path, bodies, mode](bool ok, std::vector<pcore::LyricsHit> hits) {
         if (gen != m_LyricsSearchGen || std::string(m_Main->get_selected_library_path()) != path) return;
@@ -5648,7 +5674,7 @@ void SlintApp::FindSongTimings(int mode) {
         }
         // Con menos de la mitad reconocida sería otra canción o una letra muy distinta.
         if (!best || bestSlides * 2 < bodies.size()) {
-            ShowToast(ok ? "No hay tiempos en internet para esta letra" : "No se pudo buscar: revisa la conexión", 2, 5000);
+            ShowToast(ok ? UiText("No hay tiempos en internet para esta letra", "No online timings for these lyrics") : UiText("No se pudo buscar: revisa la conexión", "Search failed: check your connection"), 2, 5000);
             return;
         }
         auto meta = ReadSongMetaJson(path);
@@ -5672,12 +5698,23 @@ void SlintApp::UpdateHybridStatus(int64_t nowMs) {
     std::string text;
     const int64_t left = m_Hybrid.MsToNext(nowMs, kLyricsLeadMs);
     if (m_Hybrid.Running()) {
-        text = left < 0 ? "Última parte" : "Cambia en " + std::to_string((left + 999) / 1000) + " s";
+        text = left < 0 ? UiText("Última parte", "Last part") : UiText("Cambia en ", "Changes in ") + std::to_string((left + 999) / 1000) + " s";
     } else {
-        text = "En espera";
+        text = UiText("En espera", "Waiting");
     }
     if (std::string(m_Main->get_lyrics_status()) != text) m_Main->set_lyrics_status(slint::SharedString(text));
     m_Main->set_lyrics_running(m_Hybrid.Running());
+}
+
+// «· cambia en N s» hasta la siguiente diapositiva distinta; vacío si no hay más.
+std::string SlintApp::NextChangeText(int64_t posMs) const {
+    const int now = pcore::SlideAt(m_AutoTimeline, posMs);
+    for (const auto& cue : m_AutoTimeline) {
+        if (cue.timeMs <= posMs || cue.slide == now) continue;
+        return std::string("  ·  ") + UiText("Cambia en ", "Changes in ") +
+               std::to_string((cue.timeMs - posMs + 999) / 1000) + " s";
+    }
+    return {};
 }
 
 void SlintApp::UpdateAutoLyrics() {
@@ -5694,8 +5731,9 @@ void SlintApp::UpdateAutoLyrics() {
     }
     if (m_ListenMode == ListenMode::Song) {
         const auto state = m_Listener.State();
-        const char* status = state.song < 0 ? "Escuchando…" : "Siguiendo por sonido";
-        if (std::string(m_Main->get_lyrics_status()) != status) m_Main->set_lyrics_status(status);
+        std::string status = state.song < 0 ? UiText("Escuchando…", "Listening…") : UiText("Siguiendo por sonido", "Following by sound");
+        if (state.song >= 0) status += NextChangeText(static_cast<int64_t>(state.posSec * 1000) + kLyricsLeadMs);
+        if (std::string(m_Main->get_lyrics_status()) != status) m_Main->set_lyrics_status(slint::SharedString(status));
         if (state.song < 0) return;
         const int target = pcore::SlideAt(m_AutoTimeline, static_cast<int64_t>(state.posSec * 1000) + kLyricsLeadMs);
         if (target < 0 || target == m_AutoSlide) return;
@@ -5710,15 +5748,16 @@ void SlintApp::UpdateAutoLyrics() {
     SlintVideoPlayer* player = nullptr;
     if (m_MusicPlayer.IsPlaying()) player = &m_MusicPlayer;
     else if (m_Player.IsPlaying() && !m_Player.IsMuted()) player = &m_Player;
-    const char* waiting = (!player || player->IsPaused()) ? "Sin audio en la app" : "Siguiendo la pista";
-    if (std::string(m_Main->get_lyrics_status()) != waiting) m_Main->set_lyrics_status(waiting);
+    std::string waiting = (!player || player->IsPaused()) ? UiText("Sin audio en la app", "No audio in the app") : UiText("Siguiendo la pista", "Following the track");
+    if (player && !player->IsPaused()) waiting += NextChangeText(player->GetTimeMs() + kLyricsLeadMs);
+    if (std::string(m_Main->get_lyrics_status()) != waiting) m_Main->set_lyrics_status(slint::SharedString(waiting));
     if (!player || player->IsPaused()) return;
 
     const int64_t length = player->GetLengthMs();
     if (!m_AutoLengthChecked && length > 0 && m_AutoLrcSecs > 0) {
         m_AutoLengthChecked = true;
         if (std::abs(static_cast<double>(length) / 1000.0 - m_AutoLrcSecs) > 7.0) {
-            ShowToast("La pista dura distinto que la letra sincronizada: puede ir desfasada", 2, 5000);
+            ShowToast(UiText("La pista dura distinto que la letra sincronizada: puede ir desfasada", "The track length differs from the synced lyrics: it may drift"), 2, 5000);
         }
     }
 
@@ -5833,9 +5872,9 @@ QueueItem SlintApp::QueueItemToSlint(const pcore::QueueItem& q, int globalIdx) c
     QueueItem item;
     item.title = slint::SharedString(q.title);
     if (q.fromNote) {
-        item.kind = slint::SharedString(m_BibleNoteShown.count(q.bibleRef) ? "CITA •" : "CITA");
+        item.kind = slint::SharedString(Tr(m_BibleNoteShown.count(q.bibleRef) ? "CITA •" : "CITA"));
     } else {
-        item.kind = slint::SharedString(q.kind);
+        item.kind = slint::SharedString(Tr(q.kind.c_str()));
     }
     item.tab = q.tab;
     // Vecinos de la misma categoría, expresados como FILAS del modelo (la UI no conoce índices globales).
@@ -5879,7 +5918,7 @@ void SlintApp::AddCurrentToQueue() {
     m_ServiceQueue.Add(std::move(q));
     m_Main->set_queue_category(0);
     RefreshQueueModel();
-    ShowToast(dup ? ("Añadido otra vez a la cola (ya estaba): " + label) : ("Añadido a la cola: " + label),
+    ShowToast(dup ? (Tr("Añadido otra vez a la cola (ya estaba): ") + label) : (Tr("Añadido a la cola: ") + label),
               dup ? 0 : 1, 1800);
 }
 
@@ -6067,11 +6106,11 @@ bool SlintApp::SaveServiceFile(const std::string& rawName, const std::string& fo
     std::string name = rawName;
     while (!name.empty() && std::isspace(static_cast<unsigned char>(name.back()))) name.pop_back();
     while (!name.empty() && std::isspace(static_cast<unsigned char>(name.front()))) name.erase(name.begin());
-    if (name.empty()) { outError = "Escribe un nombre."; return false; }
+    if (name.empty()) { outError = Tr("Escribe un nombre."); return false; }
     const fs::path dir = folderRel.empty() ? ServicesDir() : ServicesDir() / Utf8ToFsPath(folderRel);
     const fs::path dst = dir / Utf8ToFsPath(SanitizeFilename(name) + ".json");
     if (!IsInsideServices(dst) || !WriteTextAtomic(dst, SerializeService(name, false))) {
-        outError = "No se pudo escribir " + PathToUtf8(dst);
+        outError = Tr("No se pudo escribir ") + PathToUtf8(dst);
         return false;
     }
     return true;
@@ -6290,7 +6329,7 @@ void SlintApp::CreateSongPlaylist(const std::string& rawName) {
     // Con el filtro de playlist activo la lista mostraba otra playlist: refrescar.
     if (wasFiltering && m_ActiveTab == 0) RefreshLibraryModel();
     SaveSongPlaylists();
-    ShowToast("Playlist creada: " + clean, 1, 1800);
+    ShowToast(Tr("Playlist creada: ") + clean, 1, 1800);
 }
 
 void SlintApp::SelectSongPlaylist(int idx) {
@@ -6336,9 +6375,9 @@ void SlintApp::AddSelectedSongToPlaylist() {
         m_Main->set_active_playlist_song_count(static_cast<int>(paths.size()));
         SaveSongPlaylists();
         if (m_PlaylistFilterActive) RefreshLibraryModel();
-        ShowToast("Añadida a «" + pl.name + "»: " + entry.title, 1, 1800);
+        ShowToast(Tr("Añadida a «") + pl.name + "»: " + entry.title, 1, 1800);
     } else {
-        ShowToast("Ya está en «" + pl.name + "»: " + entry.title, 0, 1800);
+        ShowToast(Tr("Ya está en «") + pl.name + "»: " + entry.title, 0, 1800);
     }
 }
 
@@ -6361,7 +6400,7 @@ void SlintApp::SendActivePlaylistToQueue() {
     }
     m_Main->set_queue_category(0);
     RefreshQueueModel();
-    ShowToast(std::to_string(pl.songPaths.size()) + " canción(es) de «" + pl.name + "» añadidas a la cola", 1, 2000);
+    ShowToast(std::to_string(pl.songPaths.size()) + Tr(" canción(es) de «") + pl.name + Tr("» añadidas a la cola"), 1, 2000);
 }
 
 void SlintApp::DeleteSongPlaylist(int idx) {
@@ -6393,10 +6432,10 @@ void SlintApp::RefreshSongPlaylistsModel() {
 void SlintApp::AddSelectedOverlayToQueue() {
     if (!m_HasSelectedPreviewEntry || !m_SelectedPreviewEntry.isOverlay) return;
     if (const auto* ex = FindQueueItemByPath(m_ServiceQueue, pcore::QueueCategory::Overlays, m_SelectedPreviewEntry.path)) {
-        ShowToast("Ya está en la cola de overlays: " + ex->title, 0, 1800);
+        ShowToast(Tr("Ya está en la cola de overlays: ") + ex->title, 0, 1800);
         return;
     }
-    ShowToast("Añadido a la cola de overlays: " + m_SelectedPreviewEntry.title, 1, 1800);
+    ShowToast(Tr("Añadido a la cola de overlays: ") + m_SelectedPreviewEntry.title, 1, 1800);
     AddOverlayQueueEntry(m_SelectedPreviewEntry.title, m_SelectedPreviewEntry.path, false);
     m_Main->set_queue_category(2);
     RefreshOverlayQueueModel();
@@ -6511,7 +6550,7 @@ void SlintApp::SaveToPad(int index) {
     } else if (!p.bgPath.empty()) {
         p.name = "Pad " + std::to_string(index + 1) + " • " + TruncateUtf8(PathToUtf8(Utf8ToFsPath(p.bgPath).stem()), 14);
     } else {
-        p.name = "Pad " + std::to_string(index + 1) + " • Escena";
+        p.name = "Pad " + std::to_string(index + 1) + Tr(" • Escena");
     }
 
     RefreshPadsModel();
@@ -6577,9 +6616,9 @@ void SlintApp::RefreshPadsModel() {
             if (!m_Pads[i].text.empty()) {
                 sum = TruncateUtf8(m_Pads[i].text, 60);
             } else if (!m_Pads[i].bgPath.empty()) {
-                sum = "Fondo: " + PathToUtf8(Utf8ToFsPath(m_Pads[i].bgPath).filename());
+                sum = Tr("Fondo: ") + PathToUtf8(Utf8ToFsPath(m_Pads[i].bgPath).filename());
             } else {
-                sum = "Solo estilo guardado";
+                sum = Tr("Solo estilo guardado");
             }
             item.summary = slint::SharedString(sum);
         } else {
@@ -6782,6 +6821,10 @@ void SlintApp::LoadPersistedState() {
         m_Main->set_auto_songs_choose(j.value("autoSongsChoose", false));
         m_Main->set_auto_songs_no_parens(j.value("autoSongsNoParens", false));
         m_Main->set_auto_songs_no_slashes(j.value("autoSongsNoSlashes", false));
+        m_Main->set_auto_songs_recognize(j.value("autoSongsRecognize", false));
+        m_Main->set_auto_songs_detect_auto(j.value("autoSongsDetectAuto", false));
+        m_Main->set_auto_songs_language(j.value("autoSongsLanguage", 0));
+        m_Main->set_auto_songs_local_only(j.value("autoSongsLocalOnly", false));
         m_Main->set_tts_language(std::clamp(j.value("ttsLanguage", 0), 0, 3));
         m_Main->set_tts_voice(std::clamp(j.value("ttsVoice", 0), 0, 1));
         m_Main->set_tts_speed(std::clamp(j.value("ttsSpeed", 160.0f), 90.0f, 260.0f));
@@ -6851,7 +6894,7 @@ void SlintApp::LoadPersistedState() {
         if (m_Main->get_music_fx_reverb() > 0 || m_Main->get_music_fx_echo() > 0 || m_Main->get_music_fx_wide() > 0)
             ApplyMusicEffects();   // solo si hay algo activo: evita iniciar mpv al arrancar
         if (m_Main->get_music_dynamic_eq()) {
-            m_Main->set_music_dynamic_eq_status("EQ Dinámica • Lista");
+            m_Main->set_music_dynamic_eq_status(Tr("EQ Dinámica • Lista"));
         }
         if (const auto it = j.find("pairedPhones"); it != j.end() && it->is_array()) {
             std::vector<PairedPhone> phones;
@@ -6905,14 +6948,23 @@ void SlintApp::LoadPersistedState() {
 }
 
 void SlintApp::RefreshShortcutsUi(const std::string& status) {
+    // Las teclas se guardan con su nombre en español; aquí solo cambia lo que se ve.
+    const auto keys = [](std::string combo) {
+        for (const char* name : { "Retroceso", "Intro", "Espacio", "Supr", "Inicio", "Fin", "RePág", "AvPág" }) {
+            const size_t at = combo.rfind(name);
+            if (at != std::string::npos && at + std::string_view(name).size() == combo.size())
+                combo.replace(at, std::string::npos, Tr(name));
+        }
+        return combo;
+    };
     auto model = std::make_shared<slint::VectorModel<ShortcutItem>>();
     for (const auto& a : proyecthor::ShortcutMap::Actions()) {
         ShortcutItem it;
         it.action       = slint::SharedString(a.id);
-        it.label        = slint::SharedString(a.label);
-        it.group        = slint::SharedString(a.group);
-        it.keys         = slint::SharedString(m_Shortcuts.DisplayFor(a.id));
-        it.default_keys = slint::SharedString(proyecthor::ShortcutMap::DisplayCombo(a.defaultKeys));
+        it.label        = slint::SharedString(Tr(a.label));
+        it.group        = slint::SharedString(Tr(a.group));
+        it.keys         = slint::SharedString(keys(m_Shortcuts.DisplayFor(a.id)));
+        it.default_keys = slint::SharedString(keys(proyecthor::ShortcutMap::DisplayCombo(a.defaultKeys)));
         model->push_back(it);
     }
     m_Main->set_shortcut_items(model);
@@ -7009,6 +7061,10 @@ void SlintApp::SavePersistedState() {
     j["autoSongsChoose"]         = m_Main->get_auto_songs_choose();
     j["autoSongsNoParens"]       = m_Main->get_auto_songs_no_parens();
     j["autoSongsNoSlashes"]      = m_Main->get_auto_songs_no_slashes();
+    j["autoSongsRecognize"]      = m_Main->get_auto_songs_recognize();
+    j["autoSongsDetectAuto"]     = m_Main->get_auto_songs_detect_auto();
+    j["autoSongsLanguage"]       = m_Main->get_auto_songs_language();
+    j["autoSongsLocalOnly"]      = m_Main->get_auto_songs_local_only();
     j["ttsLanguage"]             = m_Main->get_tts_language();
     j["ttsVoice"]                = m_Main->get_tts_voice();
     j["ttsSpeed"]                = m_Main->get_tts_speed();
@@ -7478,7 +7534,7 @@ void SlintApp::ScanBibles() {
         }
         LoadSelectedBible(m_CurrentBibleVersionIdx);
     } else {
-        m_Main->set_current_bible_name("Sin Biblias");
+        m_Main->set_current_bible_name(Tr("Sin Biblias"));
     }
 }
 
@@ -7493,16 +7549,16 @@ struct BibleSectionInfo { const char* name; uint32_t rgb; };
 
 // Secciones del canon protestante (por número canónico) con su color.
 BibleSectionInfo BibleSectionOf(int canon) {
-    if (canon <= 5)  return { "Pentateuco",        0xf59e0b };
-    if (canon <= 17) return { "Históricos",        0xfb923c };
-    if (canon <= 22) return { "Poéticos",          0xa78bfa };
-    if (canon <= 27) return { "Profetas mayores",  0xf472b6 };
-    if (canon <= 39) return { "Profetas menores",  0xe879f9 };
-    if (canon <= 43) return { "Evangelios",        0x38bdf8 };
-    if (canon == 44) return { "Hechos",            0x22d3ee };
-    if (canon <= 57) return { "Epístolas paulinas", 0x34d399 };
-    if (canon <= 65) return { "Epístolas generales", 0x4ade80 };
-    return { "Profecía", 0xf87171 };
+    if (canon <= 5)  return { Tr("Pentateuco"),        0xf59e0b };
+    if (canon <= 17) return { Tr("Históricos"),        0xfb923c };
+    if (canon <= 22) return { Tr("Poéticos"),          0xa78bfa };
+    if (canon <= 27) return { Tr("Profetas mayores"),  0xf472b6 };
+    if (canon <= 39) return { Tr("Profetas menores"),  0xe879f9 };
+    if (canon <= 43) return { Tr("Evangelios"),        0x38bdf8 };
+    if (canon == 44) return { Tr("Hechos"),            0x22d3ee };
+    if (canon <= 57) return { Tr("Epístolas paulinas"), 0x34d399 };
+    if (canon <= 65) return { Tr("Epístolas generales"), 0x4ade80 };
+    return { Tr("Profecía"), 0xf87171 };
 }
 
 std::string BibleRefLabel(const ProyecThor::UI::BookData& book, int chapter, int verse = -1, int verseEnd = -1) {
@@ -7551,8 +7607,8 @@ void SlintApp::LoadSelectedBible(int versionIdx) {
     ProyecThor::UI::BibleData loaded;
     if (!ProyecThor::UI::XmlIO::LoadBible(m_BiblePaths[versionIdx], loaded)) {
         // Archivo vacío, corrupto o no es una Biblia: se avisa y se conserva la versión anterior.
-        ShowToast("No se pudo abrir la Biblia «" + PathToUtf8(fs::path(m_BiblePaths[versionIdx]).stem()) +
-                  "»: el archivo está vacío o dañado.", 2, 5000);
+        ShowToast(Tr("No se pudo abrir la Biblia «") + PathToUtf8(fs::path(m_BiblePaths[versionIdx]).stem()) +
+                  Tr("»: el archivo está vacío o dañado."), 2, 5000);
         if (m_CurrentBibleVersionIdx >= 0) m_Main->set_selected_bible_version_idx(m_CurrentBibleVersionIdx);
         return;
     }
@@ -7572,7 +7628,7 @@ void SlintApp::LoadSelectedBible(int versionIdx) {
     for (const auto& b : m_Bible.books) {
         MediaEntry m;
         m.title    = b.name;
-        m.subtitle = std::to_string(b.chapters.size()) + " capítulos";
+        m.subtitle = std::to_string(b.chapters.size()) + Tr(" capítulos");
         m.path     = b.name;
         m_AllEntries.push_back(std::move(m));
     }
@@ -7705,7 +7761,7 @@ void SlintApp::UpdateBibleSuggestions(const ProyecThor::Bible::ReferenceQuery& r
             std::string fill;
             if (rq.chapter < 1) {
                 s.label  = slint::SharedString(book.name);
-                s.detail = slint::SharedString(std::to_string(chapCount) + (chapCount == 1 ? " capítulo" : " capítulos"));
+                s.detail = slint::SharedString(std::to_string(chapCount) + (chapCount == 1 ? Tr(" capítulo") : Tr(" capítulos")));
                 s.kind   = 0;
                 fill     = book.name + " ";
             } else {
@@ -8157,7 +8213,7 @@ void SlintApp::QueueBibleSelection() {
     m_ServiceQueue.Add(std::move(q));
     m_Main->set_queue_category(0);
     RefreshQueueModel();
-    ShowToast("Añadido a la cola: " + BibleSelectionLabel(), 1, 1800);
+    ShowToast(Tr("Añadido a la cola: ") + BibleSelectionLabel(), 1, 1800);
 }
 
 void SlintApp::FavoriteBibleSelection() {
@@ -8165,7 +8221,7 @@ void SlintApp::FavoriteBibleSelection() {
     const std::string label = BibleSelectionLabel();
     for (size_t i = 0; i < m_BibleFavoritesModel->row_count(); ++i) {
         if (auto f = m_BibleFavoritesModel->row_data(i); f && std::string(f->badge) == label) {
-            ShowToast("Ya está en favoritos: " + label, 0, 1600);
+            ShowToast(Tr("Ya está en favoritos: ") + label, 0, 1600);
             return;
         }
     }
@@ -8175,7 +8231,7 @@ void SlintApp::FavoriteBibleSelection() {
     s.ref_text = s.badge;
     s.verse_num = m_BibleSelVerses.front();
     m_BibleFavoritesModel->insert(0, s);
-    ShowToast("Guardado en favoritos: " + label, 1, 1600);
+    ShowToast(Tr("Guardado en favoritos: ") + label, 1, 1600);
 }
 
 void SlintApp::BibleChapterStep(int delta) {
@@ -8223,7 +8279,7 @@ void SlintApp::QueueBibleWordSelection() {
     UpdateBibleWordSelection();
     m_Main->set_queue_category(0);
     RefreshQueueModel();
-    ShowToast(std::to_string(added) + (added == 1 ? " cita añadida a la cola" : " citas añadidas a la cola"), 1, 1800);
+    ShowToast(std::to_string(added) + (added == 1 ? Tr(" cita añadida a la cola") : Tr(" citas añadidas a la cola")), 1, 1800);
 }
 
 void SlintApp::UpdateBibleLiveIndex() {
@@ -8310,9 +8366,9 @@ void SlintApp::SyncBibleNoteToQueue() {
 
     std::string summary;
     if (added == 0) {
-        summary = m_BibleNoteText.empty() ? "" : "Ninguna cita reconocida todavía";
+        summary = m_BibleNoteText.empty() ? "" : Tr("Ninguna cita reconocida todavía");
     } else {
-        summary = std::to_string(added) + (added == 1 ? " cita en la cola: " : " citas en la cola: ") + labels;
+        summary = std::to_string(added) + (added == 1 ? Tr(" cita en la cola: ") : Tr(" citas en la cola: ")) + labels;
         m_Main->set_queue_category(0);
     }
     m_Main->set_bible_note_summary(slint::SharedString(summary));
@@ -8390,7 +8446,7 @@ void SlintApp::SaveBibleVerseEdit(const std::string& rawText, bool restoreOrigin
         m_BibleOriginals.erase(orig);
     } else {
         if (text.empty()) {
-            m_Main->set_bible_edit_status("El versículo no puede quedar vacío.");
+            m_Main->set_bible_edit_status(Tr("El versículo no puede quedar vacío."));
             return;
         }
         const std::string original = (orig != m_BibleOriginals.end()) ? orig->second : verse.text;
@@ -8406,7 +8462,7 @@ void SlintApp::SaveBibleVerseEdit(const std::string& rawText, bool restoreOrigin
     }
 
     if (!ProyecThor::UI::BibleEdits::Save(m_BiblePaths[m_CurrentBibleVersionIdx], m_Bible)) {
-        m_Main->set_bible_edit_status("No se pudo guardar la corrección en disco.");
+        m_Main->set_bible_edit_status(Tr("No se pudo guardar la corrección en disco."));
         return;
     }
     m_BibleWordIndex.UpdateVerse(m_Bible, m_BibleEditBook, m_BibleEditChapter, m_BibleEditVerse);
@@ -8554,8 +8610,8 @@ void SlintApp::AddSelectedToVideoQueue() {
     m_ServiceQueue.Add(std::move(e));
     m_Main->set_queue_category(1);
     RefreshVideoQueueModel();
-    ShowToast(dup ? ("Añadido otra vez a la cola de vídeos (ya estaba): " + label)
-                  : ("Añadido a la cola de vídeos: " + label), dup ? 0 : 1, 1800);
+    ShowToast(dup ? (Tr("Añadido otra vez a la cola de vídeos (ya estaba): ") + label)
+                  : (Tr("Añadido a la cola de vídeos: ") + label), dup ? 0 : 1, 1800);
 }
 
 void SlintApp::ToggleVideoQueuePlay() {
@@ -8706,7 +8762,7 @@ void SlintApp::RefreshVideoQueueModel() {
         VideoQueueItem item;
         item.title   = slint::SharedString(q.title);
         item.path    = slint::SharedString(q.path);
-        item.kind    = slint::SharedString(q.kind);
+        item.kind    = slint::SharedString(Tr(q.kind.c_str()));
         item.playing = (m_VideoQueuePlaying && local == cur);
         m_VideoQueueModel->push_back(item);
         ++local;
@@ -9056,7 +9112,7 @@ void SlintApp::CheckGitHubUpdatesAsync() {
                     if (!current.ok || CompareSemVer(bestVer, current) > 0) {
                         newer = true;
                         msg = en ? std::string("New ") + (isPre ? "beta " : "") + "version available: " + name + " — " + url
-                                 : std::string("Nueva versión ") + (isPre ? "beta " : "") + "disponible: " + name + " — " + url;
+                                 : std::string(Tr("Nueva versión ")) + (isPre ? "beta " : "") + "disponible: " + name + " — " + url;
                         newTag  = tag;
                         pageUrl = url;
                         notes   = ReleaseNotesToPlain(best->value("body", ""), en ? "en" : "es");
@@ -9082,7 +9138,7 @@ void SlintApp::CheckGitHubUpdatesAsync() {
                 }
             } catch (...) {
                 msg = en ? "Unexpected response from the GitHub Releases API."
-                         : "Respuesta inesperada de la API de GitHub Releases.";
+                         : Tr("Respuesta inesperada de la API de GitHub Releases.");
             }
         }
 
@@ -9109,12 +9165,12 @@ void SlintApp::CheckGitHubUpdatesAsync() {
             (*locked)->set_update_stage(0);
             (*locked)->set_update_detail(slint::SharedString(automatic
                 ? (en ? "It will be downloaded, installed and ProyecThor will restart."
-                      : "Se descargará, se instalará y ProyecThor se reiniciará.")
+                      : Tr("Se descargará, se instalará y ProyecThor se reiniciará."))
                 : (!asset.url.empty() && !shaOk && ProyecThor::Update::CanSelfInstall())
                 ? (en ? "This release has no published SHA-256 checksum, so it cannot be installed automatically. Download it manually from the release page: " + pageUrl
                       : "Esta versión no publica su suma SHA-256, así que no se instala sola. Descárgala manualmente desde la página de la versión: " + pageUrl)
                 : (en ? "This installation cannot update itself. Download it from the release page."
-                      : "Esta instalación no puede actualizarse sola. Descárgala desde la página de la versión.")));
+                      : Tr("Esta instalación no puede actualizarse sola. Descárgala desde la página de la versión."))));
             // En plena proyección no se interrumpe: queda el botón de la barra superior.
             if (!m_ProjectorVisible && !m_StageVisible) (*locked)->set_update_modal_open(true);
         });
@@ -9135,7 +9191,7 @@ void SlintApp::StartUpdate() {
     if (m_ProjectorVisible || m_StageVisible) {
         m_Main->set_update_stage(3);
         m_Main->set_update_detail(en ? "Close the projection outputs before updating."
-                                     : "Cierra las salidas de proyección antes de actualizar.");
+                                     : Tr("Cierra las salidas de proyección antes de actualizar."));
         return;
     }
     m_Main->set_update_stage(1);
@@ -9177,11 +9233,11 @@ void SlintApp::StartUpdate() {
             std::string problem = error;
             if (!file.empty() && (m_ProjectorVisible || m_StageVisible)) {
                 problem = en ? "A projection output was opened: close it and try again."
-                             : "Se abrió una salida de proyección: ciérrala y vuelve a intentarlo.";
+                             : Tr("Se abrió una salida de proyección: ciérrala y vuelve a intentarlo.");
             } else if (!file.empty()) {
                 (*locked)->set_update_stage(2);
                 (*locked)->set_update_detail(en ? "Installing. ProyecThor will close and reopen."
-                                                : "Instalando. ProyecThor se cerrará y volverá a abrirse.");
+                                                : Tr("Instalando. ProyecThor se cerrará y volverá a abrirse."));
                 if (ProyecThor::Update::LaunchInstaller(file, problem)) {
                     // Margen para que se vea el mensaje; el estado se guarda al salir.
                     slint::Timer::single_shot(std::chrono::milliseconds(1200), [this]() {
@@ -9538,8 +9594,8 @@ void SlintApp::ImportFileAsync(bool forceBackgroundFolder, bool forceOverlayFold
         static const std::string kMediaGlobs =
             "*.txt *.song *.xml *.pdf *.html *.htm *.mp4 *.mkv *.mov *.webm *.avi *.wmv *.m4v *.flv *.ts *.mpg *.mpeg "
             "*.png *.jpg *.jpeg *.webp *.bmp *.mp3 *.wav *.flac *.ogg *.m4a *.opus";
-        std::string many = RunNativeDialog(false, true, "Importar archivos a ProyecThor",
-            {{"Archivos soportados", kMediaGlobs}, {"Páginas HTML / Web", "*.html *.htm"}, {"Todos los archivos", "*"}});
+        std::string many = RunNativeDialog(false, true, Tr("Importar archivos a ProyecThor"),
+            {{Tr("Archivos soportados"), kMediaGlobs}, {Tr("Páginas HTML / Web"), "*.html *.htm"}, {Tr("Todos los archivos"), "*"}});
         {
             std::istringstream ls(many);
             std::string line;
@@ -9603,7 +9659,7 @@ void SlintApp::ImportFileAsync(bool forceBackgroundFolder, bool forceOverlayFold
 
             fs::create_directories(destDir, ec);
             if (ec) {
-                lastError = "Error creando carpeta destino: " + ec.message();
+                lastError = Tr("Error creando carpeta destino: ") + ec.message();
                 continue;
             }
 
@@ -9634,7 +9690,7 @@ void SlintApp::ImportFileAsync(bool forceBackgroundFolder, bool forceOverlayFold
                 }
                 if (!cleaned && !ec) fs::copy_file(src, destFile, fs::copy_options::none, ec);
                 if (ec) {
-                    lastError = "No se pudo copiar " + PathToUtf8(src.filename()) + ": " + ec.message();
+                    lastError = Tr("No se pudo copiar ") + PathToUtf8(src.filename()) + ": " + ec.message();
                     continue;
                 }
             }
@@ -9658,7 +9714,7 @@ void SlintApp::ImportFileAsync(bool forceBackgroundFolder, bool forceOverlayFold
                 AppendDebugLog("Importar archivo: " + lastError);
                 ShowToast(lastError, 3, 5000);
             } else if (importedCount > 1) {
-                ShowToast("Importados " + std::to_string(importedCount) + " archivos", 1, 2200);
+                ShowToast(Tr("Importados ") + std::to_string(importedCount) + " archivos", 1, 2200);
             }
             if (importedCount == 0) {
                 if (!lastError.empty()) {
@@ -9887,7 +9943,7 @@ void SlintApp::RefreshBgDock() {
 
     m_Main->set_bg_can_go_up(!m_BgCurrentRelDir.empty());
     m_Main->set_bg_current_folder_label(slint::SharedString(
-        m_BgCurrentRelDir.empty() ? "Raíz" : ("Raíz / " + m_BgCurrentRelDir)));
+        m_BgCurrentRelDir.empty() ? Tr("Raíz") : (Tr("Raíz / ") + m_BgCurrentRelDir)));
 
     const auto& videoExts = VideoExtensions();
     const auto& imageExts = ImageExtensions();
@@ -9953,7 +10009,7 @@ void SlintApp::RefreshBgDock() {
 
         LibraryItem item;
         item.title    = slint::SharedString(m.title);
-        item.subtitle = slint::SharedString(m.subtitle);
+        item.subtitle = slint::SharedString(Tr(std::string(m.subtitle).c_str()));
         item.path     = slint::SharedString(m.path);
         slint::Image thumb;
         item.has_thumbnail = LoadOrCreateThumbnail(fullPath, isVid, thumb);
@@ -10121,7 +10177,7 @@ void SlintApp::LoadCustomOverlaysFromDisk() {
     if (found.empty()) {
         CustomOverlayConfig liveClk;
         liveClk.id         = "reloj_en_vivo";
-        liveClk.name       = "Reloj en Vivo";
+        liveClk.name       = Tr("Reloj en Vivo");
         liveClk.showClock  = true;
         liveClk.clockMode  = 0;
         liveClk.timeFormat = 0;
@@ -10132,13 +10188,13 @@ void SlintApp::LoadCustomOverlaysFromDisk() {
 
         CustomOverlayConfig cd5;
         cd5.id         = "cuenta_regresiva_5m";
-        cd5.name       = "Cuenta Regresiva 5m";
+        cd5.name       = Tr("Cuenta Regresiva 5m");
         cd5.showClock  = true;
         cd5.clockMode  = 1;
         cd5.timeFormat = 4;
         cd5.initialSec = 300;
         cd5.currentSec = 300;
-        cd5.titleText  = "INICIAMOS EN";
+        cd5.titleText  = Tr("INICIAMOS EN");
         cd5.posPreset  = 0;
         cd5.fontSize   = 68.0f;
         cd5.borderR = 245; cd5.borderG = 158; cd5.borderB = 11;
@@ -10361,11 +10417,11 @@ void SlintApp::OpenNewOverlayEditor(bool withClock) {
     m_EditingOverlayIdx = -1;
     m_EditingOverlay = CustomOverlayConfig{};
     m_EditingOverlay.name      = withClock ? ("Overlay Tiempo " + std::to_string(m_CustomOverlays.size() + 1))
-                                           : ("Overlay Texto " + std::to_string(m_CustomOverlays.size() + 1));
+                                           : (Tr("Overlay Texto ") + std::to_string(m_CustomOverlays.size() + 1));
     m_EditingOverlay.showClock = withClock;
     if (!withClock) {
-        m_EditingOverlay.titleText = "Iglesia Central";
-        m_EditingOverlay.subText   = "Bienvenidos al Servicio";
+        m_EditingOverlay.titleText = Tr("Iglesia Central");
+        m_EditingOverlay.subText   = Tr("Bienvenidos al Servicio");
         m_EditingOverlay.posPreset = 4;
         m_EditingOverlay.fontSize  = 34.0f;
     }
@@ -10591,16 +10647,16 @@ void SlintApp::RefreshOverlayLayers() {
 
     auto modeTag = [](const CustomOverlayConfig& ov) -> std::string {
         if (!ov.elements.empty()) return "Canvas";
-        if (!ov.showClock) return "Texto / Pleca";
+        if (!ov.showClock) return Tr("Texto / Pleca");
         if (ov.clockMode == 1) {
             int rem = ov.initialSec % 60;
-            if (rem == 0) return "Retroceso (" + std::to_string(std::max(1, ov.initialSec / 60)) + "m)";
+            if (rem == 0) return Tr("Retroceso (") + std::to_string(std::max(1, ov.initialSec / 60)) + "m)";
             char buf[16];
             std::snprintf(buf, sizeof(buf), "%02d:%02d", ov.initialSec / 60, rem);
-            return std::string("Retroceso (") + buf + ")";
+            return std::string(Tr("Retroceso (")) + buf + ")";
         }
-        if (ov.clockMode == 2) return "Cronómetro (↑)";
-        return "Hora en Vivo";
+        if (ov.clockMode == 2) return Tr("Cronómetro (↑)");
+        return Tr("Hora en Vivo");
     };
 
     for (int i = 0; i < static_cast<int>(m_CustomOverlays.size()); ++i) {
@@ -10609,7 +10665,7 @@ void SlintApp::RefreshOverlayLayers() {
 
         MediaEntry m;
         m.title            = cov.name;
-        m.subtitle         = isOn ? "• ACTIVO" : modeTag(cov);
+        m.subtitle         = isOn ? Tr("• ACTIVO") : modeTag(cov);
         m.path             = cov.path;
         m.isOverlay        = true;
         m.isCustomOverlay  = true;
@@ -10618,7 +10674,7 @@ void SlintApp::RefreshOverlayLayers() {
 
         LibraryItem item;
         item.title         = slint::SharedString(m.title);
-        item.subtitle      = slint::SharedString(m.subtitle);
+        item.subtitle      = slint::SharedString(Tr(std::string(m.subtitle).c_str()));
         item.path          = slint::SharedString(m.path);
         item.has_thumbnail = false;
         m_OverlayLayersModel->push_back(item);
@@ -10645,14 +10701,14 @@ void SlintApp::RefreshOverlayLayers() {
 
             MediaEntry m;
             m.title     = PathToUtf8(entry.path().stem());
-            m.subtitle  = (live && activePath == fullPath) ? "• ACTIVO" : "Overlay PNG";
+            m.subtitle  = (live && activePath == fullPath) ? Tr("• ACTIVO") : "Overlay PNG";
             m.path      = fullPath;
             m.isOverlay = true;
             m_OverlayLayerEntries.push_back(m);
 
             LibraryItem item;
             item.title    = slint::SharedString(m.title);
-            item.subtitle = slint::SharedString(m.subtitle);
+            item.subtitle = slint::SharedString(Tr(std::string(m.subtitle).c_str()));
             item.path     = slint::SharedString(m.path);
             slint::Image thumb;
             item.has_thumbnail = LoadOrCreateThumbnail(fullPath, false, thumb);
@@ -10728,12 +10784,12 @@ void SlintApp::AddOverlayLayerToQueue(int index) {
 void SlintApp::SelectSolidBgColor(int colorIdx) {
     if (OutputLockBlocks()) return;
     static const struct { const char* name; uint8_t r, g, b; } kSolids[] = {
-        {"Negro",      0,   0,   0},
-        {"Carbón",     18,  18,  21},
-        {"Azul Noche", 8,   18,  38},
-        {"Burdeo",     36,  9,   17},
-        {"Esmeralda",  7,   34,  25},
-        {"Violeta",    23,  10,  43}
+        {Tr("Negro"),      0,   0,   0},
+        {Tr("Carbón"),     18,  18,  21},
+        {Tr("Azul Noche"), 8,   18,  38},
+        {Tr("Burdeo"),     36,  9,   17},
+        {Tr("Esmeralda"),  7,   34,  25},
+        {Tr("Violeta"),    23,  10,  43}
     };
     int idx = std::clamp(colorIdx, 0, 5);
     auto c = slint::Color::from_rgb_uint8(kSolids[idx].r, kSolids[idx].g, kSolids[idx].b);
@@ -10868,10 +10924,10 @@ void SlintApp::RefreshCaptureDevices() {
     }
 
     if (m_CaptureDevices.empty()) {
-        m_Main->set_capture_status("No se detectaron cámaras ni capturadoras USB activas.");
+        m_Main->set_capture_status(Tr("No se detectaron cámaras ni capturadoras USB activas."));
     } else {
         m_Main->set_capture_status(slint::SharedString(
-            std::to_string(m_CaptureDevices.size()) + " dispositivo(s) de captura detectado(s). Haz clic en uno para proyectarlo."));
+            std::to_string(m_CaptureDevices.size()) + Tr(" dispositivo(s) de captura detectado(s). Haz clic en uno para proyectarlo.")));
     }
 }
 
@@ -10890,7 +10946,7 @@ void SlintApp::StartCaptureDevice(int index) {
         m_Screens[i].bgIsStatic = false;
         m_Screens[i].bgIsVideo  = true;
     }
-    m_Main->set_capture_status(slint::SharedString("Capturando en vivo: " + dev.name + " (" + dev.uri + ")"));
+    m_Main->set_capture_status(slint::SharedString(Tr("Capturando en vivo: ") + dev.name + " (" + dev.uri + ")"));
     m_Main->set_media_paused(false);
     m_Main->set_media_muted(true);
     m_Player.PlayLiveStream(dev.uri, false, true, true);
@@ -11070,7 +11126,7 @@ void SlintApp::ToggleLanStream() {
         ClearLanFrame();
         UpdatePlayerRenderSize();
         m_Main->set_lan_running(false);
-        m_Main->set_lan_url("Inactivo — pulsa Iniciar para transmitir video/letras en tu red local");
+        m_Main->set_lan_url(Tr("Inactivo — pulsa Iniciar para transmitir video/letras en tu red local"));
         m_Main->set_has_lan_qr(false);
         AppendDebugLog("Servidor LAN detenido.");
     } else {
@@ -11113,7 +11169,7 @@ void SlintApp::ToggleLanStream() {
         } else {
             m_LanServer.reset();
             m_Main->set_lan_url(slint::SharedString(
-                "Error al iniciar servidor LAN en puerto " + std::to_string(port) + " (¿puerto ocupado?)."));
+                Tr("Error al iniciar servidor LAN en puerto ") + std::to_string(port) + Tr(" (¿puerto ocupado?).")));
         }
     }
 }
@@ -11134,7 +11190,7 @@ void SlintApp::RefreshSmartTvModel() {
 
 void SlintApp::ScanSmartTvsAsync() {
     m_Main->set_smart_tv_scanning(true);
-    m_Main->set_smart_tv_status("Buscando Smart TVs y pantallas DLNA / UPnP en tu red Wi-Fi / LAN...");
+    m_Main->set_smart_tv_status(Tr("Buscando Smart TVs y pantallas DLNA / UPnP en tu red Wi-Fi / LAN..."));
 
     SpawnTracked([this, alive_ = m_AppAliveFlag]() {
         auto found = ProyecThor::Core::SmartTvCaster::DiscoverDevices(1800);
@@ -11146,11 +11202,11 @@ void SlintApp::ScanSmartTvsAsync() {
             RefreshSmartTvModel();
             if (m_SmartTvDevices.empty()) {
                 m_Main->set_smart_tv_status(
-                    "No se detectaron Smart TVs DLNA automáticamente. Puedes ingresar la IP del TV arriba o abrir la URL LAN en el navegador de tu Smart TV.");
+                    Tr("No se detectaron Smart TVs DLNA automáticamente. Puedes ingresar la IP del TV arriba o abrir la URL LAN en el navegador de tu Smart TV."));
             } else {
                 m_Main->set_smart_tv_status(slint::SharedString(
-                    "Se encontraron " + std::to_string(m_SmartTvDevices.size()) +
-                    " Smart TV(s) en tu red. Pulsa 'Enviar a TV' para proyectar."));
+                    Tr("Se encontraron ") + std::to_string(m_SmartTvDevices.size()) +
+                    Tr(" Smart TV(s) en tu red. Pulsa 'Enviar a TV' para proyectar.")));
             }
         });
     });
@@ -11161,7 +11217,7 @@ void SlintApp::CastToSmartTv(int index) {
     if (!IsLanRunning()) {
         ToggleLanStream();
         if (!IsLanRunning()) {
-            m_Main->set_smart_tv_status("No se pudo iniciar el servidor LAN local para enviar al Smart TV.");
+            m_Main->set_smart_tv_status(Tr("No se pudo iniciar el servidor LAN local para enviar al Smart TV."));
             return;
         }
     }
@@ -11170,14 +11226,14 @@ void SlintApp::CastToSmartTv(int index) {
     std::string baseUrl  = m_LanServer->GetBaseURL();
     std::string mjpegUrl = baseUrl + "/live.mjpg";
     std::string jpgUrl   = baseUrl + "/live.jpg";
-    m_Main->set_smart_tv_status(slint::SharedString("Enviando señal en vivo a " + tv.name + " (" + tv.ip + ")..."));
+    m_Main->set_smart_tv_status(slint::SharedString(Tr("Enviando señal en vivo a ") + tv.name + " (" + tv.ip + ")..."));
 
     SpawnTracked([this, alive_ = m_AppAliveFlag, index, tv, mjpegUrl, jpgUrl, baseUrl]() {
         std::string err;
-        bool ok = ProyecThor::Core::SmartTvCaster::CastStreamToTv(tv, mjpegUrl, "ProyecThor En Vivo", true, err);
+        bool ok = ProyecThor::Core::SmartTvCaster::CastStreamToTv(tv, mjpegUrl, Tr("ProyecThor En Vivo"), true, err);
         if (!ok) {
             std::string err2;
-            ok = ProyecThor::Core::SmartTvCaster::CastStreamToTv(tv, jpgUrl, "ProyecThor En Vivo", false, err2);
+            ok = ProyecThor::Core::SmartTvCaster::CastStreamToTv(tv, jpgUrl, Tr("ProyecThor En Vivo"), false, err2);
             if (!ok) err += " | Fallback JPEG: " + err2;
         }
         slint::invoke_from_event_loop([this, alive_, index, tv, ok, err, baseUrl]() {
@@ -11186,10 +11242,10 @@ void SlintApp::CastToSmartTv(int index) {
                 m_ActiveSmartTvIdx = index;
                 RefreshSmartTvModel();
                 m_Main->set_smart_tv_status(slint::SharedString(
-                    "• Enviando en vivo a " + tv.name + " (" + tv.ip + "). También disponible en navegador: " + baseUrl));
+                    Tr("• Enviando en vivo a ") + tv.name + " (" + tv.ip + Tr("). También disponible en navegador: ") + baseUrl));
             } else {
                 m_Main->set_smart_tv_status(slint::SharedString(
-                    "El TV (" + tv.name + ") rechazó DLNA (" + err + "). Abre " + baseUrl + " en el navegador del Smart TV."));
+                    Tr("El TV (") + tv.name + Tr(") rechazó DLNA (") + err + "). Abre " + baseUrl + Tr(" en el navegador del Smart TV.")));
             }
         });
     });
@@ -11205,7 +11261,7 @@ void SlintApp::CastToSmartTvIp(const std::string& rawIp) {
     std::string baseUrl  = m_LanServer->GetBaseURL();
     std::string mjpegUrl = baseUrl + "/live.mjpg";
     std::string jpgUrl   = baseUrl + "/live.jpg";
-    m_Main->set_smart_tv_status(slint::SharedString("Conectando con Smart TV en " + rawIp + "..."));
+    m_Main->set_smart_tv_status(slint::SharedString(Tr("Conectando con Smart TV en ") + rawIp + "..."));
 
     SpawnTracked([this, alive_ = m_AppAliveFlag, rawIp, mjpegUrl, jpgUrl, baseUrl]() {
         ProyecThor::Core::SmartTvDevice dev;
@@ -11218,10 +11274,10 @@ void SlintApp::CastToSmartTvIp(const std::string& rawIp) {
             return;
         }
 
-        bool ok = ProyecThor::Core::SmartTvCaster::CastStreamToTv(dev, mjpegUrl, "ProyecThor En Vivo", true, err);
+        bool ok = ProyecThor::Core::SmartTvCaster::CastStreamToTv(dev, mjpegUrl, Tr("ProyecThor En Vivo"), true, err);
         if (!ok) {
             std::string err2;
-            ok = ProyecThor::Core::SmartTvCaster::CastStreamToTv(dev, jpgUrl, "ProyecThor En Vivo", false, err2);
+            ok = ProyecThor::Core::SmartTvCaster::CastStreamToTv(dev, jpgUrl, Tr("ProyecThor En Vivo"), false, err2);
             if (!ok) err += " | Fallback JPEG: " + err2;
         }
 
@@ -11239,11 +11295,11 @@ void SlintApp::CastToSmartTvIp(const std::string& rawIp) {
                 m_ActiveSmartTvIdx = foundIdx;
                 RefreshSmartTvModel();
                 m_Main->set_smart_tv_status(slint::SharedString(
-                    "• Transmitiendo a " + dev.name + " (" + dev.ip + ")"));
+                    Tr("• Transmitiendo a ") + dev.name + " (" + dev.ip + ")"));
             } else {
                 RefreshSmartTvModel();
                 m_Main->set_smart_tv_status(slint::SharedString(
-                    "Conectado a " + dev.name + ", pero DLNA devolvió error (" + err + "). Abre " + baseUrl + " en el navegador del TV."));
+                    Tr("Conectado a ") + dev.name + Tr(", pero DLNA devolvió error (") + err + "). Abre " + baseUrl + Tr(" en el navegador del TV.")));
             }
         });
     });
@@ -11259,7 +11315,7 @@ void SlintApp::StopSmartTvCast(int index) {
             if (!alive_->load(std::memory_order_acquire)) return;
             m_ActiveSmartTvIdx = -1;
             RefreshSmartTvModel();
-            m_Main->set_smart_tv_status(slint::SharedString("Transmisión detenida en " + tv.name + "."));
+            m_Main->set_smart_tv_status(slint::SharedString(Tr("Transmisión detenida en ") + tv.name + "."));
         });
     });
 }
@@ -11302,7 +11358,7 @@ void SlintApp::ToggleChatServer() {
     if (m_ChatServer.IsRunning()) {
         m_ChatServer.Stop();
         m_Main->set_chat_running(false);
-        m_Main->set_chat_url("Inactivo — inicia el Chat de Equipo sin activar transmisión de video");
+        m_Main->set_chat_url(Tr("Inactivo — inicia el Chat de Equipo sin activar transmisión de video"));
         m_Main->set_has_chat_qr(false);
     } else {
         if (m_ChatServer.Start(8082)) {
@@ -11314,7 +11370,7 @@ void SlintApp::ToggleChatServer() {
             m_LastChatMsgId = 0;
             RefreshChatLog();
         } else {
-            m_Main->set_chat_url("Error al iniciar Chat LAN en puerto 8082 (¿puerto ocupado?).");
+            m_Main->set_chat_url(Tr("Error al iniciar Chat LAN en puerto 8082 (¿puerto ocupado?)."));
         }
     }
 }
@@ -11339,9 +11395,9 @@ void SlintApp::StartMobileServer() {
                 m_Main->set_pair_visible(false);
                 if (paired) {
                     SavePersistedState();
-                    ShowToast(device + " conectado", 1);
+                    ShowToast(device + Tr(" conectado"), 1);
                 } else {
-                    ShowToast("Emparejamiento cancelado: PIN incorrecto demasiadas veces", 2);
+                    ShowToast(Tr("Emparejamiento cancelado: PIN incorrecto demasiadas veces"), 2);
                 }
             });
         },
@@ -11354,7 +11410,7 @@ void SlintApp::StartMobileServer() {
                 try {
                     promise->set_value(HandleMobileApi(method, route, params));
                 } catch (const std::exception&) {
-                    promise->set_value({500, "{\"error\":\"Error en el PC\"}"});
+                    promise->set_value({500, Tr("{\"error\":\"Error en el PC\"}")});
                 }
             });
             // Se abandona si el servidor se está cerrando (el hilo de UI ya no atiende).
@@ -11363,7 +11419,7 @@ void SlintApp::StartMobileServer() {
                     try { return future.get(); } catch (const std::future_error&) { break; }
                 }
             }
-            return {503, "{\"error\":\"El PC no respondió\"}"};
+            return {503, Tr("{\"error\":\"El PC no respondió\"}")};
         }
     });
     if (!m_MobileServer.Start(8090)) ShowToast(m_MobileServer.GetLastError(), 3, 5000);
@@ -11373,9 +11429,9 @@ void SlintApp::RefreshChatLog() {
     auto msgs = m_ChatStore.GetMessagesSince(0);
     if (msgs.empty()) {
         if (m_ChatServer.IsRunning()) {
-            m_Main->set_chat_log("Chat activo en " + slint::SharedString(m_ChatServer.GetBaseURL()) + "/chat — sin mensajes aún.");
+            m_Main->set_chat_log(Tr("Chat activo en ") + slint::SharedString(m_ChatServer.GetBaseURL()) + Tr("/chat — sin mensajes aún."));
         } else {
-            m_Main->set_chat_log("Pulsa 'Iniciar Chat LAN (Puerto 8082)' para abrir el chat ligero sin video.");
+            m_Main->set_chat_log(Tr("Pulsa 'Iniciar Chat LAN (Puerto 8082)' para abrir el chat ligero sin video."));
         }
         return;
     }
@@ -11399,9 +11455,9 @@ void SlintApp::SendOscCommand(const std::string& host, const std::string& portSt
     std::string err;
     bool ok = ProyecThor::Core::SendOSCMessage(host, port, address, parsed, &err);
     if (ok) {
-        m_Main->set_osc_status(slint::SharedString("Enviado OK -> " + host + ":" + std::to_string(port) + " " + address));
+        m_Main->set_osc_status(slint::SharedString(Tr("Enviado OK -> ") + host + ":" + std::to_string(port) + " " + address));
     } else {
-        m_Main->set_osc_status(slint::SharedString("Error OSC: " + err));
+        m_Main->set_osc_status(slint::SharedString(Tr("Error OSC: ") + err));
     }
 }
 
@@ -11462,8 +11518,8 @@ void SlintApp::ResetMusicNowPlaying() {
     m_Main->set_music_paused(false);
     m_Main->set_music_position(0.0f);
     m_Main->set_music_time_label("00:00 / 00:00");
-    m_Main->set_music_now_playing("Sin pista en reproducción");
-    m_Main->set_music_now_subtitle("Selecciona una pista para reproducir");
+    m_Main->set_music_now_playing(Tr("Sin pista en reproducción"));
+    m_Main->set_music_now_subtitle(Tr("Selecciona una pista para reproducir"));
     m_Main->set_has_music_now_cover(false);
     RefreshMusicModel();
     RefreshActiveLayersModel();
@@ -12051,11 +12107,11 @@ void SlintApp::UpdateMusicWaveformAndDynamicEq() {
         target[4] = std::clamp(-highDev * 1.2f, -1.5f, 2.0f) + quiet * 2.0f;
 
         std::string mode;
-        if (quiet > 0.30f)                  mode = "Realce íntimo";
-        else if (presDev * loud > 0.25f)    mode = "Control de presencia";
-        else if (lowDev > 0.5f)             mode = "Control de graves";
-        else if (highDev < -0.5f)           mode = "Abriendo brillo";
-        else                                mode = "Balance estable";
+        if (quiet > 0.30f)                  mode = Tr("Realce íntimo");
+        else if (presDev * loud > 0.25f)    mode = Tr("Control de presencia");
+        else if (lowDev > 0.5f)             mode = Tr("Control de graves");
+        else if (highDev < -0.5f)           mode = Tr("Abriendo brillo");
+        else                                mode = Tr("Balance estable");
 
         for (int b = 0; b < 5; ++b) {
             const float want = target[b] * intensity;
@@ -12065,7 +12121,7 @@ void SlintApp::UpdateMusicWaveformAndDynamicEq() {
         }
         if (mode != m_DynEqMode) {
             m_DynEqMode = mode;
-            m_Main->set_music_dynamic_eq_status(slint::SharedString("EQ Dinámica • " + mode));
+            m_Main->set_music_dynamic_eq_status(slint::SharedString(Tr("EQ Dinámica • ") + mode));
         }
         ApplyMusicEqualizer(false);
     }
@@ -12084,7 +12140,7 @@ void SlintApp::RefreshMusicModel() {
     for (int i = 0; i < static_cast<int>(m_MusicEntries.size()); ++i) {
         MusicTrackItem item;
         item.title    = slint::SharedString(m_MusicEntries[i].title);
-        item.subtitle = slint::SharedString(m_MusicEntries[i].subtitle);
+        item.subtitle = slint::SharedString(Tr(std::string(m_MusicEntries[i].subtitle).c_str()));
         item.path     = slint::SharedString(m_MusicEntries[i].path);
         item.playing  = (i == m_CurrentMusicIdx && m_Main->get_music_playing());
         slint::Image cov;
@@ -12185,7 +12241,7 @@ void SlintApp::BrowseMusicFolderAsync() {
         selectedDir = RunCommandCapture(
             "osascript -e 'POSIX path of (choose folder with prompt \"Selecciona una carpeta de música para ProyecThor\")' 2>/dev/null");
 #else
-        selectedDir = RunNativeDialog(true, false, "Seleccionar carpeta de música");
+        selectedDir = RunNativeDialog(true, false, Tr("Seleccionar carpeta de música"));
 #endif
         while (!selectedDir.empty() && (selectedDir.back() == '\n' || selectedDir.back() == '\r')) {
             selectedDir.pop_back();
@@ -12204,8 +12260,8 @@ void SlintApp::BrowseMusicFolderAsync() {
 // knows how to re-scan and refresh the relevant views after a change.
 const char* SlintApp::ScanFolderCategoryLabel(ScanFolderCategory cat) {
     switch (cat) {
-        case ScanFolderCategory::Song:       return "Letras";
-        case ScanFolderCategory::Media:      return "Multimedia";
+        case ScanFolderCategory::Song:       return Tr("Letras");
+        case ScanFolderCategory::Media:      return Tr("Multimedia");
         case ScanFolderCategory::Background: return "Backgrounds";
     }
     return "";
@@ -12284,7 +12340,7 @@ void SlintApp::RemoveScanFolder(ScanFolderCategory cat, int idx) {
 }
 
 void SlintApp::BrowseScanFolderAsync(ScanFolderCategory cat) {
-    std::string promptTitle = std::string("Seleccionar carpeta de ") + ScanFolderCategoryLabel(cat);
+    std::string promptTitle = std::string(Tr("Seleccionar carpeta de ")) + ScanFolderCategoryLabel(cat);
     SpawnTracked([this, alive_ = m_AppAliveFlag, cat, promptTitle]() {
         std::string selectedDir;
 #ifdef _WIN32
@@ -12455,14 +12511,14 @@ void SlintApp::RefreshLibraryHub() {
         c.accent = accent;
         m_HubCollectionsModel->push_back(c);
     };
-    pushCol(-1, "Recientes",        std::min<int>(30, static_cast<int>(all.size())), slint::Color::from_rgb_uint8(0x38, 0xbd, 0xf8));
-    pushCol(-2, "Favoritos",        favCount,                                        slint::Color::from_rgb_uint8(0xfb, 0xbf, 0x24));
-    pushCol(-3, "Todo",             static_cast<int>(all.size()),                    slint::Color::from_rgb_uint8(0xa1, 0xa1, 0xaa));
-    pushCol(0,  "Canciones",        static_cast<int>(songs.size()),                  slint::Color::from_rgb_uint8(0x38, 0xbd, 0xf8));
-    pushCol(1,  "Multimedia",       static_cast<int>(media.size()),                  slint::Color::from_rgb_uint8(0xec, 0x48, 0x99));
-    pushCol(3,  "Música",           static_cast<int>(m_MusicEntries.size()),         slint::Color::from_rgb_uint8(0x22, 0xc5, 0x5e));
-    pushCol(2,  "Documentos & Web", static_cast<int>(docs.size()),                   slint::Color::from_rgb_uint8(0xa7, 0x8b, 0xfa));
-    pushCol(4,  "Biblia",           bibleCount,                                      slint::Color::from_rgb_uint8(0xfb, 0xbf, 0x24));
+    pushCol(-1, Tr("Recientes"),        std::min<int>(30, static_cast<int>(all.size())), slint::Color::from_rgb_uint8(0x38, 0xbd, 0xf8));
+    pushCol(-2, Tr("Favoritos"),        favCount,                                        slint::Color::from_rgb_uint8(0xfb, 0xbf, 0x24));
+    pushCol(-3, Tr("Todo"),             static_cast<int>(all.size()),                    slint::Color::from_rgb_uint8(0xa1, 0xa1, 0xaa));
+    pushCol(0,  Tr("Canciones"),        static_cast<int>(songs.size()),                  slint::Color::from_rgb_uint8(0x38, 0xbd, 0xf8));
+    pushCol(1,  Tr("Multimedia"),       static_cast<int>(media.size()),                  slint::Color::from_rgb_uint8(0xec, 0x48, 0x99));
+    pushCol(3,  Tr("Música"),           static_cast<int>(m_MusicEntries.size()),         slint::Color::from_rgb_uint8(0x22, 0xc5, 0x5e));
+    pushCol(2,  Tr("Documentos & Web"), static_cast<int>(docs.size()),                   slint::Color::from_rgb_uint8(0xa7, 0x8b, 0xfa));
+    pushCol(4,  Tr("Biblia"),           bibleCount,                                      slint::Color::from_rgb_uint8(0xfb, 0xbf, 0x24));
 
     // ── Filter + search → ordered result set ──
     std::string needle = FoldKey(m_HubSearch);
@@ -12515,7 +12571,7 @@ void SlintApp::RefreshLibraryHub() {
         HubItem item;
         item.kind     = r.kind;
         item.title    = slint::SharedString(r.title);
-        item.subtitle = slint::SharedString(r.subtitle);
+        item.subtitle = slint::SharedString(Tr(std::string(r.subtitle).c_str()));
         item.meta     = slint::SharedString(r.meta);
         item.path     = slint::SharedString(r.path);
         item.badge    = slint::SharedString(r.badge);
@@ -12541,7 +12597,7 @@ void SlintApp::RefreshLibraryHub() {
 
     m_Main->set_hub_scanning(false);
     m_Main->set_hub_scan_status(slint::SharedString(
-        "Biblioteca sincronizada — " + std::to_string(static_cast<int>(all.size())) + " elementos"));
+        Tr("Biblioteca sincronizada — ") + std::to_string(static_cast<int>(all.size())) + " elementos"));
 }
 
 void SlintApp::HubApplyFilter(int filter) {
@@ -12707,7 +12763,7 @@ void SlintApp::NavigateWebAsync(const std::string& urlOrPath, bool alsoProject) 
     int outW = 1920, outH = 1080;
     GetOutputResolution(outW, outH);
 
-    m_Main->set_web_status("Iniciando Navegador y cargando página...");
+    m_Main->set_web_status(Tr("Iniciando Navegador y cargando página..."));
     if (alsoProject) {
         m_WebLiveActive = true;
         m_WebProjectFirstFrame = true;
@@ -12727,7 +12783,7 @@ void SlintApp::ProjectWebFrameToScreens(const slint::Image& frameImg, const std:
     if (!m_HasWebFrame) return;
     m_CurrentBgPath.clear();
     m_HasStaticImage = true;
-    const std::string label = title.empty() ? "Navegador Web" : title;
+    const std::string label = title.empty() ? Tr("Navegador Web") : title;
 
     for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
         if (!IsScreenTargeted(i)) continue;
@@ -12791,7 +12847,7 @@ void SlintApp::SaveWebBookmark(const std::string& rawUrl) {
     if (m_ActiveTab == 10 && m_DocSubtab == 1) {
         LoadTabData(10);
     }
-    m_Main->set_web_status(slint::SharedString("Marcador guardado: " + title));
+    m_Main->set_web_status(slint::SharedString(Tr("Marcador guardado: ") + title));
 }
 
 void SlintApp::RemoveWebBookmark(const std::string& urlOrPath) {
@@ -12833,14 +12889,14 @@ void SlintApp::OpenDocumentAsync(const std::string& path, bool autoProjectFirst)
             pg.preview = slint::Image::load_from_path(slint::SharedString(path));
         pg.has_preview = true;
         m_DocPagesModel->push_back(pg);
-        m_Main->set_doc_status("1 página lista. Haz clic para proyectar.");
+        m_Main->set_doc_status(Tr("1 página lista. Haz clic para proyectar."));
         if (autoProjectFirst) {
             ProjectDocPage(0);
         }
         return;
     }
 
-    m_Main->set_doc_status("Renderizando páginas PDF con pdftoppm...");
+    m_Main->set_doc_status(Tr("Renderizando páginas PDF con pdftoppm..."));
     SpawnTracked([this, alive_ = m_AppAliveFlag, path, autoProjectFirst, gen]() {
         // Clave = ruta + tamaño + fecha: si el PDF cambia (o se reemplaza), se re-renderiza.
         std::string key = ThumbKeyFor(path);
@@ -12904,10 +12960,10 @@ void SlintApp::OpenDocumentAsync(const std::string& path, bool autoProjectFirst)
                 m_DocPagesModel->push_back(pg);
             }
             if (m_DocPagePaths.empty()) {
-                m_Main->set_doc_status("No se pudo renderizar el PDF (instala poppler/pdftoppm).");
+                m_Main->set_doc_status(Tr("No se pudo renderizar el PDF (instala poppler/pdftoppm)."));
             } else {
                 m_Main->set_doc_status(slint::SharedString(
-                    std::to_string(m_DocPagePaths.size()) + " página(s) lista(s). Haz clic para proyectar."));
+                    std::to_string(m_DocPagePaths.size()) + Tr(" página(s) lista(s). Haz clic para proyectar.")));
                 if (autoProjectFirst) {
                     ProjectDocPage(0);
                 }
@@ -13061,7 +13117,7 @@ void SlintApp::HandleItemQueue(int kind, const std::string& path) {
         q.kind  = "CANCIÓN";
         q.title = title;
         const bool dup = QueueHasLibraryPath(path);
-        ShowToast((dup ? "Añadido otra vez a la cola (ya estaba): " : "Añadido a la cola: ") + title, dup ? 0 : 1, 1800);
+        ShowToast((dup ? Tr("Añadido otra vez a la cola (ya estaba): ") : Tr("Añadido a la cola: ")) + title, dup ? 0 : 1, 1800);
         m_ServiceQueue.Add(std::move(q));
         m_Main->set_queue_category(0);
         RefreshQueueModel();
@@ -13074,7 +13130,7 @@ void SlintApp::HandleItemQueue(int kind, const std::string& path) {
         e.kind    = isImg ? "Imagen" : (kind == 4 ? "Fondo" : "Video");
         e.isImage = isImg;
         const bool dup = FindQueueItemByPath(m_ServiceQueue, pcore::QueueCategory::Videos, path) != nullptr;
-        ShowToast((dup ? "Añadido otra vez a la cola de vídeos (ya estaba): " : "Añadido a la cola de vídeos: ") + e.title, dup ? 0 : 1, 1800);
+        ShowToast((dup ? Tr("Añadido otra vez a la cola de vídeos (ya estaba): ") : Tr("Añadido a la cola de vídeos: ")) + e.title, dup ? 0 : 1, 1800);
         m_ServiceQueue.Add(std::move(e));
         m_Main->set_queue_category(1);
         RefreshVideoQueueModel();
@@ -13093,7 +13149,7 @@ void SlintApp::HandleItemQueue(int kind, const std::string& path) {
         }
         if (path.rfind("bookmark://", 0) == 0 || HasExtension(fp, { ".html", ".htm" })) q.kind = "WEB";
         const bool dup = QueueHasLibraryPath(path);
-        ShowToast((dup ? "Añadido otra vez a la cola (ya estaba): " : "Añadido a la cola: ") + q.title, dup ? 0 : 1, 1800);
+        ShowToast((dup ? Tr("Añadido otra vez a la cola (ya estaba): ") : Tr("Añadido a la cola: ")) + q.title, dup ? 0 : 1, 1800);
         m_ServiceQueue.Add(std::move(q));
         m_Main->set_queue_category(0);
         RefreshQueueModel();
@@ -13103,7 +13159,7 @@ void SlintApp::HandleItemQueue(int kind, const std::string& path) {
         q.kind  = "MÚSICA";
         q.title = PathToUtf8(fp.stem());
         const bool dup = QueueHasLibraryPath(path);
-        ShowToast((dup ? "Añadido otra vez a la cola (ya estaba): " : "Añadido a la cola: ") + q.title, dup ? 0 : 1, 1800);
+        ShowToast((dup ? Tr("Añadido otra vez a la cola (ya estaba): ") : Tr("Añadido a la cola: ")) + q.title, dup ? 0 : 1, 1800);
         m_ServiceQueue.Add(std::move(q));
         m_Main->set_queue_category(0);
         RefreshQueueModel();
@@ -13114,7 +13170,7 @@ void SlintApp::HandleItemQueue(int kind, const std::string& path) {
         oq.path     = path;
         oq.isCustom = HasExtension(fp, { ".ptoverlay" });
         const bool dup = FindQueueItemByPath(m_ServiceQueue, pcore::QueueCategory::Overlays, path) != nullptr;
-        ShowToast((dup ? "Añadido otra vez a la cola de overlays (ya estaba): " : "Añadido a la cola de overlays: ") + oq.title, dup ? 0 : 1, 1800);
+        ShowToast((dup ? Tr("Añadido otra vez a la cola de overlays (ya estaba): ") : Tr("Añadido a la cola de overlays: ")) + oq.title, dup ? 0 : 1, 1800);
         m_ServiceQueue.Add(std::move(oq));
         m_Main->set_queue_category(2);
         RefreshOverlayQueueModel();
@@ -13164,7 +13220,7 @@ void SlintApp::HandleItemRename(int kind, const std::string& path, const std::st
             }
         }
         if (!done) {
-            ShowToast("No se pudo renombrar el marcador.", 3, 4000);
+            ShowToast(Tr("No se pudo renombrar el marcador."), 3, 4000);
             return;
         }
         QueueRepath(path, path, displayTitle);   // marcador: misma ruta, nuevo título
@@ -13177,7 +13233,7 @@ void SlintApp::HandleItemRename(int kind, const std::string& path, const std::st
     fs::path oldFs = Utf8ToFsPath(path);
     std::error_code ec;
     if (!fs::exists(oldFs, ec)) {
-        ShowToast("No se encontró el archivo para renombrar.", 3, 4000);
+        ShowToast(Tr("No se encontró el archivo para renombrar."), 3, 4000);
         return;
     }
 
@@ -13222,7 +13278,7 @@ void SlintApp::HandleItemRename(int kind, const std::string& path, const std::st
         fs::rename(oldFs, newFs, ec);
         if (ec) {
             AppendDebugLog("Error al renombrar archivo: " + ec.message());
-            ShowToast("No se pudo renombrar: " + ec.message(), 3, 5000);
+            ShowToast(Tr("No se pudo renombrar: ") + ec.message(), 3, 5000);
             // Reanudar lo que se detuvo para liberar el archivo.
             if (wasPlayingVideo) { m_Player.Play(path, wasVideoLoop, wasVideoMuted); ApplyShaders(); }
             if (wasPlayingMusic) m_MusicPlayer.Play(path, m_Main->get_music_loop(), false);
@@ -13361,7 +13417,7 @@ void SlintApp::HandleItemDelete(int kind, const std::string& path) {
         m_DocPagesModel->clear();
         m_ActiveDocPageIdx = -1;
         m_Main->set_active_doc_page_idx(-1);
-        m_Main->set_doc_title("Documentos — Selecciona un PDF o imagen");
+        m_Main->set_doc_title(Tr("Documentos — Selecciona un PDF o imagen"));
         m_Main->set_doc_status("");
     }
 
@@ -13374,7 +13430,7 @@ void SlintApp::HandleItemDelete(int kind, const std::string& path) {
         if (ec) {
             AppendDebugLog("Error al eliminar " + PathToUtf8(targetFs.filename()) + ": " + ec.message());
             // El archivo sigue ahí: no se quita de colas ni playlists.
-            ShowToast("No se pudo eliminar " + PathToUtf8(targetFs.filename()) + ": " + ec.message(), 3, 5000);
+            ShowToast(Tr("No se pudo eliminar ") + PathToUtf8(targetFs.filename()) + ": " + ec.message(), 3, 5000);
             return;
         }
     }
@@ -13666,12 +13722,12 @@ void SlintApp::RefreshDebugInfo() {
     peakStr << std::fixed << std::setprecision(1) << m_PerfPeakRamMb << " MB";
 
     if (m_HasVideoBg && m_Player.IsPlaying()) {
-        vidSubStr << "UI " << static_cast<int>(std::round(m_PerfFps)) << " • Límite " << m_TargetFps;
+        vidSubStr << "UI " << static_cast<int>(std::round(m_PerfFps)) << Tr(" • Límite ") << m_TargetFps;
         if (srcFps > 0.1) {
             vidSubStr << " • Clip " << static_cast<int>(std::round(srcFps)) << "fps";
         }
     } else {
-        vidSubStr << "UI • Límite " << m_TargetFps;
+        vidSubStr << Tr("UI • Límite ") << m_TargetFps;
     }
 
     m_Main->set_debug_fps_text(slint::SharedString(fpsStr.str()));
@@ -13697,24 +13753,24 @@ void SlintApp::RefreshDebugInfo() {
         "Linux x86_64";
 #endif
     std::ostringstream st;
-    st << "Versión: v" << PROYECTHOR_VERSION_STRING << " (" << platTag << " • Slint 1.19 + Async libmpv)  |  "
+    st << Tr("Versión: v") << PROYECTHOR_VERSION_STRING << " (" << platTag << " • Slint 1.19 + Async libmpv)  |  "
        << "FPS: " << fpsStr.str() << " (" << vidSubStr.str() << ")  |  CPU: " << cpuStr.str()
        << "  |  RAM: " << ramStr.str() << " (Pico " << peakStr.str() << ")\n"
-       << "GPU: " << m_DetectedGpuName << "  |  HWDec Activo: " << activeHw
+       << "GPU: " << m_DetectedGpuName << Tr("  |  HWDec Activo: ") << activeHw
        << "  |  NVENC: " << (m_NvencEnabled ? (m_NvencAvailable ? "ON" : "Fallback") : "OFF") << "\n"
-       << "Reescalado: " << kUpNames[std::clamp(m_UpscalerMode, 0, 4)]
+       << Tr("Reescalado: ") << kUpNames[std::clamp(m_UpscalerMode, 0, 4)]
        << " (" << static_cast<int>(std::round(m_UpscalerSharpness * 100.0f)) << "%)"
-       << "  |  Escalado: " << kScaleNames[std::clamp(m_BgScaleMode, 0, 2)]
+       << Tr("  |  Escalado: ") << kScaleNames[std::clamp(m_BgScaleMode, 0, 2)]
        << "  |  24→60 FPS: " << (m_SmoothMotion60 ? "ON" : "OFF") << "\n"
-       << "Público: " << (m_ProjectorVisible ? "ACTIVO" : "OFF") << "  |  "
-       << "Freeze: " << (AudienceFrozen() ? "CONGELADO" : "NO")
+       << Tr("Público: ") << (m_ProjectorVisible ? Tr("ACTIVO") : "OFF") << "  |  "
+       << "Freeze: " << (AudienceFrozen() ? Tr("CONGELADO") : "NO")
        << "  |  Modo Ultra-Ligero: " << (m_Main->get_performance_mode() ? "ON" : "OFF") << "\n"
        << "Video LAN (8080): " << (IsLanRunning() ? m_LanServer->GetBaseURL() : "OFF")
        << "  |  Chat LAN (8082): " << (m_ChatServer.IsRunning() ? "ON" : "OFF")
        << "  |  Celular (8090): " << (m_MobileServer.IsRunning() ? "ON" : "OFF") << "\n"
        << "Reproductor Video: " << (m_Player.IsPlaying() ? "PLAYING" : "IDLE")
-       << "  |  Reproductor Música: " << (m_MusicPlayer.IsPlaying() ? "PLAYING" : "IDLE")
-       << "  |  Miniaturas en RAM: " << m_ThumbCache.size();
+       << Tr("  |  Reproductor Música: ") << (m_MusicPlayer.IsPlaying() ? "PLAYING" : "IDLE")
+       << Tr("  |  Miniaturas en RAM: ") << m_ThumbCache.size();
     m_Main->set_debug_stats(slint::SharedString(st.str()));
 
     std::ostringstream p;
@@ -13729,19 +13785,19 @@ void SlintApp::CheckFirewallStatusAsync() {
         bool warn = false;
         std::string msg;
 #ifdef _WIN32
-        msg = "Windows: Si otros dispositivos en Wi-Fi no pueden abrir la URL LAN, pulsa 'Abrir Puertos' para crear la regla en Windows Defender Firewall.";
+        msg = Tr("Windows: Si otros dispositivos en Wi-Fi no pueden abrir la URL LAN, pulsa 'Abrir Puertos' para crear la regla en Windows Defender Firewall.");
         warn = false;
 #elif defined(__APPLE__)
-        msg = "macOS: Si activaste el Firewall de macOS, permite conexiones entrantes para ProyecThor en Configuración del Sistema → Red → Firewall.";
+        msg = Tr("macOS: Si activaste el Firewall de macOS, permite conexiones entrantes para ProyecThor en Configuración del Sistema → Red → Firewall.");
         warn = false;
 #else
         std::string ufwState = RunCommandCapture("systemctl is-active ufw 2>/dev/null");
         while (!ufwState.empty() && (ufwState.back() == '\n' || ufwState.back() == '\r')) ufwState.pop_back();
         if (ufwState == "active") {
             warn = true;
-            msg = "ATENCIÓN: El firewall UFW está ACTIVO en este Linux y por defecto bloquea el acceso desde otros dispositivos Wi-Fi/Smart TV a los puertos 8080, 8082 y 8090. Pulsa 'Abrir Puertos' para permitirlos.";
+            msg = Tr("ATENCIÓN: El firewall UFW está ACTIVO en este Linux y por defecto bloquea el acceso desde otros dispositivos Wi-Fi/Smart TV a los puertos 8080, 8082 y 8090. Pulsa 'Abrir Puertos' para permitirlos.");
         } else {
-            msg = "Firewall UFW inactivo — los puertos 8080, 8082 y 8090 están accesibles en tu red local Wi-Fi.";
+            msg = Tr("Firewall UFW inactivo — los puertos 8080, 8082 y 8090 están accesibles en tu red local Wi-Fi.");
         }
 #endif
         slint::invoke_from_event_loop([this, alive_, warn, msg]() {
@@ -13753,7 +13809,7 @@ void SlintApp::CheckFirewallStatusAsync() {
 }
 
 void SlintApp::OpenFirewallPortsAsync() {
-    m_Main->set_lan_firewall_status("Solicitando permiso para abrir puertos 8080, 8082, 8090 (TCP) y 47990 (UDP)...");
+    m_Main->set_lan_firewall_status(Tr("Solicitando permiso para abrir puertos 8080, 8082, 8090 (TCP) y 47990 (UDP)..."));
     SpawnTracked([this, alive_ = m_AppAliveFlag]() {
 #ifdef _WIN32
         std::system("netsh advfirewall firewall add rule name=\"ProyecThor LAN\" dir=in action=allow protocol=TCP localport=8080,8082,8090");
@@ -13768,10 +13824,10 @@ void SlintApp::OpenFirewallPortsAsync() {
             if (!alive_->load(std::memory_order_acquire)) return;
             if (rc == 0) {
                 m_Main->set_lan_firewall_warning(false);
-                m_Main->set_lan_firewall_status("¡Puertos 8080, 8082, 8090 (TCP) y 47990 (UDP) abiertos correctamente! Ya puedes acceder desde otros dispositivos en Wi-Fi.");
+                m_Main->set_lan_firewall_status(Tr("¡Puertos 8080, 8082, 8090 (TCP) y 47990 (UDP) abiertos correctamente! Ya puedes acceder desde otros dispositivos en Wi-Fi."));
                 AppendDebugLog("Puertos de firewall abiertos (8080, 8082, 8090, 47990).");
             } else {
-                m_Main->set_lan_firewall_status("No se pudieron abrir los puertos automáticamente. Ejecuta en tu terminal: sudo ufw allow 8080,8082,8090/tcp && sudo ufw allow 47990/udp");
+                m_Main->set_lan_firewall_status(Tr("No se pudieron abrir los puertos automáticamente. Ejecuta en tu terminal: sudo ufw allow 8080,8082,8090/tcp && sudo ufw allow 47990/udp"));
             }
         });
     });
@@ -13789,9 +13845,9 @@ void SlintApp::InitMultiScreens() {
     m_StyleTargetMode    = 0;
     m_Main->set_output_target_mode(0);
     m_Main->set_inspected_screen_idx(0);
-    m_Main->set_inspected_screen_name("Público");
+    m_Main->set_inspected_screen_name(Tr("Público"));
     m_Main->set_style_target_mode(0);
-    m_Main->set_style_target_label("Todas las pantallas");
+    m_Main->set_style_target_label(Tr("Todas las pantallas"));
 }
 
 // ── Monitores físicos: detección + selección de pantallas de salida ──────────
@@ -13805,13 +13861,13 @@ void SlintApp::RefreshMonitorList() {
 
     for (size_t i = 0; i < m_Monitors.size(); ++i) {
         const auto& m = m_Monitors[i];
-        std::string shortLbl = "Pantalla " + std::to_string(i + 1);
+        std::string shortLbl = Tr("Pantalla ") + std::to_string(i + 1);
         std::string resStr   = (m.width > 0 && m.height > 0)
             ? (std::to_string(m.width) + "×" + std::to_string(m.height))
             : "";
         std::string detail   = FormatMonitorDetail(m);
         std::string fullLbl  = shortLbl + (resStr.empty() ? "" : (" — " + resStr));
-        if (m.isPrimary) fullLbl += " (Principal)";
+        if (m.isPrimary) fullLbl += Tr(" (Principal)");
         labels.emplace_back(fullLbl);
 
         MonitorDisplayItem item;
@@ -14287,7 +14343,7 @@ void SlintApp::SyncLanStyleProperties() {
     if (m_Screens.size() <= 1) return;
     const auto& lan = m_Screens[1];
     const auto& lanSt = StyleOf(lan);
-    std::string stName = lanSt.name.empty() ? "Predeterminado" : lanSt.name;
+    std::string stName = lanSt.name.empty() ? Tr("Predeterminado") : lanSt.name;
     std::string summary = stName + " · " + std::to_string(static_cast<int>(lanSt.textSize)) + "px";
     m_Main->set_lan_own_style(ScreenLogic(lan).ownStyle);
     m_Main->set_lan_assigned_style_idx(AssignedStyleIdx(1));
@@ -14299,7 +14355,7 @@ bool SlintApp::OutputLockBlocks() {
     if (!m_Main->get_output_locked()) return false;
     const std::string key = m_Shortcuts.DisplayFor("live.lock");
     m_Main->set_output_lock_hint(slint::SharedString(
-        "Salida bloqueada" + (key.empty() ? std::string() : " — " + key + " para desbloquear")));
+        Tr("Salida bloqueada") + (key.empty() ? std::string() : " — " + key + Tr(" para desbloquear"))));
     ++m_LockHintGen;
     const int gen = m_LockHintGen;
     slint::Timer::single_shot(std::chrono::milliseconds(2200), [this, gen]() {
@@ -14352,16 +14408,16 @@ void SlintApp::SyncInspectedScreenToPreview() {
     const auto& st = StyleOf(sc);
     static const int kFontWeights[] = { 400, 700, 900 };
 
-    std::string shortName = (idx == 0) ? "Público"
+    std::string shortName = (idx == 0) ? std::string(Tr("Público"))
                           : (idx == 1) ? "LAN"
                           : (idx == 2) ? "Stage"
-                          : ScreenLogic(sc).name;
+                          : Tr(ScreenLogic(sc).name.c_str());
     m_Main->set_inspected_screen_name(slint::SharedString(shortName));
     m_Main->set_live_is_bible(sc.isBible);
     m_Main->set_live_text(slint::SharedString(sc.displayText));
     m_Main->set_live_ref(slint::SharedString(sc.displayRef));
 
-    std::string styleLabel = st.name.empty() ? "Predeterminado" : st.name;
+    std::string styleLabel = st.name.empty() ? Tr("Predeterminado") : st.name;
     m_Main->set_preview_style_name(slint::SharedString(styleLabel));
     m_Main->set_preview_own_style(sc.id > 0 && ScreenLogic(sc).ownStyle);
     m_Main->set_preview_text_size(st.textSize);
@@ -14397,7 +14453,7 @@ void SlintApp::SyncInspectedScreenToPreview() {
     m_Main->set_preview_index_glow(st.indexGlow);
     m_Main->set_preview_index_box_bg(st.indexBoxBg);
 
-    m_Main->set_live_bg_name(slint::SharedString(sc.bgName));
+    m_Main->set_live_bg_name(slint::SharedString(Tr(sc.bgName.c_str())));
     m_Main->set_live_bg_solid_color(sc.bgSolidColor);
     m_Main->set_bg_is_static_image(sc.bgIsStatic);
     m_Main->set_preview_has_video_bg(sc.bgIsVideo);
@@ -14406,7 +14462,7 @@ void SlintApp::SyncInspectedScreenToPreview() {
         m_Main->set_live_preview_image(sc.bgImage);
     }
 
-    m_Main->set_live_overlay_name(slint::SharedString(sc.overlayName));
+    m_Main->set_live_overlay_name(slint::SharedString(Tr(sc.overlayName.c_str())));
     m_Main->set_has_live_overlay_image(sc.hasOverlayImage);
     if (sc.hasOverlayImage) {
         m_Main->set_live_overlay_image(sc.overlayImage);
@@ -14571,7 +14627,7 @@ void SlintApp::RefreshActiveLayersModel() {
         if (!clk.empty()) lbl += ": " + clk;
         else if (!sc.customOverlay.titleText.empty()) lbl += " — " + sc.customOverlay.titleText;
         item.title    = slint::SharedString(lbl);
-        item.subtitle = slint::SharedString("Overlay Personalizado • " + ScreenLogic(sc).name);
+        item.subtitle = slint::SharedString(std::string(Tr("Overlay Personalizado • ")) + Tr(ScreenLogic(sc).name.c_str()));
         item.accent   = slint::Color::from_rgb_uint8(56, 189, 248);
         item.has_thumbnail = false;
         m_ActiveLayersModel->push_back(item);
@@ -14581,9 +14637,9 @@ void SlintApp::RefreshActiveLayersModel() {
     if (!sc.alertText.empty()) {
         ActiveLayerItem item;
         item.id       = "alert";
-        item.kind     = "AVISO";
+        item.kind     = Tr("AVISO");
         item.title    = slint::SharedString(singleLine(sc.alertText));
-        item.subtitle = slint::SharedString("Letrero en Pantalla • " + ScreenLogic(sc).name);
+        item.subtitle = slint::SharedString(std::string(Tr("Letrero en Pantalla • ")) + Tr(ScreenLogic(sc).name.c_str()));
         item.accent   = slint::Color::from_rgb_uint8(244, 63, 94);
         item.has_thumbnail = false;
         m_ActiveLayersModel->push_back(item);
@@ -14593,10 +14649,10 @@ void SlintApp::RefreshActiveLayersModel() {
     if (sc.hasOverlayImage) {
         ActiveLayerItem item;
         item.id       = "overlay";
-        item.kind     = "OVERLAY";
-        item.title    = slint::SharedString(sc.overlayName);
-        item.subtitle = slint::SharedString(std::string("Gráfico PNG Transparente • ") +
-                            (sc.overlayAboveText ? "encima de letras • " : "debajo de letras • ") + ScreenLogic(sc).name);
+        item.kind     = Tr("OVERLAY");
+        item.title    = slint::SharedString(Tr(sc.overlayName.c_str()));
+        item.subtitle = slint::SharedString(std::string(Tr("Gráfico PNG Transparente • ")) +
+                            (sc.overlayAboveText ? Tr("encima de letras • ") : Tr("debajo de letras • ")) + Tr(ScreenLogic(sc).name.c_str()));
         item.accent   = slint::Color::from_rgb_uint8(45, 212, 191);
         item.has_thumbnail = true;
         item.thumbnail     = sc.hasOverlayThumb ? sc.overlayThumb : sc.overlayImage;
@@ -14610,9 +14666,9 @@ void SlintApp::RefreshActiveLayersModel() {
     if (!sc.displayText.empty()) {
         ActiveLayerItem item;
         item.id       = "text";
-        item.kind     = slint::SharedString(sc.isBible ? "BIBLIA" : "LETRAS");
+        item.kind     = slint::SharedString(Tr(sc.isBible ? "BIBLIA" : "LETRAS"));
         item.title    = slint::SharedString(singleLine(sc.displayText));
-        item.subtitle = slint::SharedString(sc.displayRef.empty() ? ("Texto proyectado • " + ScreenLogic(sc).name) : (sc.displayRef + " • " + ScreenLogic(sc).name));
+        item.subtitle = slint::SharedString(sc.displayRef.empty() ? (std::string(Tr("Texto proyectado • ")) + Tr(ScreenLogic(sc).name.c_str())) : (sc.displayRef + " • " + Tr(ScreenLogic(sc).name.c_str())));
         item.accent   = slint::Color::from_rgb_uint8(34, 197, 94);
         item.has_thumbnail = false;
         // Si hay overlay PNG, el texto puede subir (por encima del PNG) o bajar (por debajo)
@@ -14625,9 +14681,9 @@ void SlintApp::RefreshActiveLayersModel() {
     if (sc.bgIsVideo || sc.bgIsStatic || sc.bgName != "Sin fondo") {
         ActiveLayerItem item;
         item.id       = "bg";
-        item.kind     = slint::SharedString(sc.bgIsVideo ? "VIDEO" : (sc.bgIsStatic ? "IMAGEN" : "COLOR"));
-        item.title    = slint::SharedString(sc.bgName);
-        item.subtitle = slint::SharedString((sc.bgIsVideo ? "Fondo Video en Vivo • " : "Fondo Activo • ") + ScreenLogic(sc).name);
+        item.kind     = slint::SharedString(Tr(sc.bgIsVideo ? "VIDEO" : (sc.bgIsStatic ? "IMAGEN" : "COLOR")));
+        item.title    = slint::SharedString(Tr(sc.bgName.c_str()));
+        item.subtitle = slint::SharedString(std::string(sc.bgIsVideo ? Tr("Fondo Video en Vivo • ") : Tr("Fondo Activo • ")) + Tr(ScreenLogic(sc).name.c_str()));
         item.accent   = slint::Color::from_rgb_uint8(245, 158, 11);
         item.has_thumbnail = sc.hasBgThumb || sc.hasBgImage;
         if (sc.hasBgThumb)      item.thumbnail = sc.bgThumb;
@@ -14641,7 +14697,7 @@ void SlintApp::RefreshActiveLayersModel() {
         item.id       = "music";
         item.kind     = "MÚSICA";
         item.title    = m_Main->get_music_now_playing();
-        item.subtitle = "Reproductor de Audio Independiente";
+        item.subtitle = Tr("Reproductor de Audio Independiente");
         item.accent   = slint::Color::from_rgb_uint8(236, 72, 153);
         item.has_thumbnail = m_Main->get_has_music_now_cover();
         if (item.has_thumbnail) item.thumbnail = m_Main->get_music_now_cover();
@@ -14660,7 +14716,7 @@ void SlintApp::RefreshScreenMatrixModel() {
         std::string clk = FormatOverlayClockText(cov);
         ScreenMatrixItem item;
         item.id             = i;
-        item.name           = slint::SharedString(ScreenLogic(sc).name);
+        item.name           = slint::SharedString(Tr(ScreenLogic(sc).name.c_str()));
         item.role_badge     = slint::SharedString(ScreenLogic(sc).roleBadge);
         item.is_live        = (i == 0) ? m_ProjectorVisible
                             : (i == 1) ? IsLanRunning()
@@ -14672,10 +14728,10 @@ void SlintApp::RefreshScreenMatrixModel() {
         item.bg_color       = sc.bgSolidColor;
         item.has_bg_image   = sc.hasBgImage;
         if (sc.hasBgImage) item.bg_image = sc.bgImage;
-        item.bg_name        = slint::SharedString(sc.bgName);
+        item.bg_name        = slint::SharedString(Tr(sc.bgName.c_str()));
         item.has_overlay_image = sc.hasOverlayImage;
         if (sc.hasOverlayImage) item.overlay_image = sc.overlayImage;
-        item.overlay_name   = slint::SharedString(sc.overlayName);
+        item.overlay_name   = slint::SharedString(Tr(sc.overlayName.c_str()));
         item.live_text      = slint::SharedString(sc.displayText);
         item.live_ref       = slint::SharedString(sc.displayRef);
         item.live_is_bible  = sc.isBible;
@@ -14698,7 +14754,7 @@ void SlintApp::RefreshScreenMatrixModel() {
         item.ov_pos_x       = cov.posX;
         item.ov_pos_y       = cov.posY;
 
-        std::string stName = st.name.empty() ? "Predeterminado" : st.name;
+        std::string stName = st.name.empty() ? Tr("Predeterminado") : st.name;
         item.style_name         = slint::SharedString(stName);
         item.use_own_style      = ScreenLogic(sc).ownStyle;
         item.assigned_style_idx = AssignedStyleIdx(i);
@@ -14768,10 +14824,10 @@ void SlintApp::RefreshPanelScreens() {
         p.id   = i;
         p.dest = -2;   // Público, LAN y Stage tienen un único destino
         p.on   = isOn(i);
-        p.name = i == 0 ? slint::SharedString("Público")
+        p.name = i == 0 ? slint::SharedString(Tr("Público"))
                : i == 1 ? slint::SharedString("LAN")
                : i == 2 ? slint::SharedString("Stage")
-                        : slint::SharedString(ScreenLogic(m_Screens[i]).name);
+                        : slint::SharedString(Tr(ScreenLogic(m_Screens[i]).name.c_str()));
         if (p.on || InspectedScreenIdx() == i || OutputTargetMode() == i + 1) shown.push_back(p);
         if (p.on) continue;
         if (i == 1 || (i == 2 && m_ToolbarConfig.show_stage)) off.push_back(p);
@@ -14834,14 +14890,14 @@ void SlintApp::OpenRoomOutput(int screenIdx, int dest) {
         m_RoomDest[id] = -1;
         SyncLanFromScreenState();
         const std::string url = m_LanServer->GetBaseURL() + "/sala/" + std::to_string(id);
-        ShowToast("Sala en red: " + url);
+        ShowToast(Tr("Sala en red: ") + url);
         AppendDebugLog("Sala en red: " + url);
     } else {
         if (dest >= static_cast<int>(m_Monitors.size())) return;
         m_RoomDest[id] = dest;
         RoomWindow room{ ProjectorWindow::create(), std::make_shared<slint::VectorModel<OverlayElementItem>>() };
         room.win->global<OutputFont>().set_family(slint::SharedString(m_DefaultSansFont));
-        room.win->set_window_title(slint::SharedString("ProyecThor — Sala " + std::to_string(id)));
+        room.win->set_window_title(slint::SharedString(Tr("ProyecThor — Sala ") + std::to_string(id)));
         room.win->window().on_close_requested([this, id]() {
             // Se cierra en el siguiente ciclo: no se puede destruir la ventana desde su propio aviso.
             slint::Timer::single_shot(std::chrono::milliseconds(0), [this, id]() {
@@ -14921,7 +14977,7 @@ void SlintApp::RemoveLayerOnScreen(int screenIdx, const std::string& layerId) {
         m_Main->set_music_paused(false);
         m_Main->set_music_position(0.0f);
         m_Main->set_music_time_label("00:00 / 00:00");
-        m_Main->set_music_now_playing("Sin pista en reproducción");
+        m_Main->set_music_now_playing(Tr("Sin pista en reproducción"));
         m_Main->set_has_music_now_cover(false);
         RefreshMusicModel();
         RefreshActiveLayersModel();
@@ -15329,7 +15385,7 @@ void SlintApp::OvCanvasAddImage() {
         sel = RunCommandCapture(
             "osascript -e 'POSIX path of (choose file with prompt \"Elegir imagen PNG\")' 2>/dev/null");
 #elif !defined(_WIN32)
-        sel = RunNativeDialog(false, false, "Elegir imagen (PNG / JPG / WebP)",
+        sel = RunNativeDialog(false, false, Tr("Elegir imagen (PNG / JPG / WebP)"),
                               {{"Imagenes", "*.png *.webp *.jpg *.jpeg"}});
 #endif
         while (!sel.empty() && (sel.back() == '\n' || sel.back() == '\r')) sel.pop_back();
@@ -15749,7 +15805,7 @@ const char* GetCanonicalBookName(int bookNum) {
         "Proverbios","Eclesiastés","Cantares","Isaías","Jeremías","Lamentaciones",
         "Ezequiel","Daniel","Oseas","Joel","Amós","Abdías","Jonás","Miqueas",
         "Nahúm","Habacuc","Sofonías","Hageo","Zacarías","Malaquías",
-        "Mateo","Marcos","Lucas","Juan","Hechos","Romanos","1 Corintios",
+        "Mateo","Marcos","Lucas","Juan",Tr("Hechos"),"Romanos","1 Corintios",
         "2 Corintios","Gálatas","Efesios","Filipenses","Colosenses","1 Tesalonicenses",
         "2 Tesalonicenses","1 Timoteo","2 Timoteo","Tito","Filemón","Hebreos",
         "Santiago","1 Pedro","2 Pedro","1 Juan","2 Juan","3 Juan","Judas","Apocalipsis"

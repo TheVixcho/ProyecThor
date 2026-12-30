@@ -29,6 +29,20 @@ export component AutoSongsOptions inherits VerticalLayout {
     callback source-changed();
     callback options-changed();
     callback show-choices();
+    callback go-songs();
+    in property <bool> recognize-available;   // SongRec instalado
+    in property <bool> detect-available;      // SongRec o whisper.cpp
+    in property <int> voice-state;            // 0 lista, 1 falta bajar, 2 bajando, 3 sin captura, 4 falló
+    in property <int> voice-progress;         // % de la descarga
+    callback download-voice();
+    in-out property <bool> recognize;
+    in-out property <bool> detect-auto;
+    callback recognize-changed();
+    in-out property <bool> local-only;   // Texto: solo mi biblioteca
+    in property <bool> can-tempo;        // hay una canción mía elegida
+    callback local-only-changed();
+    callback search-tempo();
+    in-out property <int> language;   // 0 cualquiera, 1 español, 2 inglés
 
     pure function secs(t: int) -> string {
         return (t < 0 ? "−" : "") + floor(abs(t) / 10) + "," + mod(abs(t), 10) + " s";
@@ -39,6 +53,10 @@ export component AutoSongsOptions inherits VerticalLayout {
 
     Text { text: @tr("CancionesAuto"); color: Theme.text-primary; font-size: 15px; font-weight: 800; }
     Text { text: @tr("Experimental"); color: Theme.accent-strong; font-size: 11px; font-weight: 700; }
+    GlassButton {
+        label: @tr("Ir a Canciones");
+        clicked => { root.go-songs(); }
+    }
     GlassButton {
         label: root.running ? @tr("Detener") : @tr("Iniciar");
         primary: !root.running;
@@ -62,18 +80,80 @@ export component AutoSongsOptions inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 4px;
                 alignment: start;
-                FilterChip { label: @tr("Reproductor"); selected: !root.use-mic && !root.use-text; clicked => { root.use-mic = false; root.use-text = false; root.source-changed(); } }
-                FilterChip { label: @tr("Micrófono"); selected: root.use-mic; clicked => { root.use-mic = true; root.use-text = false; root.source-changed(); } }
+                FilterChip { label: @tr("Reproductor"); selected: !root.use-mic && !root.use-text && !root.detect-auto; clicked => { root.detect-auto = false; root.use-mic = false; root.use-text = false; root.source-changed(); } }
+                FilterChip { label: @tr("Micrófono"); selected: root.use-mic; clicked => { root.detect-auto = false; root.use-mic = true; root.use-text = false; root.source-changed(); } }
             }
             HorizontalLayout {
                 alignment: start;
-                FilterChip { label: @tr("Texto"); selected: root.use-text; clicked => { root.use-mic = false; root.use-text = true; root.source-changed(); } }
+                FilterChip { label: @tr("Texto"); selected: root.use-text; clicked => { root.detect-auto = false; root.use-mic = false; root.use-text = true; root.source-changed(); } }
+            }
+            // Reproductor, pero reconociendo la canción por el sonido (no por el título).
+            if root.detect-available : HorizontalLayout {
+                alignment: start;
+                FilterChip {
+                    label: "DetectionAuto";
+                    selected: root.detect-auto;
+                    clicked => { root.detect-auto = true; root.use-mic = false; root.use-text = false; root.source-changed(); }
+                }
+            }
+            if root.detect-auto : Text {
+                text: @tr("Experimental. Escucha lo que suena en el equipo y reconoce la canción con Shazam (SongRec), aunque el título no coincida.");
+                color: Theme.text-muted;
+                font-size: 10px;
+                wrap: word-wrap;
+            }
+            // Seguir lo que se canta (también en vivo): opcional, se descarga aparte.
+            if root.detect-auto && !root.use-mic && !root.use-text : Text {
+                text: root.voice-state == 0 ? @tr("Sigue lo que se canta y lo busca en tus canciones. Todo en este equipo.")
+                    : root.voice-state == 2 ? @tr("Descargando el reconocimiento de voz… {}%", root.voice-progress)
+                    : root.voice-state == 3 ? @tr("No puedo escuchar el equipo: falta parec (pulseaudio-utils).")
+                    : root.voice-state == 4 ? @tr("No se pudo descargar. Revisa la conexión.")
+                    : @tr("Para reconocer bandas en vivo hay que descargar el reconocimiento de voz (70 MB, opcional).");
+                color: Theme.text-muted;
+                font-size: 10px;
+                wrap: word-wrap;
+            }
+            if root.detect-auto && !root.use-mic && !root.use-text && (root.voice-state == 1 || root.voice-state == 4) : GlassButton {
+                label: @tr("Descargar reconocimiento de voz");
+                clicked => { root.download-voice(); }
+            }
+            // Experimental: reconocer la canción con el micrófono.
+            if root.use-mic && root.recognize-available : HorizontalLayout {
+                alignment: start;
+                FilterChip {
+                    label: @tr("Reconocer con Shazam");
+                    selected: root.recognize;
+                    clicked => { root.recognize = !root.recognize; root.recognize-changed(); }
+                }
+            }
+            if root.use-mic && root.recognize-available : Text {
+                text: @tr("Experimental. Envía una huella de lo que oye el micrófono a Shazam, mediante SongRec (no oficial). Solo reconoce la grabación original.");
+                color: Theme.text-muted;
+                font-size: 10px;
+                wrap: word-wrap;
             }
             // Texto: el usuario dice qué canción es.
             if root.use-text : LineEdit {
                 placeholder-text: @tr("Nombre de la canción");
                 text <=> root.query;
                 accepted => { root.search(); }
+            }
+            if root.use-text : HorizontalLayout {
+                alignment: start;
+                FilterChip {
+                    label: @tr("Solo mis canciones");
+                    selected: root.local-only;
+                    clicked => { root.local-only = !root.local-only; root.local-only-changed(); }
+                }
+            }
+            if root.use-text && root.local-only && root.can-tempo : GlassButton {
+                label: @tr("Buscar tempo");
+                clicked => { root.search-tempo(); }
+            }
+            if root.use-text : GlassButton {
+                label: @tr("Empezar canción");
+                primary: true;
+                clicked => { root.restart-clock(); }
             }
             if root.use-text : GlassButton {
                 label: root.paused ? @tr("Reanudar") : @tr("Pausar");
@@ -84,7 +164,6 @@ export component AutoSongsOptions inherits VerticalLayout {
                 spacing: 4px;
                 alignment: start;
                 FilterChip { label: @tr("Buscar letra"); clicked => { root.search(); } }
-                FilterChip { label: @tr("Desde el inicio"); clicked => { root.restart-clock(); } }
             }
 
             OptionTitle { text: @tr("ELEGIR LA LETRA"); }
@@ -93,6 +172,18 @@ export component AutoSongsOptions inherits VerticalLayout {
                 alignment: start;
                 FilterChip { label: @tr("Automática"); selected: !root.choose; clicked => { root.choose = false; root.options-changed(); } }
                 FilterChip { label: @tr("Elijo yo"); selected: root.choose; clicked => { root.choose = true; root.options-changed(); } }
+            }
+
+            OptionTitle { text: @tr("IDIOMA DE LA LETRA"); }
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: start;
+                FilterChip { label: @tr("Cualquiera"); selected: root.language == 0; clicked => { root.language = 0; root.options-changed(); } }
+                FilterChip { label: "Español"; selected: root.language == 1; clicked => { root.language = 1; root.options-changed(); } }
+            }
+            HorizontalLayout {
+                alignment: start;
+                FilterChip { label: "English"; selected: root.language == 2; clicked => { root.language = 2; root.options-changed(); } }
             }
 
             OptionTitle { text: @tr("DELAY"); }
@@ -151,6 +242,11 @@ export component AutoSongsView inherits VerticalLayout {
     in property <[string]> lines;
     in property <int> current;
     in property <[string]> choices;
+    in property <string> next-info;    // contador hasta la siguiente estrofa
+    in property <string> next-text;
+    in property <bool> not-found;      // ninguna búsqueda dio con la letra
+    in-out property <string> manual-query;
+    callback manual-search();
     callback pick(int);
     callback jump(int);
 
@@ -158,6 +254,37 @@ export component AutoSongsView inherits VerticalLayout {
 
     Text { text: root.song-title; color: Theme.text-primary; font-size: 16px; font-weight: 800; overflow: elide; }
     Text { visible: self.text != ""; text: root.status; color: Theme.live-green; font-size: 12px; wrap: word-wrap; }
+
+    if root.next-info != "" && root.choices.length == 0 : Rectangle {
+        border-radius: 10px;
+        background: Theme.bg-surface-1;
+        border-width: 1px;
+        border-color: Theme.border-accent;
+        VerticalLayout {
+            padding: 10px;
+            spacing: 2px;
+            Text { text: root.next-info; color: Theme.accent-strong; font-size: 17px; font-weight: 800; }
+            if root.next-text != "" : Text { text: root.next-text; color: Theme.text-muted; font-size: 12px; overflow: elide; max-height: 34px; wrap: word-wrap; }
+        }
+    }
+
+    if root.not-found : Rectangle {
+        border-radius: 10px;
+        background: Theme.bg-surface-1;
+        border-width: 1px;
+        border-color: Theme.border-accent;
+        VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+            Text { text: @tr("No la encontré. Escribe el nombre y la busco en internet."); color: Theme.text-primary; font-size: 12px; font-weight: 700; wrap: word-wrap; }
+            LineEdit {
+                placeholder-text: @tr("Nombre de la canción");
+                text <=> root.manual-query;
+                accepted => { root.manual-search(); }
+            }
+            GlassButton { label: @tr("Buscar en internet"); primary: true; clicked => { root.manual-search(); } }
+        }
+    }
 
     if root.choices.length > 0 : ScrollView {
         vertical-stretch: 1;

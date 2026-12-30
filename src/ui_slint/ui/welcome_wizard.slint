@@ -121,15 +121,15 @@ export component WelcomeWizard inherits Rectangle {
 
     // Temas disponibles (idx = índice de ApplyThemePreset; el nombre es el mismo que en Ajustes).
     property <[{idx: int, name: string, bg: color, acc: color}]> themes: [
-        { idx: 0,  name: "Adwaita oscuro",  bg: #1e1e1e, acc: #3584e4 },
-        { idx: 1,  name: "Adwaita claro",   bg: #f6f5f4, acc: #3584e4 },
-        { idx: 2,  name: "Naranja y Negro", bg: #0d0b0a, acc: #c7701f },
+        { idx: 0,  name: @tr("Adwaita oscuro"),  bg: #1e1e1e, acc: #3584e4 },
+        { idx: 1,  name: @tr("Adwaita claro"),   bg: #f6f5f4, acc: #3584e4 },
+        { idx: 2,  name: @tr("Naranja y Negro"), bg: #0d0b0a, acc: #c7701f },
         { idx: 3,  name: "Jazz",            bg: #170d12, acc: #b88c42 },
         { idx: 4,  name: "Ko-fi",           bg: #ede6d9, acc: #d96b6b },
         { idx: 5,  name: "Deadlock",        bg: #0b110e, acc: #6bb352 },
         { idx: 6,  name: "Galaxia",         bg: #0b0a13, acc: #8c61cc },
         { idx: 7,  name: "Mek",             bg: #1e1e2e, acc: #89b4fa },
-        { idx: 8,  name: "Cyberpunk Neón",  bg: #0b0c16, acc: #00ebf9 },
+        { idx: 8,  name: @tr("Cyberpunk Neón"),  bg: #0b0c16, acc: #00ebf9 },
         { idx: 9,  name: "Emerald Studio",  bg: #07100d, acc: #10b981 },
         { idx: 10, name: "Crimson Velvet",  bg: #0f0608, acc: #ef4444 },
         { idx: 11, name: "Midnight Blue",   bg: #050811, acc: #38bdf8 },
@@ -322,7 +322,7 @@ export component WelcomeWizard inherits Rectangle {
                         }
                         WizOption {
                             label: "English";
-                            sublabel: "Inglés";
+                            sublabel: @tr("Inglés");
                             horizontal-stretch: 1;
                             active: root.ui-language == "en";
                             clicked => { root.ui-language = "en"; root.language-changed("en"); }

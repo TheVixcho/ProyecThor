@@ -27,6 +27,13 @@ bool IsAssetForThisPlatform(const std::string& name);
 std::string Download(const Asset& asset, const std::function<bool(float)>& progress,
                      std::string& error);
 
+// Descargas de componentes opcionales (fuera de las actualizaciones): solo HTTPS y
+// con SHA-256 obligatorio. `progress` como arriba. El archivo queda en `dest`.
+bool FetchFile(const std::string& url, const std::string& sha256, std::uint64_t size,
+               const std::string& dest, const std::function<bool(float)>& progress);
+// Descomprime un .zip o .tar.gz en `dir` con el `tar` del sistema.
+bool ExtractArchive(const std::string& archive, const std::string& dir);
+
 // Lanza un proceso auxiliar que espera a que la app se cierre, instala y la
 // vuelve a abrir. Si devuelve true, el llamante debe cerrar la aplicación.
 bool LaunchInstaller(const std::string& file, std::string& error);

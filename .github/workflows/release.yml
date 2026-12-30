@@ -731,7 +731,7 @@ jobs:
     name: Linux Ubuntu 22.04 + AppImage (.AppImage)
     needs: resolve-meta
     runs-on: ubuntu-22.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - name: Checkout del repositorio
         uses: actions/checkout@v4
@@ -739,8 +739,11 @@ jobs:
       - name: Instalar dependencias de compilación y runtime
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y \
+          # Sin recomendados (son cientos de paquetes que no se usan) y con reintentos:
+          # una descarga colgada llegó a agotar el tiempo del job.
+          APT="-o Acquire::Retries=3 -o Acquire::http::Timeout=30"
+          sudo apt-get $APT update
+          sudo apt-get $APT install -y --no-install-recommends \
             build-essential cmake ninja-build pkg-config curl xz-utils file \
             libmpv-dev libgl1-mesa-dev libx11-dev libxcomposite-dev \
             libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev \
@@ -982,9 +985,14 @@ jobs:
           if [ "${{ needs.build-macos-arm64.result }}" = "success" ]; then
             sed -i "/Linux x86_64 (.AppImage/i - **macOS Apple Silicon — M1/M2/M3/M4 (.dmg):** \`ProyecThor-${FULL_VER}-macos-arm64.dmg\`" release_notes.md
           fi
-          # Notas curadas: sección de CHANGELOG.md para esta versión (si existe)
+          # Notas curadas: sección de CHANGELOG.md para esta versión (si existe).
+          # Las betas (X.Y.Z-beta.N) usan la sección [X.Y.Z] si no tienen una propia.
+          notes_ver() {
+            if grep -qF "## [${FULL_VER}]" "$1"; then echo "${FULL_VER}"
+            else echo "${{ needs.resolve-meta.outputs.version }}"; fi
+          }
           if [ -f CHANGELOG.md ]; then
-            awk -v v="${FULL_VER}" '
+            awk -v v="$(notes_ver CHANGELOG.md)" '
               $0 ~ "^## \\[" v "\\]" { on = 1; next }
               on && /^## \[/ { exit }
               on { print }
@@ -995,7 +1003,7 @@ jobs:
           fi
           # Misma sección en inglés (CHANGELOG.en.md); la app elige la del idioma del usuario.
           if [ -f CHANGELOG.en.md ]; then
-            awk -v v="${FULL_VER}" '
+            awk -v v="$(notes_ver CHANGELOG.en.md)" '
               $0 ~ "^## \\[" v "\\]" { on = 1; next }
               on && /^## \[/ { exit }
               on { print }

@@ -219,7 +219,7 @@ export component BibleSuggestionList inherits Rectangle {
                     }
                 }
                 if i == root.selected : Text {
-                    text: s.kind == 2 ? "Enter: proyectar" : "Tab: completar";
+                    text: s.kind == 2 ? @tr("Enter: proyectar") : @tr("Tab: completar");
                     color: Theme.text-muted;
                     font-size: 10px;
                     vertical-alignment: center;
@@ -318,7 +318,7 @@ export component ChapterGrid inherits Rectangle {
 // ── Fila de versículo (lectura continua, altura según el texto) ──────────────
 export component VerseRow inherits Rectangle {
     in property <int> number: -1;      // -1 = sin columna de número; 0 = continuación de un versículo dividido
-    in property <string> ref-label;    // historial / favoritos: "Juan 3:16"
+    in property <string> ref-label;    // historial / favoritos: @tr("Juan 3:16")
     in property <string> part-label;   // "(1/2)" si el versículo se divide
     in property <string> text;
     in property <bool> selected;
@@ -418,14 +418,14 @@ export component VerseRow inherits Rectangle {
                     height: 17px;
                     border-radius: 8.5px;
                     background: Theme.live-green;
-                    live-txt := Text { text: "EN VIVO"; color: #0b0b0e; font-size: 9px; font-weight: 800; }
+                    live-txt := Text { text: @tr("EN VIVO"); color: #0b0b0e; font-size: 9px; font-weight: 800; }
                 }
                 if root.edited : Rectangle {
                     width: ed-txt.preferred-width + 12px;
                     height: 17px;
                     border-radius: 8.5px;
                     background: Theme.stage-amber-soft;
-                    ed-txt := Text { text: "corregido"; color: Theme.stage-amber; font-size: 9px; font-weight: 700; }
+                    ed-txt := Text { text: @tr("corregido"); color: Theme.stage-amber; font-size: 9px; font-weight: 700; }
                 }
             }
             Text {
@@ -538,7 +538,7 @@ export component WordHitRow inherits Rectangle {
             opacity: ta.has-hover || pj-ta.has-hover ? 1 : 0;
             background: pj-ta.has-hover ? Theme.live-green : Theme.live-green-soft;
             animate opacity, background { duration: Theme.animations ? 140ms : 0ms; }
-            pj-txt := Text { text: "Proyectar"; color: pj-ta.has-hover ? #0b0b0e : Theme.live-green; font-size: 11px; font-weight: 700; }
+            pj-txt := Text { text: @tr("Proyectar"); color: pj-ta.has-hover ? #0b0b0e : Theme.live-green; font-size: 11px; font-weight: 700; }
             pj-ta := TouchArea { mouse-cursor: pointer; clicked => { root.project(); } }
         }
     }

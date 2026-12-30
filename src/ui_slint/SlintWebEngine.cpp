@@ -1,3 +1,4 @@
+#include "UiStrings.h"   // Tr()
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -341,7 +342,7 @@ bool SlintWebEngine::FindAndLaunchBrowser(int port, std::string& outError) {
     std::vector<Candidate> candidates;
 
     if (const char* envBrowser = std::getenv("PROYECTHOR_WEB_BROWSER")) {
-        if (*envBrowser) candidates.push_back({envBrowser, "Navegador personalizado"});
+        if (*envBrowser) candidates.push_back({envBrowser, Tr("Navegador personalizado")});
     }
 
 #ifdef _WIN32
@@ -394,7 +395,7 @@ bool SlintWebEngine::FindAndLaunchBrowser(int port, std::string& outError) {
     }
 
     if (m_BrowserPath.empty()) {
-        outError = "No se encontró Edge/Chrome/Chromium instalado para renderizar el Navegador.";
+        outError = Tr("No se encontró Edge/Chrome/Chromium instalado para renderizar el Navegador.");
         return false;
     }
 
@@ -433,7 +434,7 @@ bool SlintWebEngine::FindAndLaunchBrowser(int port, std::string& outError) {
     std::wstring wCmd = Utf8ToWide(cmd.str());
     if (!CreateProcessW(nullptr, wCmd.data(), nullptr, nullptr, FALSE,
                         CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
-        outError = "No se pudo iniciar " + m_BrowserLabel + " en modo headless.";
+        outError = Tr("No se pudo iniciar ") + m_BrowserLabel + Tr(" en modo headless.");
         return false;
     }
     CloseHandle(pi.hThread);
@@ -447,7 +448,7 @@ bool SlintWebEngine::FindAndLaunchBrowser(int port, std::string& outError) {
 
     pid_t pid = fork();
     if (pid < 0) {
-        outError = "Error al crear proceso para " + m_BrowserLabel + ".";
+        outError = Tr("Error al crear proceso para ") + m_BrowserLabel + ".";
         return false;
     }
     if (pid == 0) {
@@ -584,13 +585,13 @@ bool SlintWebEngine::StartIfNeeded(std::string& outError) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
     if (wsPath.empty()) {
-        outError = m_BrowserLabel + " no respondió por DevTools CDP en el puerto local.";
+        outError = m_BrowserLabel + Tr(" no respondió por DevTools CDP en el puerto local.");
         TerminateBrowserProcess();
         return false;
     }
 
     if (!ConnectWebSocket(port, wsPath)) {
-        outError = "No se pudo abrir la sesión WebSocket con " + m_BrowserLabel + ".";
+        outError = Tr("No se pudo abrir la sesión WebSocket con ") + m_BrowserLabel + ".";
         TerminateBrowserProcess();
         return false;
     }
@@ -851,7 +852,7 @@ void SlintWebEngine::HandleCdpMessage(const std::string& jsonText) {
                         std::lock_guard<std::mutex> lk(m_CbMutex);
                         cb = m_OnStatus;
                     }
-                    if (cb) cb(url, title, "Cargando página...", true);
+                    if (cb) cb(url, title, Tr("Cargando página..."), true);
                 }
             }
             return;
@@ -871,7 +872,7 @@ void SlintWebEngine::HandleCdpMessage(const std::string& jsonText) {
                 std::lock_guard<std::mutex> lk(m_CbMutex);
                 cb = m_OnStatus;
             }
-            if (cb) cb(url, title, "Página lista (" + m_BrowserLabel + ")", false);
+            if (cb) cb(url, title, Tr("Página lista (") + m_BrowserLabel + ")", false);
             return;
         }
     }
@@ -900,7 +901,7 @@ void SlintWebEngine::HandleCdpMessage(const std::string& jsonText) {
                         std::lock_guard<std::mutex> lk(m_CbMutex);
                         cb = m_OnStatus;
                     }
-                    if (cb) cb(url, newTitle, "Página lista (" + m_BrowserLabel + ")", false);
+                    if (cb) cb(url, newTitle, Tr("Página lista (") + m_BrowserLabel + ")", false);
                 }
             }
         }

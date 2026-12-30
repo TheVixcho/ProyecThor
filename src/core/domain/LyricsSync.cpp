@@ -58,6 +58,89 @@ bool SameLine(const std::string& a, const std::string& b) {
 
 } // namespace
 
+std::string SongMemoryFile(const std::string& key) {
+    unsigned long long hash = 1469598103934665603ull;   // FNV-1a
+    for (const unsigned char ch : key) hash = (hash ^ ch) * 1099511628211ull;
+    static const char* kHex = "0123456789abcdef";
+    std::string name(16, '0');
+    for (int i = 15; i >= 0; --i, hash >>= 4) name[static_cast<size_t>(i)] = kHex[hash & 0xf];
+    return name + ".json";
+}
+
+std::string SerializeSongMemory(const std::string& key, const SongMemory& m) {
+    const nlohmann::json j = { { "key", key }, { "delay", m.delay }, { "chosen", m.chosen },
+                               { "title", m.hit.title }, { "artist", m.hit.artist },
+                               { "synced", m.hit.synced }, { "duration", m.hit.durationSec } };
+    return j.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
+}
+
+bool ParseSongMemory(const std::string& json, const std::string& key, SongMemory& out) {
+    out = {};
+    const auto j = nlohmann::json::parse(json, nullptr, false);
+    if (!j.is_object() || Field(j, "key") != key) return false;
+    if (const auto it = j.find("delay"); it != j.end() && it->is_number_integer()) out.delay = it->get<int>();
+    if (const auto it = j.find("chosen"); it != j.end() && it->is_boolean()) out.chosen = it->get<bool>();
+    if (const auto it = j.find("duration"); it != j.end() && it->is_number()) out.hit.durationSec = it->get<double>();
+    out.hit.title  = Field(j, "title");
+    out.hit.artist = Field(j, "artist");
+    out.hit.synced = Field(j, "synced");
+    return true;
+}
+
+int LyricsLanguage(const std::string& text) {
+    // Palabras muy frecuentes que no existen en el otro idioma («me», «he» o «a» quedan fuera).
+    static const char* kSpanish[] = { "que", "de", "el", "la", "los", "las", "y", "en", "un", "una", "mi", "tu",
+        "te", "por", "con", "para", "como", "pero", "yo", "eres", "estoy", "quiero", "amor", "es", "lo", "al", "del", "más", "sin", "ya" };
+    static const char* kEnglish[] = { "the", "and", "you", "i", "to", "of", "my", "in", "it", "is", "your", "that",
+        "we", "love", "be", "for", "on", "with", "but", "all", "when", "don't", "i'm", "can", "this", "so", "know", "are", "not", "just" };
+    int es = 0, en = 0, words = 0;
+    std::string word;
+    bool tag = false;   // las marcas [00:12.34] del LRC no cuentan
+    for (size_t i = 0; i <= text.size(); ++i) {
+        const unsigned char c = i < text.size() ? static_cast<unsigned char>(text[i]) : ' ';
+        if (c == '[') tag = true;
+        const bool letter = !tag && (std::isalpha(c) || c >= 0x80 || (c == '\'' && !word.empty()));
+        if (c == ']') tag = false;
+        if (letter) {
+            word += static_cast<char>(c < 0x80 ? std::tolower(c) : c);
+            continue;
+        }
+        if (word.empty()) continue;
+        ++words;
+        for (const char* w : kSpanish) if (word == w) { ++es; break; }
+        for (const char* w : kEnglish) if (word == w) { ++en; break; }
+        word.clear();
+    }
+    // Hace falta una buena parte de palabras conocidas y que un idioma domine claro.
+    if (words < 8) return 0;
+    if (es * 8 >= words && es >= en * 2) return 1;
+    if (en * 8 >= words && en >= es * 2) return 2;
+    return 0;
+}
+
+void KeepLanguage(std::vector<LyricsHit>& hits, int language) {
+    if (language == 0) return;
+    hits.erase(std::remove_if(hits.begin(), hits.end(), [language](const LyricsHit& h) {
+        return LyricsLanguage(h.synced.empty() ? h.plain : h.synced) != language;
+    }), hits.end());
+}
+
+bool ParseSongRec(const std::string& json, RecognizedSong& out) {
+    out = {};
+    const auto j = nlohmann::json::parse(json, nullptr, false);
+    if (!j.is_object()) return false;
+    const auto track = j.find("track");
+    if (track == j.end() || !track->is_object()) return false;   // no la reconoció
+    out.title  = Field(*track, "title");
+    out.artist = Field(*track, "subtitle");
+    const auto matches = j.find("matches");
+    if (matches != j.end() && matches->is_array() && !matches->empty() && (*matches)[0].is_object()) {
+        const auto off = (*matches)[0].find("offset");
+        if (off != (*matches)[0].end() && off->is_number()) out.offsetSec = off->get<double>();
+    }
+    return !out.title.empty();
+}
+
 bool ParseLyricsSearch(const std::string& json, std::vector<LyricsHit>& out) {
     out.clear();
     const auto j = nlohmann::json::parse(json, nullptr, false);

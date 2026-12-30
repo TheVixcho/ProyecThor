@@ -1,3 +1,4 @@
+#include "UiStrings.h"   // Tr()
 #include "OSCSender.h"
 #include <cstring>
 #include <cstdlib>
@@ -234,7 +235,7 @@ bool SendOSCMessage(const std::string& host, int port, const std::string& addres
     }
     WSADATA wsaData;
     if (WSAStartup(MAKEWORD(2, 2), &wsaData) != 0) {
-        if (errorOut) *errorOut = "No se pudo inicializar Winsock.";
+        if (errorOut) *errorOut = Tr("No se pudo inicializar Winsock.");
         return false;
     }
 
@@ -248,14 +249,14 @@ bool SendOSCMessage(const std::string& host, int port, const std::string& addres
     std::string portStr = std::to_string(port);
     int gaiErr = getaddrinfo(host.c_str(), portStr.c_str(), &hints, &result);
     if (gaiErr != 0 || !result) {
-        if (errorOut) *errorOut = "No se pudo resolver la direccion: " + host;
+        if (errorOut) *errorOut = Tr("No se pudo resolver la direccion: ") + host;
         WSACleanup();
         return false;
     }
 
     SOCKET sock = socket(result->ai_family, result->ai_socktype, result->ai_protocol);
     if (sock == INVALID_SOCKET) {
-        if (errorOut) *errorOut = "No se pudo crear el socket UDP.";
+        if (errorOut) *errorOut = Tr("No se pudo crear el socket UDP.");
         freeaddrinfo(result);
         WSACleanup();
         return false;
@@ -263,7 +264,7 @@ bool SendOSCMessage(const std::string& host, int port, const std::string& addres
 
     std::vector<char> packet = BuildOSCPacket(address, args);
     if (packet.size() > 65000) { // tope de un datagrama UDP
-        if (errorOut) *errorOut = "Mensaje OSC demasiado grande.";
+        if (errorOut) *errorOut = Tr("Mensaje OSC demasiado grande.");
         closesocket(sock); freeaddrinfo(result); WSACleanup();
         return false;
     }
@@ -271,7 +272,7 @@ bool SendOSCMessage(const std::string& host, int port, const std::string& addres
     setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&sndTimeout), sizeof(sndTimeout));
     int sent = sendto(sock, packet.data(), (int)packet.size(), 0, result->ai_addr, (int)result->ai_addrlen);
     if (sent == SOCKET_ERROR) {
-        if (errorOut) *errorOut = "Fallo el envio UDP (codigo " + std::to_string(WSAGetLastError()) + ").";
+        if (errorOut) *errorOut = Tr("Fallo el envio UDP (codigo ") + std::to_string(WSAGetLastError()) + ").";
     } else {
         ok = true;
     }
@@ -299,20 +300,20 @@ bool SendOSCMessage(const std::string& host, int port, const std::string& addres
     std::string portStr = std::to_string(port);
     int gaiErr = getaddrinfo(host.c_str(), portStr.c_str(), &hints, &result);
     if (gaiErr != 0 || !result) {
-        if (errorOut) *errorOut = "No se pudo resolver la direccion: " + host;
+        if (errorOut) *errorOut = Tr("No se pudo resolver la direccion: ") + host;
         return false;
     }
 
     int sock = socket(result->ai_family, result->ai_socktype, result->ai_protocol);
     if (sock < 0) {
-        if (errorOut) *errorOut = "No se pudo crear el socket UDP.";
+        if (errorOut) *errorOut = Tr("No se pudo crear el socket UDP.");
         freeaddrinfo(result);
         return false;
     }
 
     std::vector<char> packet = BuildOSCPacket(address, args);
     if (packet.size() > 65000) { // tope de un datagrama UDP
-        if (errorOut) *errorOut = "Mensaje OSC demasiado grande.";
+        if (errorOut) *errorOut = Tr("Mensaje OSC demasiado grande.");
         close(sock); freeaddrinfo(result);
         return false;
     }
@@ -321,7 +322,7 @@ bool SendOSCMessage(const std::string& host, int port, const std::string& addres
     ssize_t sent = sendto(sock, packet.data(), packet.size(), 0, result->ai_addr, result->ai_addrlen);
 
     bool ok = (sent >= 0);
-    if (!ok && errorOut) *errorOut = "Fallo el envio UDP.";
+    if (!ok && errorOut) *errorOut = Tr("Fallo el envio UDP.");
 
     close(sock);
     freeaddrinfo(result);

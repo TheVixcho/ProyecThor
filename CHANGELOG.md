@@ -5,6 +5,17 @@ las notas de cada release de GitHub se generan a partir de la sección de su ver
 
 ## [1.1.0] - 2026-12-27
 
+### Novedades de la beta.2
+- Detección «DetectionAuto»: reconoce por el sonido lo que suena en el reproductor, aunque el título no coincida. Usa primero tus canciones y busca en internet solo lo que falte. Si nada coincide, aparece en el panel derecho un buscador para escribir el nombre.
+- DetectionAuto sigue la voz (también bandas en vivo): compara lo que se canta con tus canciones y marca la estrofa. El reconocimiento es opcional, se descarga con un botón (Windows y Linux, unos 70 MB) y todo se procesa en tu equipo.
+- Modo Texto «Solo mis canciones», con «Buscar tempo» para ponerle tiempos a tu letra.
+- CancionesAuto puede filtrar las letras por idioma: español o inglés.
+- Experimental (Linux): CancionesAuto puede reconocer por micrófono la canción que suena con SongRec (Shazam).
+- Contador en vivo de cuánto falta para la siguiente estrofa, y botón «Empezar canción» en modo Texto.
+- CancionesAuto recuerda el Delay y la letra de cada canción: la segunda vez sale directa y sin internet.
+- Seguir por sonido funciona aunque la canción se toque en otro tono.
+- La app está traducida al inglés: interfaz, avisos, atajos y etiquetas.
+
 ### Biblia
 - Pasajes en paralelo, pantalla completa y vista de libros en cuadrícula.
 - Fondos de papel para la lectura y ajustes de letra.

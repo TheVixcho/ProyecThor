@@ -965,7 +965,7 @@ export component StageScene inherits Rectangle {
             border-color: #ff453a;
 
             Text {
-                text: "ALERTA: " + root.stage-alert;
+                text: @tr("ALERTA: ") + root.stage-alert;
                 color: #fecaca;
                 font-size: 22px;
                 font-weight: 800;
@@ -986,7 +986,7 @@ export component StageScene inherits Rectangle {
                 padding: 26px;
                 alignment: center;
                 Text {
-                    text: root.live-text == "" ? "(En espera)" : root.live-text;
+                    text: root.live-text == "" ? @tr("(En espera)") : root.live-text;
                     color: root.live-text == "" ? #71717a : root.text-color;
                     font-family: root.font-family-name;
                     font-size: root.text-size * 1px;

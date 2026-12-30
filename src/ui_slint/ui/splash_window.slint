@@ -8,9 +8,9 @@ export component SplashWindow inherits Window {
     background: transparent;
 
     in property <string> app-version: "1.2.0";
-    in property <string> status-text: "Inicializando motor libmpv...";
-    in property <string> detail-text: "Preparando sistema de proyección...";
-    in property <string> credit-text: "Arte por TheVixcho";
+    in property <string> status-text: @tr("Inicializando motor libmpv...");
+    in property <string> detail-text: @tr("Preparando sistema de proyección...");
+    in property <string> credit-text: @tr("Arte por TheVixcho");
     in property <float> progress: 0.15;
     in property <image> logo-image;
     in property <bool> has-logo: false;
@@ -173,7 +173,7 @@ export component SplashWindow inherits Window {
                     alignment: center;
                     spacing: 4px;
                     Text {
-                        text: "Version " + root.app-version + "  |  Slint + libmpv";
+                        text: @tr("Version ") + root.app-version + "  |  Slint + libmpv";
                         color: #a1a1aa;
                         font-size: 11.5px;
                         horizontal-alignment: right;

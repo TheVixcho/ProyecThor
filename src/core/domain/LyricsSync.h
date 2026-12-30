@@ -15,6 +15,29 @@ struct LyricsHit {
     double      durationSec = 0;  // 0 = desconocida
 };
 
+// Lo que CancionesAuto recuerda de una canción entre sesiones.
+struct SongMemory {
+    int       delay  = 10;       // décimas de segundo; + = antes
+    bool      chosen = false;    // la letra la eligió el usuario
+    LyricsHit hit;               // letra guardada; synced vacío = ninguna
+};
+std::string SongMemoryFile(const std::string& key);   // nombre de archivo estable
+std::string SerializeSongMemory(const std::string& key, const SongMemory& memory);
+bool ParseSongMemory(const std::string& json, const std::string& key, SongMemory& out);
+
+// Respuesta de `songrec audio-file-to-recognized-song` (la de Shazam).
+struct RecognizedSong {
+    std::string title, artist;
+    double      offsetSec = 0;   // segundo de la canción donde empieza lo grabado
+};
+bool ParseSongRec(const std::string& json, RecognizedSong& out);
+
+// Idioma de una letra según sus palabras más comunes: 1 español, 2 inglés,
+// 0 no se sabe (muy corta, mezclada u otro idioma).
+int LyricsLanguage(const std::string& text);
+// Deja solo las de ese idioma (0 = todas). Las que no se sabe, se quedan fuera.
+void KeepLanguage(std::vector<LyricsHit>& hits, int language);
+
 // Respuesta de /api/search. false si no es la lista JSON esperada.
 bool ParseLyricsSearch(const std::string& json, std::vector<LyricsHit>& out);
 

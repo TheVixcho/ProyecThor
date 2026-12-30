@@ -3093,3 +3093,1119 @@ msgstr "Press \"Start\" first"
 
 msgid "No hay nada sonando en un reproductor"
 msgstr "Nothing is playing in a player"
+
+msgid "Modo CancionesAuto"
+msgstr "AutoSongs mode"
+
+msgid "Ir a Canciones"
+msgstr "Go to Songs"
+
+msgid "  •  Motor Slint 1.19 + Async libmpv"
+msgstr "  •  Slint 1.19 engine + Async libmpv"
+
+msgid "(En espera)"
+msgstr "(Waiting)"
+
+msgid "+1m"
+msgstr "+1m"
+
+msgid "-1m"
+msgstr "-1m"
+
+msgid "1. Barra Superior de Módulos"
+msgstr "1. Top Module Bar"
+
+msgid "1080p"
+msgstr "1080p"
+
+msgid "10m"
+msgstr "10m"
+
+msgid "120 FPS"
+msgstr "120 FPS"
+
+msgid "12h AM/PM"
+msgstr "12h AM/PM"
+
+msgid "15 FPS"
+msgstr "15 FPS"
+
+msgid "15m"
+msgstr "15m"
+
+msgid "1m"
+msgstr "1m"
+
+msgid "2. Canciones y Biblia en Tiempo Real"
+msgstr "2. Songs and Bible in Real Time"
+
+msgid "2160p"
+msgstr "2160p"
+
+msgid "24h HH:MM"
+msgstr "24h HH:MM"
+
+msgid "24h HH:MM:SS"
+msgstr "24h HH:MM:SS"
+
+msgid "3. Monitor en Vivo (Público / LAN / Stage)"
+msgstr "3. Live Monitor (Audience / LAN / Stage)"
+
+msgid "30 FPS"
+msgstr "30 FPS"
+
+msgid "30m"
+msgstr "30m"
+
+msgid "3m"
+msgstr "3m"
+
+msgid "4. Contenido: Fondos, Overlays y Estilos"
+msgstr "4. Content: Backgrounds, Overlays and Styles"
+
+msgid "5 FPS"
+msgstr "5 FPS"
+
+msgid "5. Redes: LAN, Chat, Reloj y Luces OSC"
+msgstr "5. Networks: LAN, Chat, Clock and OSC Lights"
+
+msgid "5m"
+msgstr "5m"
+
+msgid "60 FPS"
+msgstr "60 FPS"
+
+msgid "720p"
+msgstr "720p"
+
+msgid "720p HD"
+msgstr "720p HD"
+
+msgid "A la derecha ves siempre lo que sale al proyector. Puedes alternar la vista entre Público, transmisión LAN y Stage, y controlar las Capas Activas."
+msgstr "On the right you always see what the projector shows. Switch the view between Audience, LAN stream and Stage, and control the Active Layers."
+
+msgid "AMD FSR 1.0"
+msgstr "AMD FSR 1.0"
+
+msgid "AT"
+msgstr "AT"
+
+msgid "Abrir desde tu Celular (Código QR)"
+msgstr "Open from your Phone (QR Code)"
+
+msgid "Acceso Wi-Fi / Firewall del Sistema"
+msgstr "Wi-Fi Access / System Firewall"
+
+msgid "Actualizaciones y Acerca de"
+msgstr "Updates and About"
+
+msgid "Actualmente siguiendo el estilo de Público ("
+msgstr "Currently following the Audience style ("
+
+msgid "Agrega videos en bucle, imágenes, capas PNG transparentes o estilos de texto personalizados sin interrumpir la proyección actual."
+msgstr "Add looping videos, images, transparent PNG layers or custom text styles without interrupting the current projection."
+
+msgid "Agregar a Cola de Overlays"
+msgstr "Add to Overlay Queue"
+
+msgid "Agregar a Cola de Servicio"
+msgstr "Add to Service Queue"
+
+msgid "Agregar a Cola de Videos"
+msgstr "Add to Video Queue"
+
+msgid "Ajusta Graves, Medios y Agudos en tiempo real"
+msgstr "Adjust Bass, Mids and Treble in real time"
+
+msgid "Ajuste Automático si el Texto No Cabe (Biblia / Letras)"
+msgstr "Auto Fit when Text Does Not Fit (Bible / Lyrics)"
+
+msgid "Algoritmo de Reescalado"
+msgstr "Upscaling Algorithm"
+
+msgid "Alto de Espacio (Límite vertical)"
+msgstr "Area Height (Vertical limit)"
+
+msgid "Alto de Espacio (Índice)"
+msgstr "Area Height (Reference)"
+
+msgid "Ancho de Espacio (Salto de línea)"
+msgstr "Area Width (Line wrap)"
+
+msgid "Ancho de Espacio (Índice)"
+msgstr "Area Width (Reference)"
+
+msgid "Aquí Estás"
+msgstr "You Are Here"
+
+msgid "Arte por TheVixcho"
+msgstr "Art by TheVixcho"
+
+msgid "Añadir estrofa"
+msgstr "Add stanza"
+
+msgid "A–Z"
+msgstr "A–Z"
+
+msgid "Bilineal rápido"
+msgstr "Fast bilinear"
+
+msgid "Blackout"
+msgstr "Blackout"
+
+msgid "Buscando..."
+msgstr "Searching..."
+
+msgid "CALIDAD DE TRANSMISIÓN"
+msgstr "STREAM QUALITY"
+
+msgid "CANCIÓN"
+msgstr "SONG"
+
+msgid "CAS+"
+msgstr "CAS+"
+
+msgid "CONTENIDO Y SISTEMA"
+msgstr "CONTENT AND SYSTEM"
+
+msgid "Caja Oscura detrás del Texto"
+msgstr "Dark Box behind Text"
+
+msgid "Calidad de imagen JPEG"
+msgstr "JPEG image quality"
+
+msgid "Cambia fácilmente entre Inicio, Canciones, Biblia, Videos, Música independiente, Documentos PDF, Cámara, Estilos, Pantallas, Redes, Ajustes y Ayuda."
+msgstr "Switch easily between Home, Songs, Bible, Videos, standalone Music, PDF Documents, Camera, Styles, Screens, Networks, Settings and Help."
+
+msgid "Carpetas locales de música, escaneo rápido e importación directa de medios."
+msgstr "Local music folders, fast scanning and direct media import."
+
+msgid "Centro de Redes (LAN, Smart TV, Chat)"
+msgstr "Network Center (LAN, Smart TV, Chat)"
+
+msgid "Chat de Equipo en Red Local (Independiente, sin Video)"
+msgstr "Local Network Team Chat (Standalone, no Video)"
+
+msgid "Claro • Cálido"
+msgstr "Light • Warm"
+
+msgid "Clic para proyectar"
+msgstr "Click to project"
+
+msgid "Cola de Reproducción ("
+msgstr "Playback Queue ("
+
+msgid "Coloca archivos .pdf o imágenes en assets/documents o pulsa Importar."
+msgstr "Put .pdf files or images in assets/documents or press Import."
+
+msgid "Color Fondo:"
+msgstr "Background:"
+
+msgid "Color Texto:"
+msgstr "Text Color:"
+
+msgid "Color de Letras (RGB Libre)"
+msgstr "Lyrics Color (Free RGB)"
+
+msgid "Color del Índice (RGB Independiente)"
+msgstr "Reference Color (Separate RGB)"
+
+msgid "Colores, Fondo y Tamaño"
+msgstr "Colors, Background and Size"
+
+msgid "Comprobación de nuevas versiones desde GitHub Releases."
+msgstr "Checks for new versions on GitHub Releases."
+
+msgid "Conecta una capturadora HDMI o cámara USB y pulsa Refrescar."
+msgstr "Connect an HDMI capture card or USB camera and press Refresh."
+
+msgid "Configurar servidor LAN (8080), estilos propios de LAN y firewall"
+msgstr "Set up the LAN server (8080), LAN styles and firewall"
+
+msgid "Contorno Negro del Índice"
+msgstr "Reference Black Outline"
+
+msgid "Cuadros"
+msgstr "Grid"
+
+msgid "Cyberpunk Neón"
+msgstr "Cyberpunk Neon"
+
+msgid "Decodificación por hardware, NVIDIA NVDEC/NVENC y optimización para PCs modestas."
+msgstr "Hardware decoding, NVIDIA NVDEC/NVENC and tuning for modest PCs."
+
+msgid "Default"
+msgstr "Default"
+
+msgid "Define estilos propios (.theme) y elige a qué pantalla enviar cada estilo de letra (ej. letras gigantes solo para LAN)."
+msgstr "Create your own styles (.theme) and choose which screen gets each lyrics style (e.g. huge lyrics only for LAN)."
+
+msgid "Desenfoque de Fondo (Gaussian Blur)"
+msgstr "Background Blur (Gaussian Blur)"
+
+msgid "Direct3D 11"
+msgstr "Direct3D 11"
+
+msgid "Discord"
+msgstr "Discord"
+
+msgid "Disparos Rápidos"
+msgstr "Quick Triggers"
+
+msgid "Distribución"
+msgstr "Layout"
+
+msgid "Divide automáticamente versículos largos en diapositivas consecutivas para que sigan abajo sin cortarse."
+msgstr "Splits long verses into consecutive slides so nothing gets cut off."
+
+msgid "Dividir"
+msgstr "Split"
+
+msgid "Documentos y web"
+msgstr "Documents and web"
+
+msgid "Documentos — Selecciona un PDF o documento"
+msgstr "Documents — Select a PDF or document"
+
+msgid "Duración de la Transición"
+msgstr "Transition Duration"
+
+msgid "EN INTERNET"
+msgstr "ONLINE"
+
+msgid "EQ Dinámica"
+msgstr "Dynamic EQ"
+
+msgid "EQ Dinámica: ON"
+msgstr "Dynamic EQ: ON"
+
+msgid "Ecualizador de Audio (libmpv)"
+msgstr "Audio Equalizer (libmpv)"
+
+msgid "Editando Estilo de: LETRAS"
+msgstr "Editing Style: LYRICS"
+
+msgid "Editando Estilo de: ÍNDICE (SOLO BIBLIA)"
+msgstr "Editing Style: REFERENCE (BIBLE ONLY)"
+
+msgid "Editor de Estilo:"
+msgstr "Style Editor:"
+
+msgid "Editor de canciones"
+msgstr "Song editor"
+
+msgid "Efecto Neón"
+msgstr "Neon Effect"
+
+msgid "Efectos Propios del Índice"
+msgstr "Reference Effects"
+
+msgid "Elegir Fuente — Letras"
+msgstr "Choose Font — Lyrics"
+
+msgid "Elegir Fuente — Índice Biblia"
+msgstr "Choose Font — Bible Reference"
+
+msgid "Elige carpetas de tu PC o pega una ruta directamente."
+msgstr "Pick folders from your PC or paste a path."
+
+msgid "Eliminar archivo"
+msgstr "Delete file"
+
+msgid "Enviar a Pantalla / Reproducir"
+msgstr "Send to Screen / Play"
+
+msgid "Envía video limpio por red local (OBS o Smart TV), controla la app desde ProyecThor Mobile con un PIN, usa el reloj de escenario o sincroniza luces OSC."
+msgstr "Send clean video over the local network (OBS or Smart TV), control the app from ProyecThor Mobile with a PIN, use the stage clock or sync OSC lights."
+
+msgid "Escalado, Resolución, FPS y Super-Res"
+msgstr "Scaling, Resolution, FPS and Super-Res"
+
+msgid "Escribe cualquier palabra o verso de una canción para encontrarla al instante (el verso coincidente quedará marcado). En Biblia, escribe la primera letra del libro (ej. E → Ester 4:14) para filtrar al momento."
+msgstr "Type any word or line of a song to find it instantly (the matching line is highlighted). In Bible, type the first letter of the book (e.g. E → Esther 4:14) to filter right away."
+
+msgid "Escribe este PIN en el celular"
+msgstr "Type this PIN on the phone"
+
+msgid "Estado del Motor en Tiempo Real"
+msgstr "Real-time Engine Status"
+
+msgid "Estrofa"
+msgstr "Stanza"
+
+msgid "FONDO"
+msgstr "BACKGROUND"
+
+msgid "FSR 1"
+msgstr "FSR 1"
+
+msgid "Fade"
+msgstr "Fade"
+
+msgid "Festivo • Nieve"
+msgstr "Festive • Snow"
+
+msgid "FidelityFX CAS+"
+msgstr "FidelityFX CAS+"
+
+msgid "Fluido Estándar"
+msgstr "Standard smooth"
+
+msgid "Fondo Oscuro tras el Índice"
+msgstr "Dark Background behind Reference"
+
+msgid "Fuente Índice: "
+msgstr "Reference Font: "
+
+msgid "Galaxia"
+msgstr "Galaxy"
+
+msgid "HH:MM:SS"
+msgstr "HH:MM:SS"
+
+msgid "Hardware Gráfico Detectado"
+msgstr "Detected Graphics Hardware"
+
+msgid "Idioma de la interfaz y preferencias personales de la aplicación."
+msgstr "Interface language and personal app preferences."
+
+msgid "Inactiva — activa para nivelación y balance espectral adaptativo"
+msgstr "Off — turn on for leveling and adaptive spectral balance"
+
+msgid "Inactivo — inicia el Chat de Equipo sin activar transmisión de video"
+msgstr "Inactive — start Team Chat without turning on video streaming"
+
+msgid "Inactivo — pulsa Iniciar para transmitir video/letras en tu red local"
+msgstr "Inactive — press Start to stream video/lyrics on your local network"
+
+msgid "Inglés"
+msgstr "English"
+
+msgid "Ingresa una URL (https://...) o carga un archivo .html/.htm."
+msgstr "Enter a URL (https://...) or load an .html/.htm file."
+
+msgid "Instagram"
+msgstr "Instagram"
+
+msgid "Intensidad de Nitidez / Reconstrucción de Bordes"
+msgstr "Sharpness Strength / Edge Reconstruction"
+
+msgid "Lanczos"
+msgstr "Lanczos"
+
+msgid "LanczosHQ 4K"
+msgstr "LanczosHQ 4K"
+
+msgid "Listo para comprobar en GitHub Releases (TheVixcho/ProyecThor)"
+msgstr "Ready to check GitHub Releases (TheVixcho/ProyecThor)"
+
+msgid "Listo para enviar mensajes OSC (QLC+, grandMA, Resolume, TouchOSC)"
+msgstr "Ready to send OSC messages (QLC+, grandMA, Resolume, TouchOSC)"
+
+msgid "Llena 100% pantalla"
+msgstr "Fills 100% of the screen"
+
+msgid "Límite de FPS de Video (Entrega Asíncrona Directa)"
+msgstr "Video FPS Limit (Direct Async Delivery)"
+
+msgid "Límite de FPS de Video y UI"
+msgstr "Video and UI FPS Limit"
+
+msgid "MM:SS"
+msgstr "MM:SS"
+
+msgid "Mensajes del Equipo"
+msgstr "Team Messages"
+
+msgid "Mis Estilos de Letras ("
+msgstr "My Lyrics Styles ("
+
+msgid "Modo de Continuidad en Panel 2"
+msgstr "Continuity Mode in Panel 2"
+
+msgid "Modo de Escalado del Fondo"
+msgstr "Background Scaling Mode"
+
+msgid "Mono"
+msgstr "Mono"
+
+msgid "Mostrar resultados online"
+msgstr "Show online results"
+
+msgid "Motor de Decodificación de Video"
+msgstr "Video Decoding Engine"
+
+msgid "MÚSICA"
+msgstr "MUSIC"
+
+msgid "Máximo detalle"
+msgstr "Maximum detail"
+
+msgid "Mínimo"
+msgstr "Minimum"
+
+msgid "NIS"
+msgstr "NIS"
+
+msgid "NT"
+msgstr "NT"
+
+msgid "NVIDIA"
+msgstr "NVIDIA"
+
+msgid "NVIDIA NIS"
+msgstr "NVIDIA NIS"
+
+msgid "Naranja y Negro"
+msgstr "Orange and Black"
+
+msgid "Navideño"
+msgstr "Christmas"
+
+msgid "Nombre del archivo"
+msgstr "File name"
+
+msgid "Nuevo Overlay"
+msgstr "New Overlay"
+
+msgid "Obrando en mí"
+msgstr "Working in me"
+
+msgid "Off"
+msgstr "Off"
+
+msgid "Olvidar celulares emparejados"
+msgstr "Forget paired phones"
+
+msgid "Opciones"
+msgstr "Options"
+
+msgid "Opciones del archivo"
+msgstr "File options"
+
+msgid "Oscurece suavemente los bordes de la proyección"
+msgstr "Gently darkens the edges of the projection"
+
+msgid "Oscuro • Carmesí"
+msgstr "Dark • Crimson"
+
+msgid "Oscuro • Cósmico"
+msgstr "Dark • Cosmic"
+
+msgid "Oscuro • Neón"
+msgstr "Dark • Neon"
+
+msgid "Oscuro • Ámbar"
+msgstr "Dark • Amber"
+
+msgid "PERSONALIZACIÓN"
+msgstr "PERSONALIZATION"
+
+msgid "PLAYLISTS"
+msgstr "PLAYLISTS"
+
+msgid "PNG"
+msgstr "PNG"
+
+msgid "PREFERENCIAS DE USUARIO"
+msgstr "USER PREFERENCES"
+
+msgid "PROYECCIÓN Y HARDWARE"
+msgstr "PROJECTION AND HARDWARE"
+
+msgid "Pads"
+msgstr "Pads"
+
+msgid "Paleta rápida"
+msgstr "Quick palette"
+
+msgid "Pasa el ratón por cualquier tema para previsualizarlo al instante o haz clic para aplicarlo."
+msgstr "Hover any theme to preview it instantly, or click to apply it."
+
+msgid "Perfil Ultra-Ligero"
+msgstr "Ultra-Light Profile"
+
+msgid "Porque de tal manera amó Dios al mundo que ha dado a su Hijo unigénito, para que todo aquel que en él cree no se pierda"
+msgstr "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish"
+
+msgid "Posición X (Letras)"
+msgstr "X Position (Lyrics)"
+
+msgid "Posición X (Índice)"
+msgstr "X Position (Reference)"
+
+msgid "Posición Y (Letras)"
+msgstr "Y Position (Lyrics)"
+
+msgid "Posición Y (Índice)"
+msgstr "Y Position (Reference)"
+
+msgid "Posición en Pantalla"
+msgstr "Position on Screen"
+
+msgid "Predeterminada"
+msgstr "Default"
+
+msgid "Preparando sistema de proyección..."
+msgstr "Preparing the projection system..."
+
+msgid "Proceso ProyecThor"
+msgstr "ProyecThor process"
+
+msgid "Pulsa 'Buscar Smart TVs' o escribe la IP de tu Smart TV para enviar la pantalla (DLNA / Wi-Fi)."
+msgstr "Press 'Find Smart TVs' or type your Smart TV's IP to send the screen (DLNA / Wi-Fi)."
+
+msgid "Pulsa 'Iniciar Chat LAN (Puerto 8082)' para abrir el chat ligero sin video."
+msgstr "Press 'Start LAN Chat (Port 8082)' to open the lightweight chat without video."
+
+msgid "Página "
+msgstr "Page "
+
+msgid "Púb"
+msgstr "Aud"
+
+msgid "RCAS clásico"
+msgstr "Classic RCAS"
+
+msgid "Recuperar tarjeta"
+msgstr "Restore card"
+
+msgid "Red Local, Smart TV y Chat"
+msgstr "Local Network, Smart TV and Chat"
+
+msgid "Reduce automáticamente el tamaño de la fuente cuando un versículo o estrofa supera el alto del área."
+msgstr "Shrinks the font automatically when a verse or stanza is taller than the area."
+
+msgid "Rendimiento Estándar"
+msgstr "Standard Performance"
+
+msgid "Reproducir pista ahora"
+msgstr "Play track now"
+
+msgid "Resolución de Salida"
+msgstr "Output Resolution"
+
+msgid "Resolución de Salida (Imágenes y Video)"
+msgstr "Output Resolution (Images and Video)"
+
+msgid "Resplandor / Glow del Índice"
+msgstr "Reference Glow"
+
+msgid "Rutas de Datos (AppPaths)"
+msgstr "Data Paths (AppPaths)"
+
+msgid "Saturación"
+msgstr "Saturation"
+
+msgid "Selecciona un fondo de tu carpeta Fondos (backgrounds/) o un Overlay PNG."
+msgstr "Select a background from your Backgrounds folder (backgrounds/) or a PNG overlay."
+
+msgid "Selecciona un video, imagen o audio de tu biblioteca para previsualizarlo antes de enviarlo a pantalla."
+msgstr "Select a video, image or audio from your library to preview it before sending it to the screen."
+
+msgid "Selecciona una canción o pasaje"
+msgstr "Select a song or passage"
+
+msgid "Selecciona una pista para reproducir"
+msgstr "Select a track to play"
+
+msgid "Separa cada estrofa con una línea en blanco"
+msgstr "Separate each stanza with a blank line"
+
+msgid "Shaders y Color Grading en Vivo (libmpv)"
+msgstr "Live Shaders and Color Grading (libmpv)"
+
+msgid "Siguiendo estilo de Público"
+msgstr "Following the Audience style"
+
+msgid "Sin Biblia"
+msgstr "No Bible"
+
+msgid "Sin barras negras"
+msgstr "No black bars"
+
+msgid "Sin eventos registrados aún."
+msgstr "No events logged yet."
+
+msgid "Sin fondo"
+msgstr "No background"
+
+msgid "Sin overlay"
+msgstr "No overlay"
+
+msgid "Sin pista en reproducción"
+msgstr "No track playing"
+
+msgid "Sin recortar bordes"
+msgstr "No cropped edges"
+
+msgid "Sin señal en "
+msgstr "No signal on "
+
+msgid "Sin tope extra"
+msgstr "No extra cap"
+
+msgid "Sin video"
+msgstr "No video"
+
+msgid "Sincronizada"
+msgstr "Synced"
+
+msgid "Sombra de Texto"
+msgstr "Text Shadow"
+
+msgid "Sombra del Índice"
+msgstr "Reference Shadow"
+
+msgid "Soporte Oficial y Comunidad"
+msgstr "Official Support and Community"
+
+msgid "Suaviza videos de fondo para resaltar las letras"
+msgstr "Softens background videos so the lyrics stand out"
+
+msgid "Super-Resolución / Reescalado en Tiempo Real"
+msgstr "Real-time Super-Resolution / Upscaling"
+
+msgid "TEMA ACTIVO"
+msgstr "ACTIVE THEME"
+
+msgid "TODO EN MAYÚSCULAS"
+msgstr "ALL CAPS"
+
+msgid "Tamaño de Fuente"
+msgstr "Font Size"
+
+msgid "Tamaño de Video"
+msgstr "Video Size"
+
+msgid "Tamaño del Índice"
+msgstr "Reference Size"
+
+msgid "Telemetría en vivo, herramientas de red y accesos de diagnóstico."
+msgstr "Live telemetry, network tools and diagnostics."
+
+msgid "Tema: "
+msgstr "Theme: "
+
+msgid "Texto / Etiqueta Opcional"
+msgstr "Optional Text / Label"
+
+msgid "Texto 3D (Extrusión)"
+msgstr "3D Text (Extrusion)"
+
+msgid "Texto: "
+msgstr "Text: "
+
+msgid "Tiles — Pantalla Dividida en Vivo"
+msgstr "Tiles — Live Split Screen"
+
+msgid "Tipografía y Tamaño (Letras)"
+msgstr "Font and Size (Lyrics)"
+
+msgid "Tipografía y Tamaño (Índice Biblia)"
+msgstr "Font and Size (Bible Reference)"
+
+msgid "Transiciones Incluidas (Haz clic para previsualizar y aplicar)"
+msgstr "Built-in Transitions (Click to preview and apply)"
+
+msgid "USO DE CPU"
+msgstr "CPU USAGE"
+
+msgid "Usa el tamaño de fuente exacto sin reescalar ni dividir bloques."
+msgstr "Uses the exact font size, without scaling or splitting blocks."
+
+msgid "VAAPI"
+msgstr "VAAPI"
+
+msgid "VISTA PREVIA EN VIVO"
+msgstr "LIVE PREVIEW"
+
+msgid "VISTA PREVIA EN VIVO (HOVER)"
+msgstr "LIVE PREVIEW (HOVER)"
+
+msgid "Vacío — haz clic para guardar la escena actual"
+msgstr "Empty — click to save the current scene"
+
+msgid "Versiones de Biblia ("
+msgstr "Bible Versions ("
+
+msgid "Versión instalada v"
+msgstr "Installed version v"
+
+msgid "Vista en Vivo"
+msgstr "Live View"
+
+msgid "Vista previa: "
+msgstr "Preview: "
+
+msgid "Viñeta Cinemática"
+msgstr "Cinematic Vignette"
+
+msgid "WhatsApp"
+msgstr "WhatsApp"
+
+msgid "Yggdrasil — Control de Luces y Consolas por OSC (UDP)"
+msgstr "Yggdrasil — Lights and Console Control over OSC (UDP)"
+
+msgid "diapositivas"
+msgstr "slides"
+
+msgid "línea"
+msgstr "line"
+
+msgid "líneas"
+msgstr "lines"
+
+msgid "qr"
+msgstr "qr"
+
+msgid "ÍNDICE EN MAYÚSCULAS"
+msgstr "REFERENCE IN CAPS"
+
+msgid "• EN VIVO"
+msgstr "• LIVE"
+
+msgid "• EN VIVO — Página "
+msgstr "• LIVE — Page "
+
+msgid "• En Público"
+msgstr "• On Audience"
+
+msgid "• En Stage"
+msgstr "• On Stage"
+
+msgid "• Red: Video LAN (8080), Smart TV DLNA, Chat LAN (8082) funcionan de forma independiente."
+msgstr "• Network: LAN video (8080), Smart TV DLNA and LAN chat (8082) work independently."
+
+msgid "• WEB EN VIVO"
+msgstr "• LIVE WEB"
+
+msgid " carpetas extra"
+msgstr " extra folders"
+
+msgid " elementos"
+msgstr " items"
+
+msgid " quiere conectarse"
+msgstr " wants to connect"
+
+msgid "< Diap."
+msgstr "< Slide"
+
+msgid "ALERTA: "
+msgstr "ALERT: "
+
+msgid "Aceptar"
+msgstr "Accept"
+
+msgid "Activo"
+msgstr "Active"
+
+msgid "Activo: "
+msgstr "Active: "
+
+msgid "Adwaita claro"
+msgstr "Adwaita light"
+
+msgid "Adwaita oscuro"
+msgstr "Adwaita dark"
+
+msgid "Agudos (8 kHz)"
+msgstr "Treble (8 kHz)"
+
+msgid "Ahorro"
+msgstr "Saver"
+
+msgid "Ahorro CPU"
+msgstr "CPU saver"
+
+msgid "Ajuste Manual"
+msgstr "Manual Adjustment"
+
+msgid "Ajustes • v"
+msgstr "Settings • v"
+
+msgid "Ancho: "
+msgstr "Width: "
+
+msgid "Ancho: Auto"
+msgstr "Width: Auto"
+
+msgid "Animado • Aurora"
+msgstr "Animated • Aurora"
+
+msgid "Animado • Verde"
+msgstr "Animated • Green"
+
+msgid "Aplicado"
+msgstr "Applied"
+
+msgid "Aplicar a "
+msgstr "Apply to "
+
+msgid "Aplicar a Todas"
+msgstr "Apply to All"
+
+msgid "Autor: "
+msgstr "Author: "
+
+msgid "Borde: OFF"
+msgstr "Border: OFF"
+
+msgid "Borde: ON"
+msgstr "Border: ON"
+
+msgid "Bordes: "
+msgstr "Corners: "
+
+msgid "Brillo"
+msgstr "Brightness"
+
+msgid "Brillo / Aire"
+msgstr "Brilliance / Air"
+
+msgid "CONSUMO RAM"
+msgstr "RAM USAGE"
+
+msgid "CONTENIDO (CAPAS)"
+msgstr "CONTENT (LAYERS)"
+
+msgid "Cambiar nombre"
+msgstr "Rename"
+
+msgid "Cargar archivo .HTML"
+msgstr "Load .HTML file"
+
+msgid "Carpetas Locales Personalizadas"
+msgstr "Custom Local Folders"
+
+msgid "Celular (QR)"
+msgstr "Phone (QR)"
+
+msgid "Color Borde:"
+msgstr "Border Color:"
+
+msgid "Comprobando firewall local..."
+msgstr "Checking the local firewall..."
+
+msgid "Contorno / Borde Negro"
+msgstr "Black Outline / Border"
+
+msgid "Copiar"
+msgstr "Copy"
+
+msgid "Coro"
+msgstr "Chorus"
+
+msgid "Cuerpo"
+msgstr "Body"
+
+msgid "DOCUMENTO"
+msgstr "DOCUMENT"
+
+msgid "Destino: "
+msgstr "Target: "
+
+msgid "Detener Chat LAN"
+msgstr "Stop LAN Chat"
+
+msgid "Diap. >"
+msgstr "Slide >"
+
+msgid "Direccional HD"
+msgstr "Directional HD"
+
+msgid "Documento"
+msgstr "Document"
+
+msgid "EQ 5 Bandas: OFF"
+msgstr "5-Band EQ: OFF"
+
+msgid "EQ 5 Bandas: ON"
+msgstr "5-Band EQ: ON"
+
+msgid "Efectos Visuales (Letras)"
+msgstr "Visual Effects (Lyrics)"
+
+msgid "Enter: proyectar"
+msgstr "Enter: project"
+
+msgid "Enviar a TV"
+msgstr "Send to TV"
+
+msgid "FPS ACTUALES"
+msgstr "CURRENT FPS"
+
+msgid "Fluidez"
+msgstr "Smoothness"
+
+msgid "Fuente: "
+msgstr "Font: "
+
+msgid "GNOME • Claro"
+msgstr "GNOME • Light"
+
+msgid "GNOME • Oscuro"
+msgstr "GNOME • Dark"
+
+msgid "Graves (100 Hz)"
+msgstr "Bass (100 Hz)"
+
+msgid "Inicializando motor libmpv..."
+msgstr "Starting the libmpv engine..."
+
+msgid "Iniciar Chat LAN (Puerto 8082)"
+msgstr "Start LAN Chat (Port 8082)"
+
+msgid "Inteligente"
+msgstr "Smart"
+
+msgid "JUAN 3:16"
+msgstr "JOHN 3:16"
+
+msgid "Juan 3:16"
+msgstr "John 3:16"
+
+msgid "MEMORIA RAM"
+msgstr "RAM MEMORY"
+
+msgid "MULTIMEDIA"
+msgstr "MEDIA"
+
+msgid "Medios (1 kHz)"
+msgstr "Mids (1 kHz)"
+
+msgid "Medios / Voz"
+msgstr "Mids / Voice"
+
+msgid "Opacidad: "
+msgstr "Opacity: "
+
+msgid "Oscuro • Amatista"
+msgstr "Dark • Amethyst"
+
+msgid "Oscuro • Bosque"
+msgstr "Dark • Forest"
+
+msgid "Oscuro • Dorado"
+msgstr "Dark • Gold"
+
+msgid "Oscuro • Estudio"
+msgstr "Dark • Studio"
+
+msgid "Oscuro • Pastel"
+msgstr "Dark • Pastel"
+
+msgid "Oscuro • Titanio"
+msgstr "Dark • Titanium"
+
+msgid "Oscuro • Zafiro"
+msgstr "Dark • Sapphire"
+
+msgid "Pico 0.0 MB"
+msgstr "Peak 0.0 MB"
+
+msgid "Predeterminado"
+msgstr "Default"
+
+msgid "Presencia"
+msgstr "Presence"
+
+msgid "Probar"
+msgstr "Test"
+
+msgid "Reenviar"
+msgstr "Resend"
+
+msgid "Relleno: "
+msgstr "Fill: "
+
+msgid "Resplandor / Glow"
+msgstr "Glow"
+
+msgid "Sub / Graves"
+msgstr "Sub / Bass"
+
+msgid "Subrayado"
+msgstr "Underline"
+
+msgid "Tab: completar"
+msgstr "Tab: complete"
+
+msgid "Ultra Fluido"
+msgstr "Ultra smooth"
+
+msgid "Version "
+msgstr "Version "
+
+msgid "corregido"
+msgstr "corrected"
+
+msgid "Reconocer con Shazam"
+msgstr "Recognize with Shazam"
+
+msgid "Experimental. Envía una huella de lo que oye el micrófono a Shazam, mediante SongRec (no oficial). Solo reconoce la grabación original."
+msgstr "Experimental. Sends a fingerprint of what the microphone hears to Shazam, through SongRec (unofficial). It only recognizes the original recording."
+
+msgid "Escuchando para reconocer la canción…"
+msgstr "Listening to recognize the song…"
+
+msgid "No la reconocí: vuelvo a intentarlo"
+msgstr "Not recognized: trying again"
+
+msgid "IDIOMA DE LA LETRA"
+msgstr "LYRICS LANGUAGE"
+
+msgid "Cualquiera"
+msgstr "Any"
+
+msgid "Elige tu canción"
+msgstr "Pick your song"
+
+msgid "Ninguna canción tuya se parece a ese título"
+msgstr "None of your songs has a similar title"
+
+msgid "Sin tiempos: pulsa «Buscar tempo»"
+msgstr "No timings: press \"Search tempo\""
+
+msgid "Esa letra no cuadra con la tuya: prueba otra"
+msgstr "Those lyrics do not match yours: try another"
+
+msgid "Tiempos guardados en tu canción"
+msgstr "Timings saved to your song"
+
+msgid "Solo mis canciones"
+msgstr "Only my songs"
+
+msgid "Buscar tempo"
+msgstr "Search tempo"
+
+msgid "Experimental. Escucha lo que suena en el equipo y reconoce la canción con Shazam (SongRec), aunque el título no coincida."
+msgstr "Experimental. Listens to what the computer is playing and recognizes the song with Shazam (SongRec), even if the title does not match."
+
+msgid "No la encontré. Escribe el nombre y la busco en internet."
+msgstr "I couldn't find it. Type the name and I'll search online."
+
+msgid "Buscar en internet"
+msgstr "Search online"
+
+msgid "Sigue lo que se canta y lo busca en tus canciones. Todo en este equipo."
+msgstr "Follows the singing and finds it among your songs. Everything stays on this computer."
+
+msgid "No se pudo descargar. Revisa la conexión."
+msgstr "Download failed. Check your connection."
+
+msgid "Descargar reconocimiento de voz"
+msgstr "Download speech recognition"
+
+msgid "Siguiendo la voz en tu canción"
+msgstr "Following the voice in your song"
+
+msgid "Descargando el reconocimiento de voz… {}%"
+msgstr "Downloading speech recognition… {}%"
+
+msgid "No puedo escuchar el equipo: falta parec (pulseaudio-utils)."
+msgstr "Can't listen to this computer: parec (pulseaudio-utils) is missing."
+
+msgid "Para reconocer bandas en vivo hay que descargar el reconocimiento de voz (70 MB, opcional)."
+msgstr "Recognising live bands needs the speech recognition download (70 MB, optional)."

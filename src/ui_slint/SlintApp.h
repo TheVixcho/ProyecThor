@@ -29,6 +29,8 @@
 #include "NetworkStreamServer.h"
 #include "FrameEncodeWorker.h"
 #include "LiveListener.h"
+#include "VoiceListener.h"
+#include "core/domain/LyricsMatch.h"
 #include "PngEncodeWorker.h"
 #include "SmartTvCaster.h"
 #include "ChatMessageStore.h"
@@ -1007,6 +1009,45 @@ private:
     void        ShowAutoText(const std::string& text);
     void        AutoSongsTrackChanged(const proyecthor::core::PlayerTrack& track);
     void        AutoSongsTick();
+    // Modo Texto «Solo mis canciones»: elegir de la biblioteca y, aparte, buscarle el tempo.
+    bool        LocalOnly() const;
+    void        ShowLocalSongs();
+    void        PickLocalSong(const std::string& path);
+    void        SearchTempo();
+    void        ApplyTempo(const proyecthor::core::LyricsHit& hit);
+    bool        TempoFits(const proyecthor::core::LyricsHit& hit) const;
+    std::vector<std::string> m_AutoLocalChoices;   // rutas de la lista mostrada
+    bool        m_AutoTempo = false;               // las opciones son para sacar tiempos
+    // Reconocer con Shazam (programa externo SongRec), opcional y solo con micrófono.
+    bool        UsesRecognize() const;
+    bool        DetectAuto() const;      // identifica por sonido lo que suena en el reproductor
+    void        OnPlayerForDetection(const proyecthor::core::PlayerTrack& player);
+    void        ManualAutoSearch();   // nombre escrito a mano cuando nada coincide
+    // DetectionAuto por la voz: se compara lo cantado con mis canciones.
+    ProyecThor::Core::VoiceListener      m_Voice;
+    proyecthor::core::LyricsMatcher      m_Matcher;
+    uint64_t    m_VoiceRun = 0;          // descarta respuestas de escuchas anteriores
+    int         m_VoiceSong = -1, m_VoiceBlock = 0, m_VoicePos = -1;
+    int         m_VoiceCandidate = -1;   // otra canción: hay que oírla dos veces
+    bool        m_VoiceDownloading = false;
+    void        StartVoice();
+    void        StopVoice();
+    void        OnVoice(const std::string& heard);
+    void        UpdateVoiceState();
+    void        DownloadVoiceModel();
+    // DetectionAuto: primero mis canciones; sin tiempos, se buscan en internet.
+    bool        UseLocalForDetection(const std::string& label);
+    void        FetchLocalTempo(std::vector<std::string> queries, size_t next, uint64_t gen);
+    proyecthor::core::PlayerTrack m_AutoPlayer;   // lo que dice el reproductor
+    int64_t     m_PlayerChangedAt = 0;
+    int         m_RecognizeFails = 0;
+    void        RecognizeTick(int64_t nowMs);
+    void        OnRecognized(const std::string& output, bool heard, int64_t startedMs);
+    bool        m_Recognizing = false;
+    int64_t     m_RecognizeAt = 0;       // cuándo volver a escuchar
+    // Contador de CancionesAuto: cuánto falta para la siguiente estrofa y cuál es.
+    void        SetAutoCountdown(const std::string& info, const std::string& preview = {});
+    void        UpdateAutoCountdown(int index, int64_t posMs, bool stopped);
     void        SearchAutoLyrics(std::vector<std::string> queries, size_t next, uint64_t gen,
                                  std::string label, double lengthSec);
     void        CollectChoices(std::vector<std::string> queries, size_t next, uint64_t gen);
@@ -1014,9 +1055,13 @@ private:
     void        ApplyLyricsChoice(const proyecthor::core::LyricsHit& hit);
     void        SetChoiceLabels(const std::vector<proyecthor::core::LyricsHit>& hits);
     std::vector<proyecthor::core::LyricsHit>    m_AutoChoices;
-    std::map<std::string, proyecthor::core::LyricsHit> m_AutoPicked;   // elegidas en esta sesión
+    // Delay y letra de cada canción, guardados en songs_meta/auto/.
+    std::string m_AutoMemKey;
+    proyecthor::core::SongMemory m_AutoMem;
+    bool        LoadAutoMemory(const std::string& key);
+    void        SaveAutoMemory() const;
+    std::string TextMemoryKey() const;
     int         m_AutoSearchMode = -1;   // «mis canciones» y «elijo yo»: si cambian se vuelve a buscar
-    std::map<std::string, int>  m_AutoDelays;   // delay de cada canción en esta sesión
     bool        m_AutoOwnClock = false;   // modo Texto sin reproductor: reloj propio
     int64_t     m_AutoClockStart = 0;
     bool        m_AutoPaused = false;
@@ -1045,6 +1090,8 @@ private:
     std::vector<AutoSoundSong>                  m_AutoSound;
     slint::Timer                                m_AutoTimer;
     void        UpdateHybridStatus(int64_t nowMs);
+    std::string NextChangeText(int64_t posMs) const;
+    const char* UiText(const char* es, const char* en) const { return m_UiLanguage == "en" ? en : es; }
     proyecthor::core::HybridFollower m_Hybrid;
     void        StopAutoLyrics();
     void        UpdateAutoLyrics();        // desde OnTick

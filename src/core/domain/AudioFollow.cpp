@@ -72,6 +72,12 @@ bool Silent(const Chroma& c) {
     for (float v : c) if (v != 0.0f) return false;
     return true;
 }
+// Lo oído, `shift` semitonos arriba, contra la referencia.
+double Dot(const Chroma& live, const Chroma& ref, int shift) {
+    double sum = 0;
+    for (int k = 0; k < 12; ++k) sum += live[static_cast<size_t>((k + shift) % 12)] * ref[static_cast<size_t>(k)];
+    return sum;
+}
 } // namespace
 
 void ChromaExtractor::Push(const int16_t* samples, size_t count, std::vector<Chroma>& out) {
@@ -91,7 +97,8 @@ void AudioFollower::SetSongs(std::vector<FollowSong> songs) {
 
 // Mejor final de ventana en [from, to) de una canción (o de todas), probando
 // también que suene un poco más lento o más rápido que la referencia.
-AudioFollower::Hit AudioFollower::Search(int onlySong, size_t from, size_t to) const {
+AudioFollower::Hit AudioFollower::Search(int onlySong, size_t from, size_t to,
+                                         const std::vector<int>& shifts) const {
     static constexpr double kScales[] = { 0.94, 1.0, 1.06 };
     struct Point { int song; size_t end; double score; };
     std::vector<Point> points;
@@ -105,7 +112,8 @@ AudioFollower::Hit AudioFollower::Search(int onlySong, size_t from, size_t to) c
         const auto& ref = m_Songs[s].frames;
         for (size_t end = std::max(from, kLiveMin / 2); end < std::min(to, ref.size()); ++end) {
             double best = 0;
-            for (double scale : kScales) {
+            int bestShift = 0;
+            for (int shift : shifts) for (double scale : kScales) {
                 double sum = 0;
                 size_t used = 0;
                 for (size_t i = 0; i < n; ++i) {   // i = 0 es lo más reciente
@@ -113,14 +121,16 @@ AudioFollower::Hit AudioFollower::Search(int onlySong, size_t from, size_t to) c
                     if (back > end) break;
                     const Chroma& a = m_Live[n - 1 - i];
                     if (Silent(a)) continue;
-                    const Chroma& b = ref[end - back];
-                    for (int k = 0; k < 12; ++k) sum += a[k] * b[k];
+                    sum += Dot(a, ref[end - back], shift);
                     ++used;
                 }
-                if (used >= kLiveMin / 2) best = std::max(best, sum / static_cast<double>(used));
+                if (used >= kLiveMin / 2 && sum / static_cast<double>(used) > best) {
+                    best = sum / static_cast<double>(used);
+                    bestShift = shift;
+                }
             }
             points.push_back({ s, end, best });
-            if (best > hit.score) hit = { s, end, best, 0 };
+            if (best > hit.score) hit = { s, end, best, 0, bestShift };
         }
     }
     const size_t near = static_cast<size_t>(3 * kFollowFps);
@@ -131,6 +141,33 @@ AudioFollower::Hit AudioFollower::Search(int onlySong, size_t from, size_t to) c
     return hit;
 }
 
+// Pasada rápida (menos puntos) por los 12 tonos: probar todos a fondo sería caro.
+// La banda puede tocar la canción subida o bajada respecto de la grabación.
+std::vector<int> AudioFollower::LikelyShifts() const {
+    double best[12] = {};
+    const size_t n = m_Live.size();
+    for (const auto& song : m_Songs) {
+        const auto& ref = song.frames;
+        for (size_t end = kLiveMin / 2; end < ref.size(); end += 3) {
+            for (int shift = 0; shift < 12; ++shift) {
+                double sum = 0;
+                size_t used = 0;
+                for (size_t i = 0; i < n && i <= end; i += 2) {
+                    const Chroma& a = m_Live[n - 1 - i];
+                    if (Silent(a)) continue;
+                    sum += Dot(a, ref[end - i], shift);
+                    ++used;
+                }
+                if (used >= kLiveMin / 4) best[shift] = std::max(best[shift], sum / static_cast<double>(used));
+            }
+        }
+    }
+    std::vector<int> order = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
+    std::stable_sort(order.begin(), order.end(), [&best](int a, int b) { return best[a] > best[b]; });
+    order.resize(2);
+    return order;
+}
+
 void AudioFollower::Analyze() {
     if (m_Live.size() < kLiveMin || m_Songs.empty()) return;
     if (m_State.song >= 0) {
@@ -138,7 +175,7 @@ void AudioFollower::Analyze() {
         // allá no le hace saltar).
         const size_t here = static_cast<size_t>(std::max(0.0, m_State.posSec) * kFollowFps);
         const size_t span = static_cast<size_t>(4 * kFollowFps);
-        const Hit near = Search(m_State.song, here > span ? here - span : 0, here + span);
+        const Hit near = Search(m_State.song, here > span ? here - span : 0, here + span, { m_State.shift });
         m_State.score = near.score;
         if (near.score >= kKeep) {
             m_Misses = 0;
@@ -149,7 +186,7 @@ void AudioFollower::Analyze() {
         // Cada tanto, comprobar que no haya cambiado de canción o saltado de parte.
         if (++m_Elsewhere >= 3 || m_Misses > 0) {
             m_Elsewhere = 0;
-            const Hit all = Search(-1, 0, SIZE_MAX);
+            const Hit all = Search(-1, 0, SIZE_MAX, { m_State.shift });
             if (all.song >= 0 && all.score >= kLock && all.score > near.score + 0.12 && all.score - all.rival >= kMargin) {
                 m_State.song = all.song;
                 m_State.posSec = all.end / kFollowFps;
@@ -159,18 +196,20 @@ void AudioFollower::Analyze() {
         if (m_Misses >= 8) { m_State = {}; m_CandSong = -1; }
         return;
     }
-    const Hit hit = Search(-1, 0, SIZE_MAX);
+    const Hit hit = Search(-1, 0, SIZE_MAX, LikelyShifts());
     m_State.score = hit.score;
     if (hit.song < 0 || hit.score < kLock || hit.score - hit.rival < kMargin) { m_CandSong = -1; return; }
     const double pos = hit.end / kFollowFps;
     // Dos análisis seguidos deben coincidir y avanzar como el reloj.
-    if (hit.song == m_CandSong && std::abs(pos - m_CandPos - 1.0) < 1.0) {
+    if (hit.song == m_CandSong && hit.shift == m_CandShift && std::abs(pos - m_CandPos - 1.0) < 1.0) {
         m_State.song = hit.song;
         m_State.posSec = pos;
+        m_State.shift = hit.shift;
         m_Misses = m_Elsewhere = 0;
     }
     m_CandSong = hit.song;
     m_CandPos  = pos;
+    m_CandShift = hit.shift;
 }
 
 const FollowState& AudioFollower::Feed(const std::vector<Chroma>& frames) {

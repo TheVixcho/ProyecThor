@@ -9,6 +9,15 @@
 
 No subscriptions, no accounts, no locked modules.
 
+![Song view with the slides of an example song and the live controls](docs/screenshots/songs.png)
+
+| | |
+| :---: | :---: |
+| ![Video and image library](docs/screenshots/media.png)<br>Media library and playback queue | ![Public alerts](docs/screenshots/alerts.png)<br>Public and stage alerts |
+| ![Service playlists](docs/screenshots/services.png)<br>Service playlists and templates | ![AutoSongs](docs/screenshots/autosongs.png)<br>AutoSongs (experimental, Linux) |
+
+<sub>Screenshots of the Spanish interface with generic example content.</sub>
+
 ## Download
 
 Get the installer for your system from [Releases](https://github.com/TheVixcho/ProyecThor/releases):
@@ -50,7 +59,7 @@ The app checks for updates, verifies each download with SHA-256 and installs it 
 
 ## Privacy
 
-Your libraries and media stay on your machine. The app connects to the internet for features such as update checks, the web browser and casting. **Online lyrics search** is optional: when you use it, the title and author you type are sent to [lrclib.net](https://lrclib.net). Lyrics belong to their authors; make sure you have the license you need to project them.
+Your libraries and media stay on your machine. The app connects to the internet for features such as update checks, the web browser and casting. **Song recognition** (experimental, Linux, off by default) sends an audio fingerprint of what the microphone or the computer is playing to Shazam through [SongRec](https://github.com/marin-m/SongRec), an unofficial client you install separately. **Online lyrics search** is optional: when you use it, the title and author you type are sent to [lrclib.net](https://lrclib.net). Lyrics belong to their authors; make sure you have the license you need to project them. **Voice following** in DetectionAuto is optional: the button downloads whisper.cpp (GitHub) and a speech model (Hugging Face), and the audio is processed only on your computer.
 
 ## Requirements
 

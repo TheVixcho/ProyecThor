@@ -638,7 +638,7 @@ export component MainWindow inherits Window {
     callback playlist-remove-song(string);
     in-out property <int> selected-library-index: -1;
     in property <string> selected-library-path: "";
-    in property <string> selected-item-title: "Selecciona una canción o pasaje";
+    in property <string> selected-item-title: @tr("Selecciona una canción o pasaje");
 
     // Unified Item Action / Rename / Delete Modal state
     // kind: 0=Canción, 1=Multimedia, 2=Documento, 3=Música, 4=Fondo, 5=Overlay
@@ -655,7 +655,7 @@ export component MainWindow inherits Window {
     in-out property <bool>   confirm-open: false;
     in property <string>     confirm-title: "";
     in property <string>     confirm-message: "";
-    in property <string>     confirm-ok-label: "Aceptar";
+    in property <string>     confirm-ok-label: @tr("Aceptar");
     in property <bool>       confirm-danger: false;
     callback confirm-accepted();
     callback confirm-cancelled();
@@ -731,7 +731,7 @@ export component MainWindow inherits Window {
     in property <string> online-status: "";
 
     // Bible fullscreen state
-    in property <string> current-bible-name: "Sin Biblia";
+    in property <string> current-bible-name: @tr("Sin Biblia");
     in property <[string]> bible-version-names: [];
     in-out property <int> selected-bible-version-idx: 0;
     in-out property <bool> bible-version-menu-open: false;
@@ -799,9 +799,9 @@ export component MainWindow inherits Window {
     in property <string> live-text: "";
     in property <string> live-ref: "";
     in property <bool> live-is-bible: false;
-    in property <string> live-bg-name: "Sin fondo";
+    in property <string> live-bg-name: @tr("Sin fondo");
     in property <color> live-bg-solid-color: #030304;
-    in property <string> live-overlay-name: "Sin overlay";
+    in property <string> live-overlay-name: @tr("Sin overlay");
     in property <[LibraryItem]> bg-dock-items: [];
     in-out property <bool> bg-grid: false;   // Fondos en cuadrícula (solo imagen y título) o en lista
     in property <[BgFolderItem]> bg-folders: [];
@@ -869,7 +869,7 @@ export component MainWindow inherits Window {
     // Lista de elementos del overlay en edición + selección actual.
     in property <[OverlayElementItem]> ov-canvas-elements: [];
     in-out property <int> ov-canvas-selected: -1;   // índice del elemento seleccionado
-    in-out property <string> ov-canvas-name: "Nuevo Overlay";
+    in-out property <string> ov-canvas-name: @tr("Nuevo Overlay");
     in property <bool> ov-canvas-dirty: false;       // hay cambios sin guardar
     callback ov-canvas-new();                         // crear overlay vacío
     callback ov-canvas-open(int);                     // abrir overlay guardado (índice en overlay-layer-items)
@@ -921,7 +921,7 @@ export component MainWindow inherits Window {
     callback ov-sel-clock-mode-changed(int);
     callback ov-sel-color-changed(int, int, int);     // RGB 0..255
     callback ov-canvas-name-changed(string);
-    in-out property <string> ov-ed-name: "Nuevo Overlay";
+    in-out property <string> ov-ed-name: @tr("Nuevo Overlay");
     in-out property <bool> ov-ed-show-clock: true;
     in-out property <int> ov-ed-clock-mode: 0; // 0=Hora en Vivo, 1=En Retroceso, 2=Hacia Arriba
     in-out property <int> ov-ed-time-format: 0; // 0=HH:MM:SS, 1=HH:MM, 2=hh:mm AM/PM, 3=hh:mm:ss AM/PM, 4=MM:SS
@@ -1090,7 +1090,7 @@ export component MainWindow inherits Window {
     out property <float> ui-scale: Math.min(1.0, Math.max(0.55, Math.min(root.width / root.ui-ref-w, root.height / root.ui-ref-h)));
     in-out property <int> output-target-mode: 0; // 0=Todas, 1=Solo Público, 2=Solo LAN, 3=Solo Stage, >=4=Sala Extra
     in-out property <int> inspected-screen-idx: 0; // 0=Público, 1=LAN, 2=Stage, >=3=Sala Extra
-    in property <string> inspected-screen-name: "Público";
+    in property <string> inspected-screen-name: @tr("Público");
     in property <bool> preview-has-video-bg: false;
 
     // Preview Custom Overlay & Clock properties
@@ -1114,7 +1114,7 @@ export component MainWindow inherits Window {
     in property <int> preview-ov-pos-preset: 3;
     in property <float> preview-ov-pos-x: 0.85;
     in property <float> preview-ov-pos-y: 0.10;
-    in property <string> preview-style-name: "Predeterminado";
+    in property <string> preview-style-name: @tr("Predeterminado");
     in property <bool> preview-own-style: false;
     in property <float> preview-text-size: 60.0;
     // Tamaño lógico real de la salida inspeccionada (lo fija C++). La Vista en vivo
@@ -1160,14 +1160,14 @@ export component MainWindow inherits Window {
     in property <[PadItem]> pads: [];
 
     // Capture Devices (Tab 8)
-    in property <string> capture-status: "Conecta una capturadora HDMI o cámara USB y pulsa Refrescar.";
+    in property <string> capture-status: @tr("Conecta una capturadora HDMI o cámara USB y pulsa Refrescar.");
     in property <[CaptureDeviceItem]> capture-devices: [];
     in-out property <int> selected-capture-idx: -1;
 
     // Network Hub (Tab 5): Servicios 100% independientes (Video LAN, Smart TV Cast, Chat LAN, Celular, OSC)
     in-out property <int> net-subtab: 0; // 0=Transmisión LAN, 1=Chat LAN, 2=Celular, 3=Luces OSC
     in-out property <bool> lan-running: false;
-    in property <string> lan-url: "Inactivo — pulsa Iniciar para transmitir video/letras en tu red local";
+    in property <string> lan-url: @tr("Inactivo — pulsa Iniciar para transmitir video/letras en tu red local");
     in-out property <string> lan-host-ip: "";
     in-out property <string> lan-port-input: "8080";
     in-out property <bool> lan-transparent: false;
@@ -1176,22 +1176,22 @@ export component MainWindow inherits Window {
     in-out property <bool> lan-send-overlay: true;
     in-out property <bool> lan-own-style: false;
     in property <int> lan-assigned-style-idx: -1;
-    in property <string> lan-style-summary: "Siguiendo estilo de Público";
+    in property <string> lan-style-summary: @tr("Siguiendo estilo de Público");
     in-out property <bool> lan-high-quality: true;
     in-out property <int> lan-res-preset: 1;     // 0=640x360, 1=1280x720, 2=1920x1080
     in-out property <int> lan-video-mode: 1;     // 0=Ahorro(LowLatency), 1=Normal(HighQuality), 2=Máxima(UltraStable)
     in-out property <int> lan-target-fps: 30;    // 30 or 60 (for UltraStable)
     in-out property <float> lan-jpeg-quality: 80.0;
-    in-out property <string> lan-copy-feedback: "Copiar";
+    in-out property <string> lan-copy-feedback: @tr("Copiar");
     in property <image> lan-qr-image;
     in property <bool> has-lan-qr: false;
 
     // Smart TV Screen Sharing (DLNA / UPnP + IP directa) & Firewall Diagnosis
     in property <[SmartTvItem]> smart-tv-devices: [];
     in-out property <string> smart-tv-manual-ip: "";
-    in property <string> smart-tv-status: "Pulsa 'Buscar Smart TVs' o escribe la IP de tu Smart TV para enviar la pantalla (DLNA / Wi-Fi).";
+    in property <string> smart-tv-status: @tr("Pulsa 'Buscar Smart TVs' o escribe la IP de tu Smart TV para enviar la pantalla (DLNA / Wi-Fi).");
     in property <bool> smart-tv-scanning: false;
-    in property <string> lan-firewall-status: "Comprobando firewall local...";
+    in property <string> lan-firewall-status: @tr("Comprobando firewall local...");
     in property <bool> lan-firewall-warning: false;
     // UI-local: expandir opciones avanzadas de red (IP/puerto) en el panel LAN
     in-out property <bool> lan-advanced-open: false;
@@ -1239,8 +1239,8 @@ export component MainWindow inherits Window {
     in property <[LibraryItem]> hub-recent-media: [];
     in property <[MusicTrackItem]> hub-recent-music: [];
     in property <[LibraryItem]> hub-recent-docs: [];
-    in property <string> music-now-playing: "Sin pista en reproducción";
-    in property <string> music-now-subtitle: "Selecciona una pista para reproducir";
+    in property <string> music-now-playing: @tr("Sin pista en reproducción");
+    in property <string> music-now-subtitle: @tr("Selecciona una pista para reproducir");
     in-out property <bool> music-playing: false;
     in-out property <bool> music-paused: false;
     in-out property <bool> music-loop: false;
@@ -1267,7 +1267,7 @@ export component MainWindow inherits Window {
     in-out property <float> music-fx-echo: 0.0;
     in-out property <float> music-fx-wide: 0.0;
     in-out property <int>   music-studio-tab: 0;    // 0 Ecualizador · 1 Efectos
-    in property <string> music-dynamic-eq-status: "Inactiva — activa para nivelación y balance espectral adaptativo";
+    in property <string> music-dynamic-eq-status: @tr("Inactiva — activa para nivelación y balance espectral adaptativo");
     in-out property <int> music-eq-preset: 0;
     in-out property <float> music-eq-60: 0.0;
     in-out property <float> music-eq-230: 0.0;
@@ -1278,13 +1278,13 @@ export component MainWindow inherits Window {
     // Tab 10: Documentos (PDF / Presentaciones / Navegador HTML & Web)
     in-out property <int> doc-subtab: 0; // 0=PDF e Imágenes, 1=Navegador
     in property <[DocPageItem]> doc-pages: [];
-    in property <string> doc-title: "Documentos — Selecciona un PDF o documento";
-    in property <string> doc-status: "Coloca archivos .pdf o imágenes en assets/documents o pulsa Importar.";
+    in property <string> doc-title: @tr("Documentos — Selecciona un PDF o documento");
+    in property <string> doc-status: @tr("Coloca archivos .pdf o imágenes en assets/documents o pulsa Importar.");
     in-out property <int> active-doc-page-idx: -1;
 
     // Navegador (Categoría dentro de Documentos para HTML local y sitios HTTPS)
     in-out property <string> web-url-input: "https://";
-    in property <string> web-status: "Ingresa una URL (https://...) o carga un archivo .html/.htm.";
+    in property <string> web-status: @tr("Ingresa una URL (https://...) o carga un archivo .html/.htm.");
     in property <image> web-preview-image;
     in property <bool> has-web-preview: false;
     in-out property <bool> web-live-active: false;
@@ -1313,15 +1313,15 @@ export component MainWindow inherits Window {
     // Tab 12: Consola Debug
     in property <string> debug-stats: "";
     in property <string> debug-fps-text: "0.0";
-    in property <string> debug-video-fps-text: "Sin video";
+    in property <string> debug-video-fps-text: @tr("Sin video");
     in property <string> debug-cpu-text: "0.0%";
     in property <string> debug-ram-text: "0.0 MB";
-    in property <string> debug-peak-ram-text: "Pico 0.0 MB";
+    in property <string> debug-peak-ram-text: @tr("Pico 0.0 MB");
     in property <string> debug-paths: "";
     in property <string> debug-log: "";
 
     in-out property <bool> chat-running: false;
-    in property <string> chat-url: "Inactivo — inicia el Chat de Equipo sin activar transmisión de video";
+    in property <string> chat-url: @tr("Inactivo — inicia el Chat de Equipo sin activar transmisión de video");
     in property <image> chat-qr-image;
     in property <bool> has-chat-qr: false;
 
@@ -1332,14 +1332,14 @@ export component MainWindow inherits Window {
     callback cancel-pairing();
     callback forget-phones();
 
-    in property <string> chat-log: "Pulsa 'Iniciar Chat LAN (Puerto 8082)' para abrir el chat ligero sin video.";
+    in property <string> chat-log: @tr("Pulsa 'Iniciar Chat LAN (Puerto 8082)' para abrir el chat ligero sin video.");
     in-out property <string> chat-input: "";
 
     in-out property <string> osc-host: "127.0.0.1";
     in-out property <string> osc-port: "9000";
     in-out property <string> osc-address: "/cue/1";
     in-out property <string> osc-args: "1";
-    in property <string> osc-status: "Listo para enviar mensajes OSC (QLC+, grandMA, Resolume, TouchOSC)";
+    in property <string> osc-status: @tr("Listo para enviar mensajes OSC (QLC+, grandMA, Resolume, TouchOSC)");
 
     // Settings, Themes, GPU/NVENC, Upscalers & Updater
     in-out property <int> active-theme-idx: 0;
@@ -1404,7 +1404,7 @@ export component MainWindow inherits Window {
     // Temas con fondo animado tipo "shift" (gradiente que respira). variant: 0=DarkShift, 1=AuroraShift
     in-out property <bool> theme-animated: false;
     in-out property <int> theme-anim-variant: 0;
-    in property <string> update-status: "Listo para comprobar en GitHub Releases (TheVixcho/ProyecThor)";
+    in property <string> update-status: @tr("Listo para comprobar en GitHub Releases (TheVixcho/ProyecThor)");
     in property <bool> update-available: false;
     // Ventana de actualización. Etapas: 0=aviso, 1=descargando, 2=instalando, 3=error
     in-out property <bool> update-modal-open: false;
@@ -1474,8 +1474,27 @@ export component MainWindow inherits Window {
         : root.auto-songs-status-code == 18 ? @tr("Reconocida por el sonido")
         : root.auto-songs-status-code == 19 ? @tr("Pulsa «Iniciar» primero")
         : root.auto-songs-status-code == 20 ? @tr("No hay nada sonando en un reproductor")
+        : root.auto-songs-status-code == 21 ? @tr("Escuchando para reconocer la canción…")
+        : root.auto-songs-status-code == 22 ? @tr("No la reconocí: vuelvo a intentarlo")
+        : root.auto-songs-status-code == 23 ? @tr("Elige tu canción")
+        : root.auto-songs-status-code == 24 ? @tr("Ninguna canción tuya se parece a ese título")
+        : root.auto-songs-status-code == 25 ? @tr("Sin tiempos: pulsa «Buscar tempo»")
+        : root.auto-songs-status-code == 26 ? @tr("Esa letra no cuadra con la tuya: prueba otra")
+        : root.auto-songs-status-code == 27 ? @tr("Tiempos guardados en tu canción")
+        : root.auto-songs-status-code == 28 ? @tr("Siguiendo la voz en tu canción")
         : "";
     in property <[string]> auto-songs-lines: [];
+    in property <bool> recognize-available: false;
+    in-out property <bool> auto-songs-recognize: false;
+    in-out property <bool> auto-songs-detect-auto: false;
+    callback auto-songs-recognize-changed();
+    in-out property <bool> auto-songs-local-only: false;
+    in property <bool> auto-songs-can-tempo: false;
+    callback auto-songs-local-only-changed();
+    callback auto-songs-search-tempo();
+    in-out property <int> auto-songs-language: 0;
+    in property <string> auto-songs-next: "";
+    in property <string> auto-songs-next-text: "";
     in property <int> auto-songs-index: -1;
     in-out property <bool> listen-mic: false;
     in-out property <int> auto-songs-lead: 10;      // décimas de segundo; >0 antes, <0 después
@@ -1484,6 +1503,13 @@ export component MainWindow inherits Window {
     in-out property <bool> auto-songs-choose: false;
     in property <[string]> auto-songs-choices: [];
     callback auto-songs-pick(int);
+    in property <bool> auto-songs-not-found: false;
+    in-out property <string> auto-songs-manual-query: "";
+    callback auto-songs-manual-search();
+    in property <bool> detect-available: false;
+    in property <int> auto-songs-voice-state: 0;
+    in property <int> auto-songs-voice-progress: 0;
+    callback auto-songs-download-voice();
     callback auto-songs-show-choices();
     in-out property <bool> auto-songs-by-text: false;
     in-out property <string> auto-songs-query: "";
@@ -2314,6 +2340,10 @@ export component MainWindow inherits Window {
                 if root.active-tab == 18 : GlassCard {
                     vertical-stretch: 1;
                     AutoSongsOptions {
+                        detect-available: root.detect-available;
+                        voice-state: root.auto-songs-voice-state;
+                        voice-progress: root.auto-songs-voice-progress;
+                        download-voice => { root.auto-songs-download-voice(); }
                         running: root.auto-songs-on;
                         use-mic <=> root.listen-mic;
                         use-text <=> root.auto-songs-by-text;
@@ -2324,12 +2354,22 @@ export component MainWindow inherits Window {
                         play-pause => { root.auto-songs-play-pause(); }
                         no-parens <=> root.auto-songs-no-parens;
                         no-slashes <=> root.auto-songs-no-slashes;
+                        recognize-available: root.recognize-available;
+                        recognize <=> root.auto-songs-recognize;
+                        detect-auto <=> root.auto-songs-detect-auto;
+                        language <=> root.auto-songs-language;
+                        local-only <=> root.auto-songs-local-only;
+                        can-tempo: root.auto-songs-can-tempo;
+                        local-only-changed => { root.auto-songs-local-only-changed(); }
+                        search-tempo => { root.auto-songs-search-tempo(); }
+                        recognize-changed => { root.auto-songs-recognize-changed(); }
                         lead <=> root.auto-songs-lead;
                         use-local <=> root.auto-songs-local;
                         choose <=> root.auto-songs-choose;
                         toggle => { root.toggle-auto-songs(); }
                         source-changed => { root.listen-source-changed(); }
                         options-changed => { root.auto-songs-options-changed(); }
+                        go-songs => { root.go-tab(0); }
                         show-choices => { root.auto-songs-show-choices(); }
                     }
                 }
@@ -2344,7 +2384,7 @@ export component MainWindow inherits Window {
                         PanelHeader {
                             icon: @image-url("icons/folder.svg");
                             title: @tr("Biblioteca");
-                            meta: root.hub-total-count + " elementos";
+                            meta: root.hub-total-count + @tr(" elementos");
                             IconButton {
                                 icon: @image-url("icons/refresh.svg");
                                 active: root.hub-scanning;
@@ -3200,7 +3240,7 @@ export component MainWindow inherits Window {
                                     clicked => { root.apply-overlay-editor(0); }
                                 }
                                 for scr in root.screen-matrix-items : GlassButton {
-                                    label: scr.id == 0 ? "Público" : (scr.id == 1 ? "LAN" : (scr.id == 2 ? "Stage" : scr.name));
+                                    label: scr.id == 0 ? @tr("Público") : (scr.id == 1 ? "LAN" : (scr.id == 2 ? "Stage" : scr.name));
                                     compact: true;
                                     primary: root.output-target-mode == (scr.id + 1);
                                     clicked => { root.apply-overlay-editor(scr.id + 1); }
@@ -3335,7 +3375,7 @@ export component MainWindow inherits Window {
                                                         }
                                                     }
                                                     GlassButton {
-                                                        label: root.ov-ed-timer-running ? "Pausar" : "Iniciar";
+                                                        label: root.ov-ed-timer-running ? @tr("Pausar") : @tr("Iniciar");
                                                         icon: root.ov-ed-timer-running ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
                                                         has-icon: true;
                                                         compact: true;
@@ -3416,7 +3456,7 @@ export component MainWindow inherits Window {
                                     VerticalLayout {
                                         padding: 11px;
                                         spacing: 7px;
-                                        Text { text: "Texto / Etiqueta Opcional"; color: Theme.text-primary; font-size: 12px; font-weight: 700; }
+                                        Text { text: @tr("Texto / Etiqueta Opcional"); color: Theme.text-primary; font-size: 12px; font-weight: 700; }
                                         HorizontalLayout {
                                             spacing: 8px;
                                             LineEdit {
@@ -3444,7 +3484,7 @@ export component MainWindow inherits Window {
                                     VerticalLayout {
                                         padding: 11px;
                                         spacing: 7px;
-                                        Text { text: "Posición en Pantalla"; color: Theme.text-primary; font-size: 12px; font-weight: 700; }
+                                        Text { text: @tr("Posición en Pantalla"); color: Theme.text-primary; font-size: 12px; font-weight: 700; }
                                         HorizontalLayout {
                                             spacing: 4px;
                                             GlassButton { label: @tr("Sup-Izq"); compact: true; horizontal-stretch: 1; primary: root.ov-ed-pos-preset == 1; clicked => { root.ov-ed-pos-preset = 1; root.ov-editor-props-changed(); } }
@@ -3486,11 +3526,11 @@ export component MainWindow inherits Window {
                                     VerticalLayout {
                                         padding: 11px;
                                         spacing: 8px;
-                                        Text { text: "Colores, Fondo y Tamaño"; color: Theme.text-primary; font-size: 12px; font-weight: 700; }
+                                        Text { text: @tr("Colores, Fondo y Tamaño"); color: Theme.text-primary; font-size: 12px; font-weight: 700; }
 
                                         HorizontalLayout {
                                             spacing: 6px;
-                                            Text { text: "Color Texto:"; color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; width: 76px; }
+                                            Text { text: @tr("Color Texto:"); color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; width: 76px; }
                                             Rectangle { width: 22px; height: 22px; border-radius: 5px; background: #ffffff; border-width: 1px; border-color: #ffffff66; TouchArea { mouse-cursor: pointer; clicked => { root.ov-editor-select-text-color(255, 255, 255); } } }
                                             Rectangle { width: 22px; height: 22px; border-radius: 5px; background: #fbbf24; border-width: 1px; border-color: #ffffff44; TouchArea { mouse-cursor: pointer; clicked => { root.ov-editor-select-text-color(251, 191, 36); } } }
                                             Rectangle { width: 22px; height: 22px; border-radius: 5px; background: #38bdf8; border-width: 1px; border-color: #ffffff44; TouchArea { mouse-cursor: pointer; clicked => { root.ov-editor-select-text-color(56, 189, 248); } } }
@@ -3511,7 +3551,7 @@ export component MainWindow inherits Window {
 
                                         HorizontalLayout {
                                             spacing: 6px;
-                                            Text { text: "Color Fondo:"; color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; width: 76px; }
+                                            Text { text: @tr("Color Fondo:"); color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; width: 76px; }
                                             Rectangle { width: 22px; height: 22px; border-radius: 5px; background: #09090b; border-width: 1px; border-color: #ffffff44; TouchArea { mouse-cursor: pointer; clicked => { root.ov-editor-select-bg-color(9, 9, 11); } } }
                                             Rectangle { width: 22px; height: 22px; border-radius: 5px; background: #0c4a6e; border-width: 1px; border-color: #ffffff44; TouchArea { mouse-cursor: pointer; clicked => { root.ov-editor-select-bg-color(12, 74, 110); } } }
                                             Rectangle { width: 22px; height: 22px; border-radius: 5px; background: #1d4ed8; border-width: 1px; border-color: #ffffff44; TouchArea { mouse-cursor: pointer; clicked => { root.ov-editor-select-bg-color(29, 78, 216); } } }
@@ -3521,7 +3561,7 @@ export component MainWindow inherits Window {
                                             Rectangle { width: 22px; height: 22px; border-radius: 5px; background: #831843; border-width: 1px; border-color: #ffffff44; TouchArea { mouse-cursor: pointer; clicked => { root.ov-editor-select-bg-color(131, 24, 67); } } }
                                             Rectangle { width: 22px; height: 22px; border-radius: 5px; background: #78350f; border-width: 1px; border-color: #ffffff44; TouchArea { mouse-cursor: pointer; clicked => { root.ov-editor-select-bg-color(120, 53, 15); } } }
                                             Rectangle { width: 22px; height: 22px; border-radius: 5px; background: #ffffff; border-width: 1px; border-color: #ffffff66; TouchArea { mouse-cursor: pointer; clicked => { root.ov-editor-select-bg-color(255, 255, 255); } } }
-                                            Text { text: "Opacidad: " + Math.round(root.ov-ed-bg-opacity * 100) + "%"; color: Theme.text-secondary; font-size: 10.5px; vertical-alignment: center; }
+                                            Text { text: @tr("Opacidad: ") + Math.round(root.ov-ed-bg-opacity * 100) + "%"; color: Theme.text-secondary; font-size: 10.5px; vertical-alignment: center; }
                                             Slider { horizontal-stretch: 1; minimum: 0.0; maximum: 1.0; value <=> root.ov-ed-bg-opacity; changed => { root.ov-editor-props-changed(); } }
                                         }
 
@@ -3530,13 +3570,13 @@ export component MainWindow inherits Window {
                                             HorizontalLayout {
                                                 horizontal-stretch: 1;
                                                 spacing: 6px;
-                                                Text { text: "Texto: " + Math.round(root.ov-ed-font-size) + "px"; color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; width: 82px; }
+                                                Text { text: @tr("Texto: ") + Math.round(root.ov-ed-font-size) + "px"; color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; width: 82px; }
                                                 Slider { horizontal-stretch: 1; minimum: 16.0; maximum: 260.0; value <=> root.ov-ed-font-size; changed => { root.ov-editor-props-changed(); } }
                                             }
                                             HorizontalLayout {
                                                 horizontal-stretch: 1;
                                                 spacing: 6px;
-                                                Text { text: "Bordes: " + Math.round(root.ov-ed-radius) + "px"; color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; width: 78px; }
+                                                Text { text: @tr("Bordes: ") + Math.round(root.ov-ed-radius) + "px"; color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; width: 78px; }
                                                 Slider { horizontal-stretch: 1; minimum: 0.0; maximum: 48.0; value <=> root.ov-ed-radius; changed => { root.ov-editor-props-changed(); } }
                                             }
                                         }
@@ -3555,13 +3595,13 @@ export component MainWindow inherits Window {
                                             HorizontalLayout {
                                                 horizontal-stretch: 1;
                                                 spacing: 6px;
-                                                Text { text: "Relleno: " + Math.round(root.ov-ed-box-padding) + "px"; color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; width: 82px; }
+                                                Text { text: @tr("Relleno: ") + Math.round(root.ov-ed-box-padding) + "px"; color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; width: 82px; }
                                                 Slider { horizontal-stretch: 1; minimum: 6.0; maximum: 100.0; value <=> root.ov-ed-box-padding; changed => { root.ov-editor-props-changed(); } }
                                             }
                                             HorizontalLayout {
                                                 horizontal-stretch: 1;
                                                 spacing: 6px;
-                                                Text { text: root.ov-ed-min-width < 1.0 ? "Ancho: Auto" : ("Ancho: " + Math.round(root.ov-ed-min-width) + "px"); color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; width: 88px; }
+                                                Text { text: root.ov-ed-min-width < 1.0 ? @tr("Ancho: Auto") : (@tr("Ancho: ") + Math.round(root.ov-ed-min-width) + "px"); color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; width: 88px; }
                                                 Slider { horizontal-stretch: 1; minimum: 0.0; maximum: 1600.0; value <=> root.ov-ed-min-width; changed => { root.ov-editor-props-changed(); } }
                                             }
                                         }
@@ -3569,12 +3609,12 @@ export component MainWindow inherits Window {
                                         HorizontalLayout {
                                             spacing: 6px;
                                             GlassButton {
-                                                label: root.ov-ed-show-border ? "Borde: ON" : "Borde: OFF";
+                                                label: root.ov-ed-show-border ? @tr("Borde: ON") : @tr("Borde: OFF");
                                                 compact: true;
                                                 primary: root.ov-ed-show-border;
                                                 clicked => { root.ov-ed-show-border = !root.ov-ed-show-border; root.ov-editor-props-changed(); }
                                             }
-                                            Text { text: "Color Borde:"; color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; }
+                                            Text { text: @tr("Color Borde:"); color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; }
                                             Rectangle { width: 20px; height: 20px; border-radius: 5px; background: #38bdf8; border-width: 1px; border-color: #ffffff44; TouchArea { mouse-cursor: pointer; clicked => { root.ov-editor-select-border-color(56, 189, 248); } } }
                                             Rectangle { width: 20px; height: 20px; border-radius: 5px; background: #f59e0b; border-width: 1px; border-color: #ffffff44; TouchArea { mouse-cursor: pointer; clicked => { root.ov-editor-select-border-color(245, 158, 11); } } }
                                             Rectangle { width: 20px; height: 20px; border-radius: 5px; background: #22c55e; border-width: 1px; border-color: #ffffff44; TouchArea { mouse-cursor: pointer; clicked => { root.ov-editor-select-border-color(34, 197, 94); } } }
@@ -4382,6 +4422,15 @@ export component MainWindow inherits Window {
                         spacing: 10px;
                         vertical-stretch: 1;
 
+                        // Cambio rápido a la letra automática.
+                        if root.active-tab == 0 : HorizontalLayout {
+                            alignment: end;
+                            FilterChip {
+                                label: @tr("Modo CancionesAuto");
+                                clicked => { root.go-tab(18); }
+                            }
+                        }
+
                         HorizontalLayout {
                             alignment: space-between;
                             VerticalLayout {
@@ -4396,7 +4445,7 @@ export component MainWindow inherits Window {
                                     overflow: elide;
                                 }
                                 if root.active-tab == 0 && root.selected-song-author != "" : Text {
-                                    text: "Autor: " + root.selected-song-author;
+                                    text: @tr("Autor: ") + root.selected-song-author;
                                     color: Theme.text-muted;
                                     font-size: 11px;
                                     overflow: elide;
@@ -4678,7 +4727,7 @@ export component MainWindow inherits Window {
                                             padding-right: 12px;
                                             alignment: space-between;
                                             Text {
-                                                text: root.has-hover-video-frame ? "VISTA PREVIA EN VIVO (HOVER)" : ("PREVIEW: " + root.selected-item-title);
+                                                text: root.has-hover-video-frame ? @tr("VISTA PREVIA EN VIVO (HOVER)") : ("PREVIEW: " + root.selected-item-title);
                                                 color: root.has-hover-video-frame ? Theme.live-green : #ffffff;
                                                 font-size: 11.5px;
                                                 font-weight: 700;
@@ -4715,7 +4764,7 @@ export component MainWindow inherits Window {
                                                     colorize: Theme.accent-strong;
                                                 }
                                                 Text {
-                                                    text: "Cola de Reproducción (" + root.video-queue-items.length + ")";
+                                                    text: @tr("Cola de Reproducción (") + root.video-queue-items.length + ")";
                                                     color: Theme.text-primary;
                                                     font-size: 13px;
                                                     font-weight: 700;
@@ -4732,7 +4781,7 @@ export component MainWindow inherits Window {
                                                 GlassButton {
                                                     height: 30px;
                                                     y: (parent.height - self.height) / 2;
-                                                    label: root.video-queue-playing ? "Detener" : "Reproducir";
+                                                    label: root.video-queue-playing ? @tr("Detener") : @tr("Reproducir");
                                                     icon: root.video-queue-playing ? @image-url("icons/stop.svg") : @image-url("icons/play.svg");
                                                     has-icon: true;
                                                     compact: true;
@@ -4862,8 +4911,8 @@ export component MainWindow inherits Window {
                                     height: 120px;
                                     Text {
                                         text: root.active-tab == 2
-                                            ? "Selecciona un video, imagen o audio de tu biblioteca para previsualizarlo antes de enviarlo a pantalla."
-                                            : "Selecciona un fondo de tu carpeta Fondos (backgrounds/) o un Overlay PNG.";
+                                            ? @tr("Selecciona un video, imagen o audio de tu biblioteca para previsualizarlo antes de enviarlo a pantalla.")
+                                            : @tr("Selecciona un fondo de tu carpeta Fondos (backgrounds/) o un Overlay PNG.");
                                         color: Theme.text-muted;
                                         font-size: 12.5px;
                                         horizontal-alignment: center;
@@ -4922,8 +4971,8 @@ export component MainWindow inherits Window {
                                     alignment: space-between;
                                     VerticalLayout {
                                         spacing: 2px;
-                                        Text { text: "Mis Estilos de Letras (" + root.saved-style-cards.length + ")"; color: Theme.text-primary; font-size: 15px; font-weight: 700; }
-                                        Text { text: "Define estilos propios (.theme) y elige a qué pantalla enviar cada estilo de letra (ej. letras gigantes solo para LAN)."; color: Theme.text-muted; font-size: 11.5px; }
+                                        Text { text: @tr("Mis Estilos de Letras (") + root.saved-style-cards.length + ")"; color: Theme.text-primary; font-size: 15px; font-weight: 700; }
+                                        Text { text: @tr("Define estilos propios (.theme) y elige a qué pantalla enviar cada estilo de letra (ej. letras gigantes solo para LAN)."); color: Theme.text-muted; font-size: 11.5px; }
                                     }
                                     GlassButton {
                                         label: @tr("Crear Nuevo Estilo");
@@ -5021,7 +5070,7 @@ export component MainWindow inherits Window {
                                     preview-font-family: sc.font-family-name;
                                     preview-font-weight: sc.font-weight-val;
                                     active: sc.active-on-target;
-                                    apply-label: root.style-target-mode == 0 ? "Aplicar a Todas" : ("Aplicar a " + root.style-target-label);
+                                    apply-label: root.style-target-mode == 0 ? @tr("Aplicar a Todas") : (@tr("Aplicar a ") + root.style-target-label);
                                     assigned-screens-label: sc.assigned-screens-label;
                                     screen-targets: sc.screen-targets;
                                     apply-style => {
@@ -5047,7 +5096,7 @@ export component MainWindow inherits Window {
                             // Editor Header Bar
                             HorizontalLayout {
                                 spacing: 8px;
-                                Text { text: "Editor de Estilo:"; color: Theme.text-secondary; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+                                Text { text: @tr("Editor de Estilo:"); color: Theme.text-secondary; font-size: 13px; font-weight: 700; vertical-alignment: center; }
                                 LineEdit {
                                     horizontal-stretch: 1;
                                     placeholder-text: @tr("Nombre del estilo (ej. Alabanza Principal, LAN Gigante, Biblia)...");
@@ -5063,7 +5112,7 @@ export component MainWindow inherits Window {
                                         padding-left: 9px;
                                         padding-right: 9px;
                                         Text {
-                                            text: "Destino: " + root.style-target-label;
+                                            text: @tr("Destino: ") + root.style-target-label;
                                             color: Theme.accent-strong;
                                             font-size: 11px;
                                             font-weight: 700;
@@ -5125,7 +5174,7 @@ export component MainWindow inherits Window {
                                             lyrics-preview := StyledTextBlock {
                                                 width: 100%;
                                                 height: 100%;
-                                                text-body: root.live-text == "" ? "Porque de tal manera amó Dios al mundo que ha dado a su Hijo unigénito, para que todo aquel que en él cree no se pierda" : root.live-text;
+                                                text-body: root.live-text == "" ? @tr("Porque de tal manera amó Dios al mundo que ha dado a su Hijo unigénito, para que todo aquel que en él cree no se pierda") : root.live-text;
                                                 text-size: Math.max(8.0, root.text-size * (style-canvas.width / 1280px));
                                                 text-fit-mode: root.text-fit-mode;
                                                 fit-box-height: Math.clamp(root.lyrics-height, 0.08, 1.0) * style-canvas.height;
@@ -5172,7 +5221,7 @@ export component MainWindow inherits Window {
                                             idx-preview := StyledTextBlock {
                                                 width: 100%;
                                                 height: 100%;
-                                                text-body: root.index-uppercase ? "JUAN 3:16" : "Juan 3:16";
+                                                text-body: root.index-uppercase ? @tr("JUAN 3:16") : @tr("Juan 3:16");
                                                 text-size: Math.max(7.0, root.index-size * (style-canvas.width / 1280px));
                                                 text-align: root.index-align;
                                                 text-color: root.index-color;
@@ -5298,13 +5347,13 @@ export component MainWindow inherits Window {
 
                                                 if root.style-editor-box == 0 : VerticalLayout {
                                                     spacing: 4px;
-                                                    HorizontalLayout { alignment: space-between; Text { text: "Posición X (Letras)"; color: Theme.text-secondary; font-size: 11.5px; } Text { text: Math.round(root.lyrics-pos-x * 100) + "%"; color: Theme.text-primary; font-size: 11.5px; } }
+                                                    HorizontalLayout { alignment: space-between; Text { text: @tr("Posición X (Letras)"); color: Theme.text-secondary; font-size: 11.5px; } Text { text: Math.round(root.lyrics-pos-x * 100) + "%"; color: Theme.text-primary; font-size: 11.5px; } }
                                                     Slider { minimum: 0.05; maximum: 0.95; value <=> root.lyrics-pos-x; changed(v) => { root.style-changed(); } }
-                                                    HorizontalLayout { alignment: space-between; Text { text: "Posición Y (Letras)"; color: Theme.text-secondary; font-size: 11.5px; } Text { text: Math.round(root.lyrics-pos-y * 100) + "%"; color: Theme.text-primary; font-size: 11.5px; } }
+                                                    HorizontalLayout { alignment: space-between; Text { text: @tr("Posición Y (Letras)"); color: Theme.text-secondary; font-size: 11.5px; } Text { text: Math.round(root.lyrics-pos-y * 100) + "%"; color: Theme.text-primary; font-size: 11.5px; } }
                                                     Slider { minimum: 0.05; maximum: 0.95; value <=> root.lyrics-pos-y; changed(v) => { root.style-changed(); } }
-                                                    HorizontalLayout { alignment: space-between; Text { text: "Ancho de Espacio (Salto de línea)"; color: Theme.text-secondary; font-size: 11.5px; } Text { text: Math.round(root.lyrics-width * 100) + "%"; color: Theme.accent-strong; font-size: 11.5px; font-weight: 700; } }
+                                                    HorizontalLayout { alignment: space-between; Text { text: @tr("Ancho de Espacio (Salto de línea)"); color: Theme.text-secondary; font-size: 11.5px; } Text { text: Math.round(root.lyrics-width * 100) + "%"; color: Theme.accent-strong; font-size: 11.5px; font-weight: 700; } }
                                                     Slider { minimum: 0.15; maximum: 1.00; value <=> root.lyrics-width; changed(v) => { root.style-changed(); } }
-                                                    HorizontalLayout { alignment: space-between; Text { text: "Alto de Espacio (Límite vertical)"; color: Theme.text-secondary; font-size: 11.5px; } Text { text: Math.round(root.lyrics-height * 100) + "%"; color: Theme.accent-strong; font-size: 11.5px; font-weight: 700; } }
+                                                    HorizontalLayout { alignment: space-between; Text { text: @tr("Alto de Espacio (Límite vertical)"); color: Theme.text-secondary; font-size: 11.5px; } Text { text: Math.round(root.lyrics-height * 100) + "%"; color: Theme.accent-strong; font-size: 11.5px; font-weight: 700; } }
                                                     Slider { minimum: 0.08; maximum: 1.00; value <=> root.lyrics-height; changed(v) => { root.style-changed(); } }
                                                 }
 
@@ -5316,13 +5365,13 @@ export component MainWindow inherits Window {
                                                         checked <=> root.index-box-enabled;
                                                         toggled(v) => { root.style-changed(); }
                                                     }
-                                                    HorizontalLayout { alignment: space-between; Text { text: "Posición X (Índice)"; color: Theme.text-secondary; font-size: 11.5px; } Text { text: Math.round(root.index-pos-x * 100) + "%"; color: Theme.text-primary; font-size: 11.5px; } }
+                                                    HorizontalLayout { alignment: space-between; Text { text: @tr("Posición X (Índice)"); color: Theme.text-secondary; font-size: 11.5px; } Text { text: Math.round(root.index-pos-x * 100) + "%"; color: Theme.text-primary; font-size: 11.5px; } }
                                                     Slider { minimum: 0.05; maximum: 0.95; value <=> root.index-pos-x; changed(v) => { root.style-changed(); } }
-                                                    HorizontalLayout { alignment: space-between; Text { text: "Posición Y (Índice)"; color: Theme.text-secondary; font-size: 11.5px; } Text { text: Math.round(root.index-pos-y * 100) + "%"; color: Theme.text-primary; font-size: 11.5px; } }
+                                                    HorizontalLayout { alignment: space-between; Text { text: @tr("Posición Y (Índice)"); color: Theme.text-secondary; font-size: 11.5px; } Text { text: Math.round(root.index-pos-y * 100) + "%"; color: Theme.text-primary; font-size: 11.5px; } }
                                                     Slider { minimum: 0.05; maximum: 0.95; value <=> root.index-pos-y; changed(v) => { root.style-changed(); } }
-                                                    HorizontalLayout { alignment: space-between; Text { text: "Ancho de Espacio (Índice)"; color: Theme.text-secondary; font-size: 11.5px; } Text { text: Math.round(root.index-width * 100) + "%"; color: Theme.stage-amber; font-size: 11.5px; font-weight: 700; } }
+                                                    HorizontalLayout { alignment: space-between; Text { text: @tr("Ancho de Espacio (Índice)"); color: Theme.text-secondary; font-size: 11.5px; } Text { text: Math.round(root.index-width * 100) + "%"; color: Theme.stage-amber; font-size: 11.5px; font-weight: 700; } }
                                                     Slider { minimum: 0.12; maximum: 1.00; value <=> root.index-width; changed(v) => { root.style-changed(); } }
-                                                    HorizontalLayout { alignment: space-between; Text { text: "Alto de Espacio (Índice)"; color: Theme.text-secondary; font-size: 11.5px; } Text { text: Math.round(root.index-height * 100) + "%"; color: Theme.stage-amber; font-size: 11.5px; font-weight: 700; } }
+                                                    HorizontalLayout { alignment: space-between; Text { text: @tr("Alto de Espacio (Índice)"); color: Theme.text-secondary; font-size: 11.5px; } Text { text: Math.round(root.index-height * 100) + "%"; color: Theme.stage-amber; font-size: 11.5px; font-weight: 700; } }
                                                     Slider { minimum: 0.06; maximum: 0.60; value <=> root.index-height; changed(v) => { root.style-changed(); } }
                                                 }
                                             }
@@ -5351,7 +5400,7 @@ export component MainWindow inherits Window {
                                                 border-width: 1px;
                                                 border-color: root.style-editor-box == 0 ? Theme.border-accent : #f59e0b66;
                                                 Text {
-                                                    text: root.style-editor-box == 0 ? "Editando Estilo de: LETRAS" : "Editando Estilo de: ÍNDICE (SOLO BIBLIA)";
+                                                    text: root.style-editor-box == 0 ? @tr("Editando Estilo de: LETRAS") : @tr("Editando Estilo de: ÍNDICE (SOLO BIBLIA)");
                                                     color: root.style-editor-box == 0 ? Theme.accent-strong : Theme.stage-amber;
                                                     font-size: 11.5px;
                                                     font-weight: 800;
@@ -5364,9 +5413,9 @@ export component MainWindow inherits Window {
                                             if root.style-editor-box == 0 : VerticalLayout {
                                                 spacing: 8px;
 
-                                                Text { text: "Tipografía y Tamaño (Letras)"; color: Theme.text-secondary; font-size: 12px; font-weight: 700; }
+                                                Text { text: @tr("Tipografía y Tamaño (Letras)"); color: Theme.text-secondary; font-size: 12px; font-weight: 700; }
                                                 GlassButton {
-                                                    label: "Fuente: " + (root.font-family-name == "" ? "Predeterminada" : root.font-family-name);
+                                                    label: @tr("Fuente: ") + (root.font-family-name == "" ? @tr("Predeterminada") : root.font-family-name);
                                                     compact: true;
                                                     clicked => {
                                                         root.font-picker-target = 0;
@@ -5389,7 +5438,7 @@ export component MainWindow inherits Window {
                                                     GlassButton { label: @tr("Extra");   compact: true; horizontal-stretch: 1; primary: root.font-weight-idx == 2; clicked => { root.font-weight-idx = 2; root.style-changed(); } }
                                                 }
 
-                                                HorizontalLayout { alignment: space-between; Text { text: "Tamaño de Fuente"; color: Theme.text-primary; font-size: 12px; } Text { text: Math.round(root.text-size) + " px"; color: Theme.accent-strong; font-size: 12px; font-weight: 700; } }
+                                                HorizontalLayout { alignment: space-between; Text { text: @tr("Tamaño de Fuente"); color: Theme.text-primary; font-size: 12px; } Text { text: Math.round(root.text-size) + " px"; color: Theme.accent-strong; font-size: 12px; font-weight: 700; } }
                                                 Slider { minimum: 20; maximum: 220; value <=> root.text-size; changed(v) => { root.style-changed(); } }
 
                                                 HorizontalLayout {
@@ -5405,11 +5454,11 @@ export component MainWindow inherits Window {
                                                     GlassButton { label: @tr("Abajo");  compact: true; horizontal-stretch: 1; primary: root.text-valign == 2; clicked => { root.text-valign = 2; root.style-changed(); } }
                                                 }
 
-                                                Text { text: "Color de Letras (RGB Libre)"; color: Theme.text-secondary; font-size: 12px; font-weight: 700; }
+                                                Text { text: @tr("Color de Letras (RGB Libre)"); color: Theme.text-secondary; font-size: 12px; font-weight: 700; }
                                                 HorizontalLayout {
                                                     spacing: 6px;
                                                     Rectangle { width: 28px; height: 28px; border-radius: 6px; background: root.text-color; border-width: 1px; border-color: Theme.border-medium; }
-                                                    Text { text: "Paleta rápida"; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; }
+                                                    Text { text: @tr("Paleta rápida"); color: Theme.text-muted; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; }
                                                 }
                                                 // Paleta Canva — swatches de 1 clic. Fila 1
                                                 HorizontalLayout {
@@ -5437,18 +5486,18 @@ export component MainWindow inherits Window {
                                                 HorizontalLayout { alignment: space-between; Text { text: "G"; color: #4ade80; font-size: 11px; width: 16px; } Slider { horizontal-stretch: 1; minimum: 0; maximum: 255; value <=> root.text-color-g; changed(v) => { root.text-color-rgb-changed(root.text-color-r, root.text-color-g, root.text-color-b); } } Text { text: Math.round(root.text-color-g); color: Theme.text-muted; font-size: 11px; width: 28px; } }
                                                 HorizontalLayout { alignment: space-between; Text { text: "B"; color: #60a5fa; font-size: 11px; width: 16px; } Slider { horizontal-stretch: 1; minimum: 0; maximum: 255; value <=> root.text-color-b; changed(v) => { root.text-color-rgb-changed(root.text-color-r, root.text-color-g, root.text-color-b); } } Text { text: Math.round(root.text-color-b); color: Theme.text-muted; font-size: 11px; width: 28px; } }
 
-                                                Text { text: "Efectos Visuales (Letras)"; color: Theme.text-secondary; font-size: 12px; font-weight: 700; }
-                                                SwitchRow { title: "Sombra de Texto"; checked <=> root.text-shadow; toggled(v) => { root.style-changed(); } }
-                                                SwitchRow { title: "Contorno / Borde Negro"; checked <=> root.text-outline; toggled(v) => { root.style-changed(); } }
-                                                SwitchRow { title: "Resplandor / Glow"; checked <=> root.text-glow; toggled(v) => { root.style-changed(); } }
-                                                SwitchRow { title: "Efecto Neón"; checked <=> root.text-neon; toggled(v) => { root.style-changed(); } }
-                                                SwitchRow { title: "Texto 3D (Extrusión)"; checked <=> root.text-3d; toggled(v) => { root.style-changed(); } }
-                                                SwitchRow { title: "Subrayado"; checked <=> root.text-underline; toggled(v) => { root.style-changed(); } }
-                                                SwitchRow { title: "TODO EN MAYÚSCULAS"; checked <=> root.text-uppercase; toggled(v) => { root.style-changed(); } }
-                                                SwitchRow { title: "Caja Oscura detrás del Texto"; checked <=> root.text-box-bg; toggled(v) => { root.style-changed(); } }
+                                                Text { text: @tr("Efectos Visuales (Letras)"); color: Theme.text-secondary; font-size: 12px; font-weight: 700; }
+                                                SwitchRow { title: @tr("Sombra de Texto"); checked <=> root.text-shadow; toggled(v) => { root.style-changed(); } }
+                                                SwitchRow { title: @tr("Contorno / Borde Negro"); checked <=> root.text-outline; toggled(v) => { root.style-changed(); } }
+                                                SwitchRow { title: @tr("Resplandor / Glow"); checked <=> root.text-glow; toggled(v) => { root.style-changed(); } }
+                                                SwitchRow { title: @tr("Efecto Neón"); checked <=> root.text-neon; toggled(v) => { root.style-changed(); } }
+                                                SwitchRow { title: @tr("Texto 3D (Extrusión)"); checked <=> root.text-3d; toggled(v) => { root.style-changed(); } }
+                                                SwitchRow { title: @tr("Subrayado"); checked <=> root.text-underline; toggled(v) => { root.style-changed(); } }
+                                                SwitchRow { title: @tr("TODO EN MAYÚSCULAS"); checked <=> root.text-uppercase; toggled(v) => { root.style-changed(); } }
+                                                SwitchRow { title: @tr("Caja Oscura detrás del Texto"); checked <=> root.text-box-bg; toggled(v) => { root.style-changed(); } }
 
                                                 Rectangle { height: 1px; background: Theme.border-subtle; }
-                                                Text { text: "Ajuste Automático si el Texto No Cabe (Biblia / Letras)"; color: Theme.text-secondary; font-size: 12px; font-weight: 700; }
+                                                Text { text: @tr("Ajuste Automático si el Texto No Cabe (Biblia / Letras)"); color: Theme.text-secondary; font-size: 12px; font-weight: 700; }
                                                 HorizontalLayout {
                                                     spacing: 5px;
                                                     GlassButton { label: @tr("Normal");       compact: true; horizontal-stretch: 1; primary: root.text-fit-mode == 0; clicked => { root.text-fit-mode = 0; root.style-changed(); } }
@@ -5456,9 +5505,9 @@ export component MainWindow inherits Window {
                                                     GlassButton { label: @tr("Auto-Cortar");  compact: true; horizontal-stretch: 1; primary: root.text-fit-mode == 2; clicked => { root.text-fit-mode = 2; root.style-changed(); } }
                                                 }
                                                 Text {
-                                                    text: root.text-fit-mode == 1 ? "Reduce automáticamente el tamaño de la fuente cuando un versículo o estrofa supera el alto del área."
-                                                        : (root.text-fit-mode == 2 ? "Divide automáticamente versículos largos en diapositivas consecutivas para que sigan abajo sin cortarse."
-                                                        : "Usa el tamaño de fuente exacto sin reescalar ni dividir bloques.");
+                                                    text: root.text-fit-mode == 1 ? @tr("Reduce automáticamente el tamaño de la fuente cuando un versículo o estrofa supera el alto del área.")
+                                                        : (root.text-fit-mode == 2 ? @tr("Divide automáticamente versículos largos en diapositivas consecutivas para que sigan abajo sin cortarse.")
+                                                        : @tr("Usa el tamaño de fuente exacto sin reescalar ni dividir bloques."));
                                                     color: Theme.text-muted;
                                                     font-size: 10.5px;
                                                     wrap: word-wrap;
@@ -5469,9 +5518,9 @@ export component MainWindow inherits Window {
                                             if root.style-editor-box == 1 : VerticalLayout {
                                                 spacing: 8px;
 
-                                                Text { text: "Tipografía y Tamaño (Índice Biblia)"; color: Theme.text-secondary; font-size: 12px; font-weight: 700; }
+                                                Text { text: @tr("Tipografía y Tamaño (Índice Biblia)"); color: Theme.text-secondary; font-size: 12px; font-weight: 700; }
                                                 GlassButton {
-                                                    label: "Fuente Índice: " + (root.index-font-family-name == "" ? "Predeterminada" : root.index-font-family-name);
+                                                    label: @tr("Fuente Índice: ") + (root.index-font-family-name == "" ? @tr("Predeterminada") : root.index-font-family-name);
                                                     compact: true;
                                                     clicked => {
                                                         root.font-picker-target = 1;
@@ -5494,7 +5543,7 @@ export component MainWindow inherits Window {
                                                     GlassButton { label: @tr("Extra");   compact: true; horizontal-stretch: 1; primary: root.index-font-weight-idx == 2; clicked => { root.index-font-weight-idx = 2; root.style-changed(); } }
                                                 }
 
-                                                HorizontalLayout { alignment: space-between; Text { text: "Tamaño del Índice"; color: Theme.text-primary; font-size: 12px; } Text { text: Math.round(root.index-size) + " px"; color: Theme.stage-amber; font-size: 12px; font-weight: 700; } }
+                                                HorizontalLayout { alignment: space-between; Text { text: @tr("Tamaño del Índice"); color: Theme.text-primary; font-size: 12px; } Text { text: Math.round(root.index-size) + " px"; color: Theme.stage-amber; font-size: 12px; font-weight: 700; } }
                                                 Slider { minimum: 14; maximum: 72; value <=> root.index-size; changed(v) => { root.style-changed(); } }
 
                                                 HorizontalLayout {
@@ -5504,7 +5553,7 @@ export component MainWindow inherits Window {
                                                     GlassButton { label: @tr("Der");    compact: true; horizontal-stretch: 1; primary: root.index-align == 2; clicked => { root.index-align = 2; root.style-changed(); } }
                                                 }
 
-                                                Text { text: "Color del Índice (RGB Independiente)"; color: Theme.text-secondary; font-size: 12px; font-weight: 700; }
+                                                Text { text: @tr("Color del Índice (RGB Independiente)"); color: Theme.text-secondary; font-size: 12px; font-weight: 700; }
                                                 HorizontalLayout {
                                                     spacing: 6px;
                                                     Rectangle { width: 28px; height: 28px; border-radius: 6px; background: root.index-color; border-width: 1px; border-color: Theme.border-medium; }
@@ -5517,12 +5566,12 @@ export component MainWindow inherits Window {
                                                 HorizontalLayout { alignment: space-between; Text { text: "G"; color: #4ade80; font-size: 11px; width: 16px; } Slider { horizontal-stretch: 1; minimum: 0; maximum: 255; value <=> root.index-color-g; changed(v) => { root.index-color-rgb-changed(root.index-color-r, root.index-color-g, root.index-color-b); } } Text { text: Math.round(root.index-color-g); color: Theme.text-muted; font-size: 11px; width: 28px; } }
                                                 HorizontalLayout { alignment: space-between; Text { text: "B"; color: #60a5fa; font-size: 11px; width: 16px; } Slider { horizontal-stretch: 1; minimum: 0; maximum: 255; value <=> root.index-color-b; changed(v) => { root.index-color-rgb-changed(root.index-color-r, root.index-color-g, root.index-color-b); } } Text { text: Math.round(root.index-color-b); color: Theme.text-muted; font-size: 11px; width: 28px; } }
 
-                                                Text { text: "Efectos Propios del Índice"; color: Theme.text-secondary; font-size: 12px; font-weight: 700; }
-                                                SwitchRow { title: "Sombra del Índice"; checked <=> root.index-shadow; toggled(v) => { root.style-changed(); } }
-                                                SwitchRow { title: "Contorno Negro del Índice"; checked <=> root.index-outline; toggled(v) => { root.style-changed(); } }
-                                                SwitchRow { title: "Resplandor / Glow del Índice"; checked <=> root.index-glow; toggled(v) => { root.style-changed(); } }
-                                                SwitchRow { title: "ÍNDICE EN MAYÚSCULAS"; checked <=> root.index-uppercase; toggled(v) => { root.style-changed(); } }
-                                                SwitchRow { title: "Fondo Oscuro tras el Índice"; checked <=> root.index-box-bg; toggled(v) => { root.style-changed(); } }
+                                                Text { text: @tr("Efectos Propios del Índice"); color: Theme.text-secondary; font-size: 12px; font-weight: 700; }
+                                                SwitchRow { title: @tr("Sombra del Índice"); checked <=> root.index-shadow; toggled(v) => { root.style-changed(); } }
+                                                SwitchRow { title: @tr("Contorno Negro del Índice"); checked <=> root.index-outline; toggled(v) => { root.style-changed(); } }
+                                                SwitchRow { title: @tr("Resplandor / Glow del Índice"); checked <=> root.index-glow; toggled(v) => { root.style-changed(); } }
+                                                SwitchRow { title: @tr("ÍNDICE EN MAYÚSCULAS"); checked <=> root.index-uppercase; toggled(v) => { root.style-changed(); } }
+                                                SwitchRow { title: @tr("Fondo Oscuro tras el Índice"); checked <=> root.index-box-bg; toggled(v) => { root.style-changed(); } }
                                             }
                                         }
                                     }
@@ -5549,7 +5598,7 @@ export component MainWindow inherits Window {
 
                                         HorizontalLayout {
                                             alignment: space-between;
-                                            Text { text: "Shaders y Color Grading en Vivo (libmpv)"; color: Theme.text-primary; font-size: 13.5px; font-weight: 700; vertical-alignment: center; }
+                                            Text { text: @tr("Shaders y Color Grading en Vivo (libmpv)"); color: Theme.text-primary; font-size: 13.5px; font-weight: 700; vertical-alignment: center; }
                                             GlassButton { label: @tr("Restablecer"); icon: @image-url("icons/refresh.svg"); has-icon: true; clicked => { root.reset-shaders(); } }
                                         }
 
@@ -5563,20 +5612,20 @@ export component MainWindow inherits Window {
                                             GlassButton { label: @tr("Contraste"); horizontal-stretch: 1; primary: root.shader-preset == 5; clicked => { root.shader-preset = 5; root.shaders-changed(); } }
                                         }
 
-                                        HorizontalLayout { alignment: space-between; Text { text: "Brillo"; color: Theme.text-secondary; font-size: 12px; } Text { text: Math.round(root.shader-brightness); color: Theme.text-primary; font-size: 12px; } }
+                                        HorizontalLayout { alignment: space-between; Text { text: @tr("Brillo"); color: Theme.text-secondary; font-size: 12px; } Text { text: Math.round(root.shader-brightness); color: Theme.text-primary; font-size: 12px; } }
                                         Slider { minimum: -50; maximum: 50; value <=> root.shader-brightness; changed(v) => { root.shaders-changed(); } }
 
-                                        HorizontalLayout { alignment: space-between; Text { text: "Contraste"; color: Theme.text-secondary; font-size: 12px; } Text { text: Math.round(root.shader-contrast); color: Theme.text-primary; font-size: 12px; } }
+                                        HorizontalLayout { alignment: space-between; Text { text: @tr("Contraste"); color: Theme.text-secondary; font-size: 12px; } Text { text: Math.round(root.shader-contrast); color: Theme.text-primary; font-size: 12px; } }
                                         Slider { minimum: -50; maximum: 50; value <=> root.shader-contrast; changed(v) => { root.shaders-changed(); } }
 
-                                        HorizontalLayout { alignment: space-between; Text { text: "Saturación"; color: Theme.text-secondary; font-size: 12px; } Text { text: Math.round(root.shader-saturation); color: Theme.text-primary; font-size: 12px; } }
+                                        HorizontalLayout { alignment: space-between; Text { text: @tr("Saturación"); color: Theme.text-secondary; font-size: 12px; } Text { text: Math.round(root.shader-saturation); color: Theme.text-primary; font-size: 12px; } }
                                         Slider { minimum: -100; maximum: 100; value <=> root.shader-saturation; changed(v) => { root.shaders-changed(); } }
 
                                         HorizontalLayout { alignment: space-between; Text { text: "Gamma"; color: Theme.text-secondary; font-size: 12px; } Text { text: Math.round(root.shader-gamma); color: Theme.text-primary; font-size: 12px; } }
                                         Slider { minimum: -50; maximum: 50; value <=> root.shader-gamma; changed(v) => { root.shaders-changed(); } }
 
-                                        SwitchRow { title: "Desenfoque de Fondo (Gaussian Blur)"; subtitle: "Suaviza videos de fondo para resaltar las letras"; checked <=> root.shader-blur; toggled(v) => { root.shaders-changed(); } }
-                                        SwitchRow { title: "Viñeta Cinemática"; subtitle: "Oscurece suavemente los bordes de la proyección"; checked <=> root.shader-vignette; toggled(v) => { root.shaders-changed(); } }
+                                        SwitchRow { title: @tr("Desenfoque de Fondo (Gaussian Blur)"); subtitle: @tr("Suaviza videos de fondo para resaltar las letras"); checked <=> root.shader-blur; toggled(v) => { root.shaders-changed(); } }
+                                        SwitchRow { title: @tr("Viñeta Cinemática"); subtitle: @tr("Oscurece suavemente los bordes de la proyección"); checked <=> root.shader-vignette; toggled(v) => { root.shaders-changed(); } }
                                     }
                                 }
 
@@ -5591,7 +5640,7 @@ export component MainWindow inherits Window {
                                         padding: 14px;
                                         spacing: 9px;
 
-                                        SwitchRow { title: "Ecualizador de Audio (libmpv)"; subtitle: "Ajusta Graves, Medios y Agudos en tiempo real"; checked <=> root.eq-enabled; toggled(v) => { root.eq-changed(); } }
+                                        SwitchRow { title: @tr("Ecualizador de Audio (libmpv)"); subtitle: @tr("Ajusta Graves, Medios y Agudos en tiempo real"); checked <=> root.eq-enabled; toggled(v) => { root.eq-changed(); } }
 
                                         HorizontalLayout {
                                             spacing: 6px;
@@ -5601,13 +5650,13 @@ export component MainWindow inherits Window {
                                             GlassButton { label: @tr("Acústico");  horizontal-stretch: 1; clicked => { root.apply-eq-preset(3); } }
                                         }
 
-                                        HorizontalLayout { alignment: space-between; Text { text: "Graves (100 Hz)"; color: Theme.text-secondary; font-size: 12px; } Text { text: Math.round(root.eq-bass) + " dB"; color: Theme.text-primary; font-size: 12px; } }
+                                        HorizontalLayout { alignment: space-between; Text { text: @tr("Graves (100 Hz)"); color: Theme.text-secondary; font-size: 12px; } Text { text: Math.round(root.eq-bass) + " dB"; color: Theme.text-primary; font-size: 12px; } }
                                         Slider { minimum: -12; maximum: 12; value <=> root.eq-bass; changed(v) => { root.eq-changed(); } }
 
-                                        HorizontalLayout { alignment: space-between; Text { text: "Medios (1 kHz)"; color: Theme.text-secondary; font-size: 12px; } Text { text: Math.round(root.eq-mid) + " dB"; color: Theme.text-primary; font-size: 12px; } }
+                                        HorizontalLayout { alignment: space-between; Text { text: @tr("Medios (1 kHz)"); color: Theme.text-secondary; font-size: 12px; } Text { text: Math.round(root.eq-mid) + " dB"; color: Theme.text-primary; font-size: 12px; } }
                                         Slider { minimum: -12; maximum: 12; value <=> root.eq-mid; changed(v) => { root.eq-changed(); } }
 
-                                        HorizontalLayout { alignment: space-between; Text { text: "Agudos (8 kHz)"; color: Theme.text-secondary; font-size: 12px; } Text { text: Math.round(root.eq-treble) + " dB"; color: Theme.text-primary; font-size: 12px; } }
+                                        HorizontalLayout { alignment: space-between; Text { text: @tr("Agudos (8 kHz)"); color: Theme.text-secondary; font-size: 12px; } Text { text: Math.round(root.eq-treble) + " dB"; color: Theme.text-primary; font-size: 12px; } }
                                         Slider { minimum: -12; maximum: 12; value <=> root.eq-treble; changed(v) => { root.eq-changed(); } }
                                     }
                                 }
@@ -5704,7 +5753,7 @@ export component MainWindow inherits Window {
 
                                         HorizontalLayout {
                                             alignment: space-between;
-                                            Text { text: "Transiciones Incluidas (Haz clic para previsualizar y aplicar)"; color: Theme.text-primary; font-size: 13.5px; font-weight: 700; vertical-alignment: center; }
+                                            Text { text: @tr("Transiciones Incluidas (Haz clic para previsualizar y aplicar)"); color: Theme.text-primary; font-size: 13.5px; font-weight: 700; vertical-alignment: center; }
                                             GlassButton {
                                                 label: @tr("Repetir Preview");
                                                 icon: @image-url("icons/play.svg");
@@ -5739,7 +5788,7 @@ export component MainWindow inherits Window {
                                         padding: 14px;
                                         spacing: 10px;
 
-                                        Text { text: "Ajuste Manual"; color: Theme.text-primary; font-size: 13px; font-weight: 700; }
+                                        Text { text: @tr("Ajuste Manual"); color: Theme.text-primary; font-size: 13px; font-weight: 700; }
 
                                         HorizontalLayout {
                                             spacing: 6px;
@@ -5752,7 +5801,7 @@ export component MainWindow inherits Window {
 
                                         HorizontalLayout {
                                             alignment: space-between;
-                                            Text { text: "Duración de la Transición"; color: Theme.text-secondary; font-size: 12.5px; font-weight: 600; }
+                                            Text { text: @tr("Duración de la Transición"); color: Theme.text-secondary; font-size: 12.5px; font-weight: 600; }
                                             Text { text: Math.round(root.transition-duration-ms) + " ms"; color: Theme.accent-strong; font-size: 12.5px; font-weight: 700; }
                                         }
                                         Slider {
@@ -5796,7 +5845,7 @@ export component MainWindow inherits Window {
                                         padding: 16px;
                                         spacing: 12px;
 
-                                        Text { text: "Tiles — Pantalla Dividida en Vivo"; color: Theme.text-primary; font-size: 14px; font-weight: 700; }
+                                        Text { text: @tr("Tiles — Pantalla Dividida en Vivo"); color: Theme.text-primary; font-size: 14px; font-weight: 700; }
 
                                         SwitchRow {
                                             title: @tr("Activar Modo Tiles (Pantalla Dividida)");
@@ -5805,14 +5854,14 @@ export component MainWindow inherits Window {
                                             toggled(v) => { root.tiles-changed(); }
                                         }
 
-                                        Text { text: "Distribución"; color: Theme.text-secondary; font-size: 12px; font-weight: 600; }
+                                        Text { text: @tr("Distribución"); color: Theme.text-secondary; font-size: 12px; font-weight: 600; }
                                         HorizontalLayout {
                                             spacing: 8px;
                                             GlassButton { label: @tr("2 Columnas (Izq / Der)"); horizontal-stretch: 1; primary: root.tiles-layout == 0; clicked => { root.tiles-layout = 0; root.tiles-changed(); } }
                                             GlassButton { label: @tr("2 Filas (Sup / Inf)");    horizontal-stretch: 1; primary: root.tiles-layout == 1; clicked => { root.tiles-layout = 1; root.tiles-changed(); } }
                                         }
 
-                                        Text { text: "Modo de Continuidad en Panel 2"; color: Theme.text-secondary; font-size: 12px; font-weight: 600; }
+                                        Text { text: @tr("Modo de Continuidad en Panel 2"); color: Theme.text-secondary; font-size: 12px; font-weight: 600; }
                                         HorizontalLayout {
                                             spacing: 8px;
                                             GlassButton { label: @tr("Actual + Siguiente"); horizontal-stretch: 1; primary: root.tiles-continuity == 0; clicked => { root.tiles-continuity = 0; root.tiles-changed(); } }
@@ -5932,7 +5981,7 @@ export component MainWindow inherits Window {
                                                 for step in [
                                                     { ic: @image-url("icons/monitor.svg"), t: "OBS / PC" },
                                                     { ic: @image-url("icons/tv.svg"),      t: "Smart TV" },
-                                                    { ic: @image-url("icons/smartphone.svg"), t: "Celular (QR)" },
+                                                    { ic: @image-url("icons/smartphone.svg"), t: @tr("Celular (QR)") },
                                                 ] : Rectangle {
                                                     horizontal-stretch: 1; height: 30px; border-radius: Theme.radius-sm;
                                                     background: Theme.bg-surface-0; border-width: 1px; border-color: Theme.border-subtle;
@@ -5985,7 +6034,7 @@ export component MainWindow inherits Window {
                                     VerticalLayout {
                                         padding: 14px;
                                         spacing: 6px;
-                                        Text { text: "CONTENIDO (CAPAS)"; color: Theme.text-secondary; font-size: 11.5px; font-weight: 700; }
+                                        Text { text: @tr("CONTENIDO (CAPAS)"); color: Theme.text-secondary; font-size: 11.5px; font-weight: 700; }
                                         SwitchRow {
                                             title: @tr("Fondo");
                                             subtitle: @tr("Envía video o imagen de fondo (desactivado muestra fondo negro)");
@@ -6082,7 +6131,7 @@ export component MainWindow inherits Window {
                                                 padding-left: 10px;
                                                 padding-right: 10px;
                                                 Text {
-                                                    text: "Actualmente siguiendo el estilo de Público (" + root.lan-style-summary + ")";
+                                                    text: @tr("Actualmente siguiendo el estilo de Público (") + root.lan-style-summary + ")";
                                                     color: Theme.text-muted;
                                                     font-size: 11px;
                                                     vertical-alignment: center;
@@ -6104,7 +6153,7 @@ export component MainWindow inherits Window {
                                                     vertical-alignment: center;
                                                 }
                                                 Text {
-                                                    text: "Activo: " + root.lan-style-summary;
+                                                    text: @tr("Activo: ") + root.lan-style-summary;
                                                     color: #38bdf8;
                                                     font-size: 11px;
                                                     font-weight: 700;
@@ -6224,11 +6273,11 @@ export component MainWindow inherits Window {
                                     VerticalLayout {
                                         padding: 14px;
                                         spacing: 9px;
-                                        Text { text: "CALIDAD DE TRANSMISIÓN"; color: Theme.text-secondary; font-size: 11.5px; font-weight: 700; }
+                                        Text { text: @tr("CALIDAD DE TRANSMISIÓN"); color: Theme.text-secondary; font-size: 11.5px; font-weight: 700; }
 
                                         HorizontalLayout {
                                             alignment: space-between;
-                                            Text { text: "Tamaño de Video"; color: Theme.text-primary; font-size: 12px; }
+                                            Text { text: @tr("Tamaño de Video"); color: Theme.text-primary; font-size: 12px; }
                                             Text { text: root.lan-res-preset == 0 ? "640 × 360" : (root.lan-res-preset == 2 ? "1920 × 1080" : "1280 × 720"); color: Theme.text-muted; font-size: 11.5px; }
                                         }
                                         HorizontalLayout {
@@ -6238,7 +6287,7 @@ export component MainWindow inherits Window {
                                             GlassButton { label: @tr("Alta (1080p)");    compact: true; horizontal-stretch: 1; primary: root.lan-res-preset == 2; clicked => { root.lan-res-preset = 2; root.lan-config-changed(); } }
                                         }
 
-                                        Text { text: "Fluidez"; color: Theme.text-primary; font-size: 12px; }
+                                        Text { text: @tr("Fluidez"); color: Theme.text-primary; font-size: 12px; }
                                         HorizontalLayout {
                                             spacing: 5px;
                                             GlassButton { label: @tr("Ahorro (8 FPS)");     compact: true; horizontal-stretch: 1; primary: root.lan-video-mode == 0; clicked => { root.lan-video-mode = 0; root.lan-high-quality = false; root.lan-config-changed(); } }
@@ -6255,7 +6304,7 @@ export component MainWindow inherits Window {
 
                                         HorizontalLayout {
                                             alignment: space-between;
-                                            Text { text: "Calidad de imagen JPEG"; color: Theme.text-primary; font-size: 12px; }
+                                            Text { text: @tr("Calidad de imagen JPEG"); color: Theme.text-primary; font-size: 12px; }
                                             Text { text: Math.round(root.lan-jpeg-quality) + "%"; color: Theme.accent-strong; font-size: 12px; font-weight: 700; }
                                         }
                                         Slider { minimum: 20; maximum: 100; value <=> root.lan-jpeg-quality; changed(v) => { root.lan-config-changed(); } }
@@ -6293,7 +6342,7 @@ export component MainWindow inherits Window {
                                                 }
                                             }
                                             GlassButton {
-                                                label: root.smart-tv-scanning ? "Buscando..." : "Buscar Smart TVs";
+                                                label: root.smart-tv-scanning ? @tr("Buscando...") : @tr("Buscar Smart TVs");
                                                 icon: @image-url("icons/refresh.svg");
                                                 has-icon: true;
                                                 primary: true;
@@ -6344,7 +6393,7 @@ export component MainWindow inherits Window {
                                                         Text { text: tv.info; color: Theme.text-muted; font-size: 10.5px; overflow: elide; }
                                                     }
                                                     GlassButton {
-                                                        label: tv.active ? "Reenviar" : "Enviar a TV";
+                                                        label: tv.active ? @tr("Reenviar") : @tr("Enviar a TV");
                                                         icon: @image-url("icons/tv.svg");
                                                         has-icon: true;
                                                         compact: true;
@@ -6382,7 +6431,7 @@ export component MainWindow inherits Window {
                                         spacing: 8px;
                                         HorizontalLayout {
                                             alignment: space-between;
-                                            Text { text: "Acceso Wi-Fi / Firewall del Sistema"; color: root.lan-firewall-warning ? Theme.stage-amber : Theme.text-primary; font-size: 12.5px; font-weight: 700; vertical-alignment: center; }
+                                            Text { text: @tr("Acceso Wi-Fi / Firewall del Sistema"); color: root.lan-firewall-warning ? Theme.stage-amber : Theme.text-primary; font-size: 12.5px; font-weight: 700; vertical-alignment: center; }
                                             GlassButton {
                                                 label: @tr("Abrir Puertos (8080, 8082, 8090)");
                                                 compact: true;
@@ -6421,7 +6470,7 @@ export component MainWindow inherits Window {
                                         VerticalLayout {
                                             horizontal-stretch: 1;
                                             spacing: 10px;
-                                            Text { text: "Chat de Equipo en Red Local (Independiente, sin Video)"; color: Theme.text-primary; font-size: 14px; font-weight: 700; }
+                                            Text { text: @tr("Chat de Equipo en Red Local (Independiente, sin Video)"); color: Theme.text-primary; font-size: 14px; font-weight: 700; }
                                             Text { text: root.chat-url; color: root.chat-running ? Theme.live-green : Theme.text-secondary; font-size: 13px; font-weight: 600; wrap: word-wrap; }
                                             Text {
                                                 text: @tr("Servidor ligero solo para texto en el puerto 8082. No codifica ni transmite video, así que casi no consume recursos.");
@@ -6432,7 +6481,7 @@ export component MainWindow inherits Window {
                                             HorizontalLayout {
                                                 alignment: start;
                                                 GlassButton {
-                                                    label: root.chat-running ? "Detener Chat LAN" : "Iniciar Chat LAN (Puerto 8082)";
+                                                    label: root.chat-running ? @tr("Detener Chat LAN") : @tr("Iniciar Chat LAN (Puerto 8082)");
                                                     icon: @image-url("icons/chat.svg");
                                                     has-icon: true;
                                                     primary: !root.chat-running;
@@ -6467,7 +6516,7 @@ export component MainWindow inherits Window {
                                     VerticalLayout {
                                         padding: 14px;
                                         spacing: 9px;
-                                        Text { text: "Mensajes del Equipo"; color: Theme.text-secondary; font-size: 12px; font-weight: 700; }
+                                        Text { text: @tr("Mensajes del Equipo"); color: Theme.text-secondary; font-size: 12px; font-weight: 700; }
                                         Rectangle {
                                             min-height: 150px;
                                             border-radius: Theme.radius-sm;
@@ -6531,7 +6580,7 @@ export component MainWindow inherits Window {
                                     VerticalLayout {
                                         padding: 16px;
                                         spacing: 11px;
-                                        Text { text: "Yggdrasil — Control de Luces y Consolas por OSC (UDP)"; color: Theme.text-primary; font-size: 14px; font-weight: 700; }
+                                        Text { text: @tr("Yggdrasil — Control de Luces y Consolas por OSC (UDP)"); color: Theme.text-primary; font-size: 14px; font-weight: 700; }
 
                                         HorizontalLayout {
                                             spacing: 8px;
@@ -6551,7 +6600,7 @@ export component MainWindow inherits Window {
                                             }
                                         }
 
-                                        Text { text: "Disparos Rápidos"; color: Theme.text-secondary; font-size: 12px; font-weight: 600; }
+                                        Text { text: @tr("Disparos Rápidos"); color: Theme.text-secondary; font-size: 12px; font-weight: 600; }
                                         HorizontalLayout {
                                             spacing: 8px;
                                             GlassButton { label: @tr("Cue 1 (/cue/1)"); compact: true; horizontal-stretch: 1; clicked => { root.send-osc(root.osc-host, root.osc-port, "/cue/1", "1"); } }
@@ -6574,7 +6623,12 @@ export component MainWindow inherits Window {
                         status: root.auto-songs-status;
                         lines: root.auto-songs-lines;
                         current: root.auto-songs-index;
+                        next-info: root.auto-songs-next;
+                        next-text: root.auto-songs-next-text;
                         choices: root.auto-songs-choices;
+                        not-found: root.auto-songs-not-found;
+                        manual-query <=> root.auto-songs-manual-query;
+                        manual-search => { root.auto-songs-manual-search(); }
                         pick(i) => { root.auto-songs-pick(i); }
                         jump(i) => { root.auto-songs-jump(i); }
                     }
@@ -6954,7 +7008,7 @@ export component MainWindow inherits Window {
                                                 Text { text: dev.uri;  color: Theme.text-muted;   font-size: 10.5px; }
                                             }
                                             Text {
-                                                text: didx == root.selected-capture-idx ? "• EN VIVO" : "Clic para proyectar";
+                                                text: didx == root.selected-capture-idx ? @tr("• EN VIVO") : @tr("Clic para proyectar");
                                                 color: didx == root.selected-capture-idx ? Theme.live-green : Theme.text-secondary;
                                                 font-size: 11.5px;
                                                 font-weight: 700;
@@ -7177,14 +7231,14 @@ export component MainWindow inherits Window {
                                     spacing: Theme.space-xs;
                                     alignment: start;
                                     for chip in [
-                                        { id: -3, label: "Todo" },
-                                        { id: -1, label: "Recientes" },
-                                        { id: -2, label: "Favoritos" },
-                                        { id: 0,  label: "Canciones" },
-                                        { id: 1,  label: "Multimedia" },
-                                        { id: 3,  label: "Música" },
-                                        { id: 2,  label: "Documentos y web" },
-                                        { id: 4,  label: "Biblia" },
+                                        { id: -3, label: @tr("Todo") },
+                                        { id: -1, label: @tr("Recientes") },
+                                        { id: -2, label: @tr("Favoritos") },
+                                        { id: 0,  label: @tr("Canciones") },
+                                        { id: 1,  label: @tr("Multimedia") },
+                                        { id: 3,  label: @tr("Música") },
+                                        { id: 2,  label: @tr("Documentos y web") },
+                                        { id: 4,  label: @tr("Biblia") },
                                     ] : FilterChip {
                                         label: chip.label;
                                         selected: root.hub-filter == chip.id;
@@ -7477,12 +7531,12 @@ export component MainWindow inherits Window {
                                         icon: @image-url("icons/edit.svg");
                                         has-icon: true;
                                         compact: true;
-                                        clicked => { root.open-item-modal(1, 2, root.doc-title, "Documento", root.selected-library-path); }
+                                        clicked => { root.open-item-modal(1, 2, root.doc-title, @tr("Documento"), root.selected-library-path); }
                                     }
                                     if root.selected-library-index >= 0 && root.selected-library-path != "" : IconButton {
                                         icon: @image-url("icons/trash.svg");
                                         danger: true;
-                                        clicked => { root.open-item-modal(2, 2, root.doc-title, "Documento", root.selected-library-path); }
+                                        clicked => { root.open-item-modal(2, 2, root.doc-title, @tr("Documento"), root.selected-library-path); }
                                     }
                                     IconButton { icon: @image-url("icons/prev.svg"); clicked => { root.doc-prev-page(); } }
                                     IconButton { icon: @image-url("icons/next.svg"); clicked => { root.doc-next-page(); } }
@@ -7561,7 +7615,7 @@ export component MainWindow inherits Window {
                                             pg-lbl := Text {
                                                 x: 8px;
                                                 height: parent.height;
-                                                text: pidx == root.active-doc-page-idx ? ("• EN VIVO — Página " + pg.number) : ("Página " + pg.number);
+                                                text: pidx == root.active-doc-page-idx ? (@tr("• EN VIVO — Página ") + pg.number) : (@tr("Página ") + pg.number);
                                                 color: pidx == root.active-doc-page-idx ? #04130b : #ffffff;
                                                 font-size: 10.5px;
                                                 font-weight: 700;
@@ -7622,8 +7676,8 @@ export component MainWindow inherits Window {
                                 spacing: 5px;
                                 GlassButton { label: "↑"; compact: true; clicked => { root.web-scroll(-320); } }
                                 GlassButton { label: "↓"; compact: true; clicked => { root.web-scroll(320); } }
-                                GlassButton { label: "< Diap."; compact: true; clicked => { root.web-nav-key("ArrowLeft"); } }
-                                GlassButton { label: "Diap. >"; compact: true; clicked => { root.web-nav-key("ArrowRight"); } }
+                                GlassButton { label: @tr("< Diap."); compact: true; clicked => { root.web-nav-key("ArrowLeft"); } }
+                                GlassButton { label: @tr("Diap. >"); compact: true; clicked => { root.web-nav-key("ArrowRight"); } }
                                 GlassButton { label: "-"; compact: true; clicked => { root.web-zoom-delta(-15); } }
                                 Text {
                                     text: root.web-zoom-percent + "%";
@@ -7687,7 +7741,7 @@ export component MainWindow inherits Window {
                                         alignment: center;
                                         spacing: 8px;
                                         GlassButton {
-                                            label: "Cargar archivo .HTML";
+                                            label: @tr("Cargar archivo .HTML");
                                             icon: @image-url("icons/upload.svg");
                                             has-icon: true;
                                             primary: true;
@@ -7770,7 +7824,7 @@ export component MainWindow inherits Window {
                                     VerticalLayout {
                                         padding: 15px;
                                         spacing: 10px;
-                                        Text { text: "Soporte Oficial y Comunidad"; color: Theme.accent-strong; font-size: 14px; font-weight: 700; }
+                                        Text { text: @tr("Soporte Oficial y Comunidad"); color: Theme.accent-strong; font-size: 14px; font-weight: 700; }
                                         Text {
                                             text: @tr("¿Tienes alguna duda o necesitas ayuda? Toca cualquiera de estos botones para abrir nuestra página oficial o hablar con la comunidad:");
                                             color: Theme.text-secondary;
@@ -7827,7 +7881,7 @@ export component MainWindow inherits Window {
                                         VerticalLayout {
                                             horizontal-stretch: 1;
                                             spacing: 8px;
-                                            Text { text: "Abrir desde tu Celular (Código QR)"; color: Theme.accent-strong; font-size: 13.5px; font-weight: 700; }
+                                            Text { text: @tr("Abrir desde tu Celular (Código QR)"); color: Theme.accent-strong; font-size: 13.5px; font-weight: 700; }
                                             Text {
                                                 text: @tr("Elige una opción y apunta con la cámara de tu teléfono al código blanco de la derecha:");
                                                 color: Theme.text-secondary;
@@ -7971,7 +8025,7 @@ export component MainWindow inherits Window {
                                     padding: 10px;
                                     alignment: center;
                                     spacing: 2px;
-                                    Text { text: "USO DE CPU"; color: Theme.text-muted; font-size: 10px; font-weight: 700; }
+                                    Text { text: @tr("USO DE CPU"); color: Theme.text-muted; font-size: 10px; font-weight: 700; }
                                     Text { text: root.debug-cpu-text; color: #38bdf8; font-size: 18px; font-weight: 800; }
                                 }
                             }
@@ -7986,7 +8040,7 @@ export component MainWindow inherits Window {
                                     padding: 10px;
                                     alignment: center;
                                     spacing: 2px;
-                                    Text { text: "CONSUMO RAM"; color: Theme.text-muted; font-size: 10px; font-weight: 700; }
+                                    Text { text: @tr("CONSUMO RAM"); color: Theme.text-muted; font-size: 10px; font-weight: 700; }
                                     HorizontalLayout {
                                         spacing: 6px;
                                         Text { text: root.debug-ram-text; color: #c084fc; font-size: 18px; font-weight: 800; vertical-alignment: center; }
@@ -8004,7 +8058,7 @@ export component MainWindow inherits Window {
                             VerticalLayout {
                                 padding: 12px;
                                 spacing: 6px;
-                                Text { text: "Estado del Motor en Tiempo Real"; color: Theme.accent-strong; font-size: 12px; font-weight: 700; }
+                                Text { text: @tr("Estado del Motor en Tiempo Real"); color: Theme.accent-strong; font-size: 12px; font-weight: 700; }
                                 Text { text: root.debug-stats; color: Theme.text-primary; font-size: 11.5px; wrap: word-wrap; }
                             }
                         }
@@ -8017,7 +8071,7 @@ export component MainWindow inherits Window {
                             VerticalLayout {
                                 padding: 12px;
                                 spacing: 5px;
-                                Text { text: "Rutas de Datos (AppPaths)"; color: Theme.text-secondary; font-size: 12px; font-weight: 700; }
+                                Text { text: @tr("Rutas de Datos (AppPaths)"); color: Theme.text-secondary; font-size: 12px; font-weight: 700; }
                                 Text { text: root.debug-paths; color: Theme.text-muted; font-size: 11px; wrap: word-wrap; }
                             }
                         }
@@ -8032,7 +8086,7 @@ export component MainWindow inherits Window {
                                 VerticalLayout {
                                     padding: 12px;
                                     Text {
-                                        text: root.debug-log == "" ? "Sin eventos registrados aún." : root.debug-log;
+                                        text: root.debug-log == "" ? @tr("Sin eventos registrados aún.") : root.debug-log;
                                         color: #a1a1aa;
                                         font-size: 11px;
                                         font-family: "Monospace";
@@ -9647,7 +9701,7 @@ export component MainWindow inherits Window {
                                     clicked => { root.select-output-target(0); }
                                 }
                                 for scr in root.screen-matrix-items : GlassButton {
-                                    label: scr.id == 0 ? "Púb" : (scr.id == 1 ? "LAN" : (scr.id == 2 ? "Stg" : scr.name));
+                                    label: scr.id == 0 ? @tr("Púb") : (scr.id == 1 ? "LAN" : (scr.id == 2 ? "Stg" : scr.name));
                                     compact: true;
                                     primary: root.output-target-mode == (scr.id + 1);
                                     clicked => { root.select-output-target(scr.id + 1); }
@@ -9978,7 +10032,7 @@ export component MainWindow inherits Window {
                     HorizontalLayout {
                         spacing: 7px;
                         Text {
-                            text: root.audience-frozen ? "Freeze" : (root.audience-live ? "En Vivo" : "");
+                            text: root.audience-frozen ? "Freeze" : (root.audience-live ? @tr("En Vivo") : "");
                             color: root.audience-frozen ? #38bdf8 : (root.audience-live ? Theme.text-primary : Theme.text-secondary);
                             font-size: 12px;
                             font-weight: 700;
@@ -10193,7 +10247,7 @@ export component MainWindow inherits Window {
                     }
 
                     if root.live-text == "" && !root.preview-show-clock && !root.has-live-preview-image : Text {
-                        text: "Sin señal en " + root.inspected-screen-name;
+                        text: @tr("Sin señal en ") + root.inspected-screen-name;
                         color: Theme.text-muted.transparentize(0.25);
                         font-size: 11px;
                         font-weight: 500;
@@ -10997,7 +11051,7 @@ export component MainWindow inherits Window {
                                 HorizontalLayout {
                                     spacing: 5px;
                                     GlassButton {
-                                        label: root.music-eq-enabled ? "EQ 5 Bandas: ON" : "EQ 5 Bandas: OFF";
+                                        label: root.music-eq-enabled ? @tr("EQ 5 Bandas: ON") : @tr("EQ 5 Bandas: OFF");
                                         icon: @image-url("icons/sliders.svg");
                                         has-icon: true;
                                         compact: true;
@@ -11008,7 +11062,7 @@ export component MainWindow inherits Window {
                                         }
                                     }
                                     GlassButton {
-                                        label: root.music-dynamic-eq ? "EQ Dinámica: ON" : "EQ Dinámica";
+                                        label: root.music-dynamic-eq ? @tr("EQ Dinámica: ON") : @tr("EQ Dinámica");
                                         icon: @image-url("icons/zap.svg");
                                         has-icon: true;
                                         compact: true;
@@ -11039,11 +11093,11 @@ export component MainWindow inherits Window {
 
                                 HorizontalLayout {
                                     spacing: 10px;
-                                    EqBand { horizontal-stretch: 1; freq: "60 Hz";   name: "Sub / Graves";  value <=> root.music-eq-60;    dyn-offset: root.music-dyn-eq-offsets[0]; dyn-active: root.music-dynamic-eq; edited => { root.music-eq-enabled = true; root.music-eq-preset = -1; root.music-eq-changed(); } }
-                                    EqBand { horizontal-stretch: 1; freq: "230 Hz";  name: "Cuerpo";        value <=> root.music-eq-230;   dyn-offset: root.music-dyn-eq-offsets[1]; dyn-active: root.music-dynamic-eq; edited => { root.music-eq-enabled = true; root.music-eq-preset = -1; root.music-eq-changed(); } }
-                                    EqBand { horizontal-stretch: 1; freq: "910 Hz";  name: "Medios / Voz";  value <=> root.music-eq-910;   dyn-offset: root.music-dyn-eq-offsets[2]; dyn-active: root.music-dynamic-eq; edited => { root.music-eq-enabled = true; root.music-eq-preset = -1; root.music-eq-changed(); } }
-                                    EqBand { horizontal-stretch: 1; freq: "3.6 kHz"; name: "Presencia";     value <=> root.music-eq-3600;  dyn-offset: root.music-dyn-eq-offsets[3]; dyn-active: root.music-dynamic-eq; edited => { root.music-eq-enabled = true; root.music-eq-preset = -1; root.music-eq-changed(); } }
-                                    EqBand { horizontal-stretch: 1; freq: "12 kHz";  name: "Brillo / Aire";  value <=> root.music-eq-12000; dyn-offset: root.music-dyn-eq-offsets[4]; dyn-active: root.music-dynamic-eq; edited => { root.music-eq-enabled = true; root.music-eq-preset = -1; root.music-eq-changed(); } }
+                                    EqBand { horizontal-stretch: 1; freq: "60 Hz";   name: @tr("Sub / Graves");  value <=> root.music-eq-60;    dyn-offset: root.music-dyn-eq-offsets[0]; dyn-active: root.music-dynamic-eq; edited => { root.music-eq-enabled = true; root.music-eq-preset = -1; root.music-eq-changed(); } }
+                                    EqBand { horizontal-stretch: 1; freq: "230 Hz";  name: @tr("Cuerpo");        value <=> root.music-eq-230;   dyn-offset: root.music-dyn-eq-offsets[1]; dyn-active: root.music-dynamic-eq; edited => { root.music-eq-enabled = true; root.music-eq-preset = -1; root.music-eq-changed(); } }
+                                    EqBand { horizontal-stretch: 1; freq: "910 Hz";  name: @tr("Medios / Voz");  value <=> root.music-eq-910;   dyn-offset: root.music-dyn-eq-offsets[2]; dyn-active: root.music-dynamic-eq; edited => { root.music-eq-enabled = true; root.music-eq-preset = -1; root.music-eq-changed(); } }
+                                    EqBand { horizontal-stretch: 1; freq: "3.6 kHz"; name: @tr("Presencia");     value <=> root.music-eq-3600;  dyn-offset: root.music-dyn-eq-offsets[3]; dyn-active: root.music-dynamic-eq; edited => { root.music-eq-enabled = true; root.music-eq-preset = -1; root.music-eq-changed(); } }
+                                    EqBand { horizontal-stretch: 1; freq: "12 kHz";  name: @tr("Brillo / Aire");  value <=> root.music-eq-12000; dyn-offset: root.music-dyn-eq-offsets[4]; dyn-active: root.music-dynamic-eq; edited => { root.music-eq-enabled = true; root.music-eq-preset = -1; root.music-eq-changed(); } }
                                 }
                             }
 
@@ -11254,7 +11308,7 @@ export component MainWindow inherits Window {
 
                 HorizontalLayout {
                     alignment: space-between;
-                    Text { text: "Escalado, Resolución, FPS y Super-Res"; color: Theme.text-primary; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+                    Text { text: @tr("Escalado, Resolución, FPS y Super-Res"); color: Theme.text-primary; font-size: 13px; font-weight: 700; vertical-alignment: center; }
                     IconButton { icon: @image-url("icons/x.svg"); width: 28px; height: 28px; clicked => { root.scale-menu-open = false; } }
                 }
 
@@ -11276,7 +11330,7 @@ export component MainWindow inherits Window {
 
                 Rectangle { height: 1px; background: Theme.border-subtle; }
 
-                Text { text: "Resolución de Salida (Imágenes y Video)"; color: Theme.text-secondary; font-size: 11px; font-weight: 700; }
+                Text { text: @tr("Resolución de Salida (Imágenes y Video)"); color: Theme.text-secondary; font-size: 11px; font-weight: 700; }
                 HorizontalLayout {
                     spacing: 4px;
                     GlassButton { label: @tr("720p");  compact: true; horizontal-stretch: 1; primary: root.output-res-preset == 0; clicked => { root.output-res-preset = 0; root.output-res-changed(0); } }
@@ -11286,7 +11340,7 @@ export component MainWindow inherits Window {
                     GlassButton { label: "4:3";   compact: true; horizontal-stretch: 1; primary: root.output-res-preset == 3; clicked => { root.output-res-preset = 3; root.output-res-changed(3); } }
                 }
 
-                Text { text: "Límite de FPS de Video (Entrega Asíncrona Directa)"; color: Theme.text-secondary; font-size: 11px; font-weight: 700; }
+                Text { text: @tr("Límite de FPS de Video (Entrega Asíncrona Directa)"); color: Theme.text-secondary; font-size: 11px; font-weight: 700; }
                 HorizontalLayout {
                     spacing: 4px;
                     GlassButton { label: @tr("30 FPS");  compact: true; horizontal-stretch: 1; primary: root.target-fps == 30;  clicked => { root.target-fps = 30;  root.target-fps-changed(30); } }
@@ -11307,7 +11361,7 @@ export component MainWindow inherits Window {
                     }
                 }
 
-                Text { text: "Super-Resolución / Reescalado en Tiempo Real"; color: Theme.text-secondary; font-size: 11px; font-weight: 700; }
+                Text { text: @tr("Super-Resolución / Reescalado en Tiempo Real"); color: Theme.text-secondary; font-size: 11px; font-weight: 700; }
                 HorizontalLayout {
                     spacing: 4px;
                     GlassButton { label: @tr("Off");     compact: true; horizontal-stretch: 1; primary: root.upscaler-mode == 0; clicked => { root.upscaler-mode = 0; root.gpu-config-changed(); } }
@@ -11581,7 +11635,7 @@ export component MainWindow inherits Window {
                 HorizontalLayout {
                     alignment: space-between;
                     Text {
-                        text: "Versiones de Biblia (" + root.bible-version-names.length + ")";
+                        text: @tr("Versiones de Biblia (") + root.bible-version-names.length + ")";
                         color: Theme.text-primary;
                         font-size: 12.5px;
                         font-weight: 700;
@@ -11674,7 +11728,7 @@ export component MainWindow inherits Window {
                 HorizontalLayout {
                     alignment: space-between;
                     Text {
-                        text: root.font-picker-target == 1 ? "Elegir Fuente — Índice Biblia" : "Elegir Fuente — Letras";
+                        text: root.font-picker-target == 1 ? @tr("Elegir Fuente — Índice Biblia") : @tr("Elegir Fuente — Letras");
                         color: Theme.text-primary;
                         font-size: 13.5px;
                         font-weight: 700;
@@ -11798,11 +11852,11 @@ export component MainWindow inherits Window {
                                 border-width: 1px;
                                 border-color: root.item-modal-mode == 2 ? #ef444466 : Theme.border-subtle;
                                 im-kind-txt := Text {
-                                    text: root.item-modal-kind == 0 ? "CANCIÓN"
-                                        : root.item-modal-kind == 1 ? "MULTIMEDIA"
-                                        : root.item-modal-kind == 2 ? "DOCUMENTO"
-                                        : root.item-modal-kind == 3 ? "MÚSICA"
-                                        : root.item-modal-kind == 4 ? "FONDO"
+                                    text: root.item-modal-kind == 0 ? @tr("CANCIÓN")
+                                        : root.item-modal-kind == 1 ? @tr("MULTIMEDIA")
+                                        : root.item-modal-kind == 2 ? @tr("DOCUMENTO")
+                                        : root.item-modal-kind == 3 ? @tr("MÚSICA")
+                                        : root.item-modal-kind == 4 ? @tr("FONDO")
                                         : "OVERLAY";
                                     color: root.item-modal-mode == 2 ? #f87171 : Theme.accent-strong;
                                     font-size: 9.5px;
@@ -11812,9 +11866,9 @@ export component MainWindow inherits Window {
                                 }
                             }
                             Text {
-                                text: root.item-modal-mode == 0 ? "Opciones del archivo"
-                                    : root.item-modal-mode == 1 ? "Cambiar nombre"
-                                    : "Eliminar archivo";
+                                text: root.item-modal-mode == 0 ? @tr("Opciones del archivo")
+                                    : root.item-modal-mode == 1 ? @tr("Cambiar nombre")
+                                    : @tr("Eliminar archivo");
                                 color: root.item-modal-mode == 2 ? #f87171 : Theme.text-muted;
                                 font-size: 11px;
                                 font-weight: 700;
@@ -11840,7 +11894,7 @@ export component MainWindow inherits Window {
                     spacing: 7px;
 
                     GlassButton {
-                        label: root.item-modal-kind == 3 ? "Reproducir pista ahora" : "Enviar a Pantalla / Reproducir";
+                        label: root.item-modal-kind == 3 ? @tr("Reproducir pista ahora") : @tr("Enviar a Pantalla / Reproducir");
                         icon: @image-url("icons/play.svg");
                         has-icon: true;
                         primary: true;
@@ -11850,9 +11904,9 @@ export component MainWindow inherits Window {
                         }
                     }
                     GlassButton {
-                        label: root.item-modal-kind == 1 || root.item-modal-kind == 4 ? "Agregar a Cola de Videos"
-                             : root.item-modal-kind == 5 ? "Agregar a Cola de Overlays"
-                             : "Agregar a Cola de Servicio";
+                        label: root.item-modal-kind == 1 || root.item-modal-kind == 4 ? @tr("Agregar a Cola de Videos")
+                             : root.item-modal-kind == 5 ? @tr("Agregar a Cola de Overlays")
+                             : @tr("Agregar a Cola de Servicio");
                         icon: @image-url("icons/list.svg");
                         has-icon: true;
                         clicked => {
@@ -12034,7 +12088,7 @@ export component MainWindow inherits Window {
         VerticalLayout {
             padding: 16px;
             spacing: 6px;
-            Text { text: root.pair-device + " quiere conectarse"; color: Theme.text-secondary; font-size: 12.5px; horizontal-alignment: center; overflow: elide; }
+            Text { text: root.pair-device + @tr(" quiere conectarse"); color: Theme.text-secondary; font-size: 12.5px; horizontal-alignment: center; overflow: elide; }
             Text { text: root.pair-pin; color: Theme.text-primary; font-size: 44px; font-weight: 800; letter-spacing: 4px; horizontal-alignment: center; }
             Text { text: @tr("Escribe este PIN en el celular"); color: Theme.text-muted; font-size: 11.5px; horizontal-alignment: center; }
             HorizontalLayout {
@@ -12128,7 +12182,7 @@ export component MainWindow inherits Window {
 
                 Rectangle { height: 1px; background: Theme.border-subtle; }
 
-                Text { text: "Contenido"; color: Theme.text-secondary; font-size: 11.5px; font-weight: 700; }
+                Text { text: @tr("Contenido"); color: Theme.text-secondary; font-size: 11.5px; font-weight: 700; }
                 qr-input := TextEdit {
                     height: 70px;
                     wrap: word-wrap;
@@ -12161,7 +12215,7 @@ export component MainWindow inherits Window {
                     }
                 }
 
-                Text { text: "Nombre del archivo"; color: Theme.text-secondary; font-size: 11.5px; font-weight: 700; }
+                Text { text: @tr("Nombre del archivo"); color: Theme.text-secondary; font-size: 11.5px; font-weight: 700; }
                 LineEdit {
                     placeholder-text: @tr("qr");
                     text <=> root.qr-name-input;
@@ -12285,32 +12339,32 @@ export component MainWindow inherits Window {
 
                         for item in [
                             {
-                                title: "1. Barra Superior de Módulos",
-                                desc: "Cambia fácilmente entre Inicio, Canciones, Biblia, Videos, Música independiente, Documentos PDF, Cámara, Estilos, Pantallas, Redes, Ajustes y Ayuda.",
+                                title: @tr("1. Barra Superior de Módulos"),
+                                desc: @tr("Cambia fácilmente entre Inicio, Canciones, Biblia, Videos, Música independiente, Documentos PDF, Cámara, Estilos, Pantallas, Redes, Ajustes y Ayuda."),
                                 icon: @image-url("icons/layers.svg"),
                                 accent: #3b82f6
                             },
                             {
-                                title: "2. Canciones y Biblia en Tiempo Real",
-                                desc: "Escribe cualquier palabra o verso de una canción para encontrarla al instante (el verso coincidente quedará marcado). En Biblia, escribe la primera letra del libro (ej. E → Ester 4:14) para filtrar al momento.",
+                                title: @tr("2. Canciones y Biblia en Tiempo Real"),
+                                desc: @tr("Escribe cualquier palabra o verso de una canción para encontrarla al instante (el verso coincidente quedará marcado). En Biblia, escribe la primera letra del libro (ej. E → Ester 4:14) para filtrar al momento."),
                                 icon: @image-url("icons/music.svg"),
                                 accent: #10b981
                             },
                             {
-                                title: "3. Monitor en Vivo (Público / LAN / Stage)",
-                                desc: "A la derecha ves siempre lo que sale al proyector. Puedes alternar la vista entre Público, transmisión LAN y Stage, y controlar las Capas Activas.",
+                                title: @tr("3. Monitor en Vivo (Público / LAN / Stage)"),
+                                desc: @tr("A la derecha ves siempre lo que sale al proyector. Puedes alternar la vista entre Público, transmisión LAN y Stage, y controlar las Capas Activas."),
                                 icon: @image-url("icons/monitor.svg"),
                                 accent: #f59e0b
                             },
                             {
-                                title: "4. Contenido: Fondos, Overlays y Estilos",
-                                desc: "Agrega videos en bucle, imágenes, capas PNG transparentes o estilos de texto personalizados sin interrumpir la proyección actual.",
+                                title: @tr("4. Contenido: Fondos, Overlays y Estilos"),
+                                desc: @tr("Agrega videos en bucle, imágenes, capas PNG transparentes o estilos de texto personalizados sin interrumpir la proyección actual."),
                                 icon: @image-url("icons/palette.svg"),
                                 accent: #8b5cf6
                             },
                             {
-                                title: "5. Redes: LAN, Chat, Reloj y Luces OSC",
-                                desc: "Envía video limpio por red local (OBS o Smart TV), controla la app desde ProyecThor Mobile con un PIN, usa el reloj de escenario o sincroniza luces OSC.",
+                                title: @tr("5. Redes: LAN, Chat, Reloj y Luces OSC"),
+                                desc: @tr("Envía video limpio por red local (OBS o Smart TV), controla la app desde ProyecThor Mobile con un PIN, usa el reloj de escenario o sincroniza luces OSC."),
                                 icon: @image-url("icons/wifi.svg"),
                                 accent: #06b6d4
                             }
